@@ -71,11 +71,21 @@ module Citizens
       @identity_verified = @citizen&.identity_submissions&.exists?(status: :approved) || false
     end
 
-    # Core identity fields locked after verification (verified against gov ID)
-    # Only name, DOB, sex, nationality — the rest (ID docs, address, phone, etc.) stay editable
-    LOCKED_FIELDS = %i[
-      first_name middle_name last_name
-      sex dob nationality
+    # After approval only these can change here (an allowlist, so a new
+    # identity field is locked by default). Everything else was checked
+    # against the government ID or is what partners rely on:
+    #   * photo        — the approved selfie (copied at approval); partner,
+    #                    agent and police lookups show it, so swapping it
+    #                    would let someone else pass as this citizen
+    #   * name, sex, DOB, nationality, place of birth — NameChangeRequest
+    #   * ID type/number/dates/issuer, CIN unique ID, NINU — renewal
+    #   * address      — needs new proof of address (not built yet)
+    #   * phone        — no SMS code yet to confirm a new number
+    POST_APPROVAL_EDITABLE = %w[
+      prefix suffix marital_status
+      emergency_contacts_attributes family_members_attributes
+      social_handles_attributes health_profile_attributes
+      physical_profile_attributes bank_profiles_attributes
     ].freeze
 
     # UI-only builds (NO persistence)
@@ -160,12 +170,8 @@ module Citizens
         ]
       )
 
-      # Server-side protection: strip locked fields if identity is verified
-      if @identity_verified
-        LOCKED_FIELDS.each { |field| permitted.delete(field) }
-      end
-
-      permitted
+      # Server-side protection: once verified, keep only the allowlist
+      @identity_verified ? permitted.slice(*POST_APPROVAL_EDITABLE) : permitted
     end
 
     def log_validation_failure

@@ -118,9 +118,10 @@
     <%# ── 2. What the citizen can change at any time ── %>
     <h3 class="pf-group-title"><%= t("citizen_portal.profile.personal.group_editable") %></h3>
     <div class="row g-3 g-md-4">
-      <%# Phone — always editable, Haiti +509 fixed. The flag is an image:
-          emoji flags don't render on Windows (they show "HT"). %>
-      <div class="col-12 col-md-6">
+      <%# Phone — Haiti +509 fixed. The flag is an image: emoji flags don't
+          render on Windows (they show "HT"). Locked once verified until a
+          new number can be confirmed by SMS code; support changes it. %>
+      <div class="col-12 col-md-6 <%= 'pf-locked' if locked %>">
         <label class="form-label" for="citizen_phone"><%= t("citizen_portal.profile.personal.phone") %></label>
         <% local_phone = @citizen.phone.to_s.sub(/^\+?509\s*/, "") %>
         <div class="input-group">
@@ -134,9 +135,14 @@
                  placeholder="37 12 3456"
                  autocomplete="tel"
                  value="<%= local_phone %>"
+                 <%= "disabled" if locked %>
                  data-country-code="+509" />
         </div>
-        <small class="text-muted"><%= t("citizen_portal.profile.personal.phone_hint") %></small>
+        <% if locked %>
+          <small class="text-muted"><%= t("citizen_portal.profile.personal.phone_locked_html", support_url: citizens_support_path) %></small>
+        <% else %>
+          <small class="text-muted"><%= t("citizen_portal.profile.personal.phone_hint") %></small>
+        <% end %>
       </div>
 
       <div class="col-12 col-md-6">

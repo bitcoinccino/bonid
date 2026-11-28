@@ -1,5 +1,8 @@
 <%# Address Information Section — chrome matches the Anrejistre wizard
-    (.ballot-section / .ballot-section-head). %>
+    (.ballot-section / .ballot-section-head). Locked once verified: a move
+    needs a new proof of address, reviewed before it replaces this one
+    (not built yet; Citizens::ProfilesController drops address changes). %>
+<% locked = @identity_verified %>
 <div class="ballot-section card border-0 shadow-sm mb-4" data-controller="address"
      data-address-loading-value="<%= t("citizen_portal.profile.address.loading") %>">
   <div class="card-body p-4">
@@ -12,6 +15,13 @@
       </p>
     </div>
 
+    <% if locked %>
+      <div class="pf-lock-note mb-4">
+        <i class="ri-lock-line" aria-hidden="true"></i>
+        <span><%= t("citizen_portal.profile.address.locked_notice_html", support_url: citizens_support_path) %></span>
+      </div>
+    <% end %>
+
     <%# Loading shows inside each dropdown ("Chargement…"), so no spinner
         block here: it pushed the whole form down mid-selection. %>
     <div data-address-target="error"
@@ -21,6 +31,7 @@
       <a href="#" data-action="click->address#retry" class="fw-semibold"><%= t("citizen_portal.profile.address.retry") %></a>
     </div>
 
+    <fieldset class="<%= 'pf-locked' if locked %>" <%= "disabled" if locked %>>
     <%= f.simple_fields_for :address do |a| %>
       <%# Country selector — controls which fields appear below.
           Full-width: it's the only field in this row, so a half-column
@@ -151,6 +162,7 @@
       </div>
 
     <% end %>
+    </fieldset>
 
     <%# Privacy Notice — highlighted using the wizard's tip-box idiom %>
     <div class="enroll-helpful-tip mt-4">

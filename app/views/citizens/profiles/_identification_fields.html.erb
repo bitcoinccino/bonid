@@ -1,6 +1,8 @@
 <%# Identification Information Section — chrome matches the Anrejistre wizard
-    (.ballot-section / .ballot-section-head). All fields editable (citizens
-    may renew docs). %>
+    (.ballot-section / .ballot-section-head). Locked once verified: these
+    are the details the BonID was checked against, so a renewed ID goes
+    through a new submission (Citizens::ProfilesController drops them). %>
+<% locked = @identity_verified %>
 <div class="ballot-section card border-0 shadow-sm mb-4" data-controller="id-switcher">
   <div class="card-body p-4">
 
@@ -11,6 +13,15 @@
         <%= t("citizen_portal.profile.id.desc_html") %>
       </p>
     </div>
+
+    <% if locked %>
+      <div class="pf-lock-note mb-4">
+        <i class="ri-lock-line" aria-hidden="true"></i>
+        <span><%= t("citizen_portal.profile.id.locked_notice") %></span>
+      </div>
+    <% end %>
+
+    <fieldset class="<%= 'pf-locked' if locked %>" <%= "disabled" if locked %>>
 
     <%# ── 1. The document ── Phones: one field per row. Desktop: pairs. %>
     <h3 class="pf-group-title"><%= t("citizen_portal.profile.id.group_document") %></h3>
@@ -157,6 +168,8 @@
           label_html: { class: "form-label" } %>
       </div>
     </div>
+
+    </fieldset>
 
     <%# Privacy Notice — highlighted using the wizard's tip-box idiom %>
     <div class="enroll-helpful-tip mt-4">

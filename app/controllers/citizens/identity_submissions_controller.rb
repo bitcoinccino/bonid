@@ -11,7 +11,7 @@ module Citizens
     before_action :set_partner, only: %i[new create request_new]
     before_action :set_submission, only: %i[show edit update refresh_qr]
     before_action :ensure_profile_complete!, only: %i[new create update]
-    before_action :authorize_submission_edit, only: :edit
+    before_action :authorize_submission_edit, only: %i[edit update]
 
 
 
@@ -333,7 +333,7 @@ module Citizens
           FaceMatchJob.perform_later(@submission.id)
         end
 
-        redirect_to citizens_identity_submission_path(@submission),
+        redirect_to citizens_identity_submission_path(public_token: @submission.public_token),
                     notice: t("citizen_portal.submission.flash.updated")
       else
         flash.now[:alert] = @submission.errors.full_messages.to_sentence.presence || "⚠️ Failed to update submission."
@@ -990,7 +990,7 @@ end
     # Authorize edits (e.g., only pending/rejected)
     def authorize_submission_edit
       unless @submission.status_pending? || @submission.status_rejected?
-        redirect_to citizens_identity_submission_path(@submission), alert: t("citizen_portal.submission.flash.cannot_edit")
+        redirect_to citizens_identity_submission_path(public_token: @submission.public_token), alert: t("citizen_portal.submission.flash.cannot_edit")
       end
     end
 

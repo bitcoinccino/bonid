@@ -204,6 +204,7 @@ class IdentitySubmission < ApplicationRecord
 
   # === DIASPORA VALIDATIONS =====================================================
   validates :country_of_residence, presence: true, unless: :submission_type_visitor?
+  validate :verified_document_unchanged, on: :update
 
   validates :host_country_id_type,
             presence: { message: "Tanpri endike ki kalite dokiman peyi rezidans ou." },
@@ -582,6 +583,28 @@ end
 
   def normalize_document_number
     self.document_number = CinNumberValidator.normalize(document_number) if document_number.present?
+  end
+
+  # The ID details an approved BonID was checked against. They change only
+  # through a new submission (renewal or correction), never by editing the
+  # approved one — from a form, a job or the console. Status changes
+  # (revoke, expire) and housekeeping columns (QR, metadata) still save.
+  VERIFIED_DOCUMENT_FIELDS = %w[
+    id_type document_number document_issue_date document_expiry_date
+    document_issuer ninu country_of_residence
+    host_country_id_type diaspora_proof_type
+  ].freeze
+
+  def verified_document_unchanged
+    return unless attribute_in_database(:status) == "approved"
+
+    changed = VERIFIED_DOCUMENT_FIELDS & changed_attribute_names_to_save
+    # Normalizing a legacy CIN on save isn't a real change
+    if changed.include?("document_number") &&
+       CinNumberValidator.normalize(document_number_in_database.to_s) == document_number.to_s
+      changed -= [ "document_number" ]
+    end
+    changed.each { |f| errors.add(f, :locked_after_approval, message: "can't change on an approved BonID") }
   end
 
   def selfie_must_be_attached

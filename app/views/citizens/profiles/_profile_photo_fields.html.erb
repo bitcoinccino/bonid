@@ -1,6 +1,10 @@
 <%# Profile Photo Section — chrome matches the Anrejistre wizard
     (.ballot-section / .ballot-section-head) so the verification flow
     reads as one continuous wizard, not a separate Bootstrap form. %>
+<%# Once verified, this is the approved selfie (copied at approval).
+    Partner, agent and police lookups show it to recognize the citizen,
+    so it can't be swapped here (Citizens::ProfilesController drops it). %>
+<% locked = @identity_verified %>
 <div class="ballot-section card border-0 shadow-sm mb-4" data-controller="form-handler">
   <div class="card-body p-4">
 
@@ -12,10 +16,22 @@
       </p>
     </div>
 
+    <% if locked %>
+      <div class="pf-lock-note mb-4">
+        <i class="ri-lock-line" aria-hidden="true"></i>
+        <span><%= t("citizen_portal.profile.photo.locked_notice") %></span>
+      </div>
+    <% end %>
+
     <%# Upload Area %>
     <div class="profile-photo-section">
+      <% if locked %>
+      <label class="profile-photo-wrapper" style="cursor: default;">
+      <% else %>
       <label for="citizen_photo" class="profile-photo-wrapper">
+      <% end %>
         <%# Hidden Input %>
+        <% unless locked %>
         <%= f.file_field :photo,
               id: "citizen_photo",
               class: "d-none",
@@ -25,6 +41,7 @@
                 action: "change->form-handler#previewImage",
                 form_handler_target: "fileInput"
               } %>
+        <% end %>
 
         <%# Current / Previewed Photo
             Guard the url_for() call against a freshly-uploaded but
@@ -46,15 +63,19 @@
         <% end %>
 
         <%# Hover Overlay %>
+        <% unless locked %>
         <div class="photo-overlay">
           <i class="ri-upload-line"></i>
           <span><%= f.object.photo.attached? ? t("citizen_portal.profile.photo.change") : t("citizen_portal.profile.photo.upload") %></span>
         </div>
+        <% end %>
       </label>
 
+      <% unless locked %>
       <small class="d-block text-muted mt-3">
         <%= t("citizen_portal.profile.photo.hint_html") %>
       </small>
+      <% end %>
     </div>
 
     <%# Privacy Notice — highlighted using the wizard's tip-box idiom %>
