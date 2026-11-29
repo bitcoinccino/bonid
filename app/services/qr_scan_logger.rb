@@ -45,7 +45,9 @@ class QrScanLogger
         city: geo[:city],
         region: geo[:region],
         organization: geo[:organization],
-        manual: false
+        manual: false,
+        # Staff who checked (Verifications history): the officer, when there is one
+        metadata: (officer ? { staff_id: officer.id, staff_name: verifier, staff_type: "officer" } : {})
       )
 
       # --------------------------------------------------

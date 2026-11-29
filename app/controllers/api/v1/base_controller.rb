@@ -211,7 +211,10 @@ module Api
               response_time_ms: duration_ms,
               ip_address: request.remote_ip,
               user_agent: request.user_agent,
-              requested_at: request_start.iso8601
+              requested_at: request_start.iso8601,
+              # For the partner's Verifications history
+              bonid: params[:bonid].to_s.strip.upcase.presence,
+              credits_charged: api_credits_for_log
             )
           rescue => e
             Rails.logger.error("[PartnerApiLog] enqueue failed: #{e.class}: #{e.message}")
@@ -220,6 +223,18 @@ module Api
           # Stamp consent grant last activity (non-blocking, best-effort)
           stamp_consent_grant_access! if response.status.to_i < 300
         end
+      end
+
+      # What PlanEnforceable#deduct_credits! charges for this request (same
+      # calculation; that after_action runs after this log is written).
+      def api_credits_for_log
+        return 0 unless response.successful?
+        return 0 if respond_to?(:skip_plan_enforcement?, true) && skip_plan_enforcement?
+
+        respond_to?(:credit_cost_for_request, true) ? credit_cost_for_request : nil
+      rescue => e
+        Rails.logger.warn("[PartnerApiLog] cost unavailable: #{e.class}: #{e.message}")
+        nil
       end
 
       def status_category(code)

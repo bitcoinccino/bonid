@@ -12,13 +12,15 @@ module BongouvHelper
     "#{masked_first} #{masked_last}"
   end
 
-  # Heavier masking for public page — only last 4.
-  # "DC-1990-F-OUEST-P4521089" → "MB••••••••••1089"
+  # Heavier masking for public pages: same shape as the citizen dashboard
+  # (citizen_masked_bonid) but only the last 4 characters.
+  #   "DL-1988-M-OU-P8697XDS" → "DL-****-*-**-**7XDS"
   def mask_bonid_public(bonid)
     return "—" if bonid.blank?
-    stripped = bonid.gsub("-", "")
-    last4 = stripped.last(4)
-    dots = "•" * [ stripped.length - 6, 8 ].max
-    "MB#{dots}#{last4}"
+
+    stripped = bonid.to_s.delete("-")
+    return "****" if stripped.length < 8
+
+    "#{stripped[0..1]}-****-*-**-**#{stripped.last(4)}"
   end
 end

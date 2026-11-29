@@ -1,0 +1,82 @@
+<%# Verifications → Consents: citizens who granted this partner access.
+    (Moved from the API page. No token button here: test tokens are minted
+    in the API page's Test Console, and audited.) %>
+<% v = ->(key, **o) { t("partner_portal.verifications.#{key}", **o) } %>
+<% content_for(:title) { v.(:tab_consents) } %>
+
+<div class="vh-page">
+  <div class="vh-header">
+    <div>
+      <h1 class="vh-title"><i class="ri-shield-user-line" aria-hidden="true"></i><%= v.(:title) %></h1>
+      <p class="vh-subtitle"><%= v.(:consents_subtitle) %></p>
+    </div>
+  </div>
+
+  <%= render "partner_portal/verifications/tabs", active: "consents" %>
+
+  <div class="vh-card">
+    <% if @consent_grants.empty? %>
+      <div class="vh-empty">
+        <i class="ri-shield-user-line" aria-hidden="true"></i>
+        <h2><%= v.(:consents_empty_title) %></h2>
+        <p><%= v.(:consents_empty_body) %></p>
+      </div>
+    <% else %>
+      <div class="vh-table-wrap">
+        <table class="vh-table">
+          <thead>
+            <tr>
+              <th><%= v.(:col_citizen) %></th>
+              <th><%= v.(:col_scopes) %></th>
+              <th><%= v.(:col_status) %></th>
+              <th><%= v.(:col_granted) %></th>
+              <th><%= v.(:col_expires) %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @consent_grants.each do |grant| %>
+              <% citizen = grant.citizen %>
+              <% sub = citizen&.identity_submissions&.select(&:status_approved?)&.last %>
+              <% active = grant.status.to_s == "approved" && grant.expires_at.present? && grant.expires_at > Time.current %>
+              <tr>
+                <td>
+                  <div class="vh-citizen"><%= citizen&.full_name || "—" %></div>
+                  <% if sub&.bonid.present? %><div class="vh-bonid"><%= mask_bonid(sub.bonid) %></div><% end %>
+                </td>
+                <td>
+                  <div class="vh-scopes">
+                    <% Array(grant.granted_scopes.presence || grant.requested_scopes).each do |scope| %>
+                      <span class="vh-scope"><%= scope %></span>
+                    <% end %>
+                  </div>
+                </td>
+                <td>
+                  <% if active %>
+                    <span class="vh-pill vh-pill--ok"><%= v.(:consent_active) %></span>
+                  <% elsif grant.status.to_s == "pending" %>
+                    <span class="vh-pill vh-pill--pending"><%= v.(:consent_pending) %></span>
+                  <% elsif grant.status.to_s == "approved" %>
+                    <span class="vh-pill vh-pill--muted"><%= v.(:consent_expired) %></span>
+                  <% else %>
+                    <span class="vh-pill vh-pill--bad"><%= v.(:consent_revoked) %></span>
+                  <% end %>
+                </td>
+                <td class="vh-nowrap"><%= l((grant.granted_at || grant.created_at).to_date, format: "%d %b %Y") %></td>
+                <td class="vh-nowrap"><%= grant.expires_at ? l(grant.expires_at.to_date, format: "%d %b %Y") : "—" %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+      <div class="vh-footer">
+        <span class="vh-muted"><%= v.(:consents_total, count: @consent_grants.total_count, active: @active_consents) %> · <%= v.(:page, page: @consent_grants.current_page, pages: [@consent_grants.total_pages, 1].max) %></span>
+        <div class="vh-pager">
+          <% unless @consent_grants.first_page? %><%= link_to v.(:prev), partner_portal_verifications_path(tab: "consents", page: @consent_grants.prev_page), class: "vh-btn" %><% end %>
+          <% unless @consent_grants.last_page? %><%= link_to v.(:next), partner_portal_verifications_path(tab: "consents", page: @consent_grants.next_page), class: "vh-btn" %><% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<%= render "partner_portal/verifications/styles" %>

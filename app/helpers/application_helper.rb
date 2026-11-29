@@ -414,14 +414,15 @@ module ApplicationHelper
     stripped.length < 8 ? nil : stripped.last(6)
   end
 
-  # Masks a BonID: "JM-1968-M-OUEST-P2334-697280" → "MB••••••••697280"
+  # Masked BonID for the partner portal, written exactly as citizens see it
+  # on their dashboard (citizen_masked_bonid): real initials + last 6.
+  #   DL-1988-M-OU-P8697XDS → DL-****-*-**-697XDS
+  # (It used to start every BonID with a hardcoded "MB", which looked like
+  # the citizen's initials.)
   def mask_bonid(bonid)
     return "—" if bonid.blank?
 
-    stripped = bonid.gsub("-", "")
-    last6 = stripped.last(6)
-    dots = "•" * [ stripped.length - 8, 6 ].max
-    "MB#{dots}#{last6}"
+    citizen_masked_bonid(bonid)
   end
 
   # Maps raw API endpoints to human-readable, citizen-focused action labels.
