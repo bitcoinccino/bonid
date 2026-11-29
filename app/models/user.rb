@@ -477,7 +477,8 @@ alias name full_name
       first_name, last_name, dob, sex, phone, id_type, id_number,
       address&.street_address, address&.country
     ]
-    required.all?(&:present?) && photo.attached?
+    # No photo: the only one is the liveness selfie, set at approval.
+    required.all?(&:present?)
   end
 
   def profile_completion_percentage

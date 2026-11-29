@@ -24,10 +24,15 @@ FactoryBot.define do
     secure_qr_png_base64 { "data:image/png;base64,fake_secure_qr_base64" }
 
     # CIN submissions require front + back images (id_document_must_be_attached).
+    # Every citizen submission carries a liveness selfie: approval requires
+    # one, since it becomes the citizen's only photo.
     after(:build) do |submission|
+      png = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+      unless submission.selfie.attached? || submission.submission_type.to_s == "visitor"
+        submission.selfie.attach(io: StringIO.new(png), filename: "selfie.png", content_type: "image/png")
+      end
       next unless submission.id_type.to_s == "cin"
 
-      png = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
       %i[cin_front cin_back].each do |side|
         next if submission.public_send(side).attached?
 

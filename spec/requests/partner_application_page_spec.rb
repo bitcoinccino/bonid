@@ -8,9 +8,9 @@ RSpec.describe "Partner application page", type: :request do
 
   it "renders fully in French" do
     get new_partner_path(lang: "fr")
-    expect(body).to include('<html lang="fr"', "Rejoignez le réseau de partenaires BonID", "Demande de partenariat", "pas une pièce d’identité officielle",
+    expect(body).to include('<html lang="fr"', "Rejoignez le réseau de partenaires BonID", "Demande de partenariat",
                             "Nom de l’organisation ou de l’unité", "Personne de contact", "E-mail professionnel",
-                            "Choisissez votre secteur", "Envoyer la demande", "Retour à BonID", "(Facultatif)")
+                            "Choisissez votre secteur", "Envoyer la demande", "Retour", "(Facultatif)")
     expect(body).not_to include("Join the BonID Partner Network", "Submit Application", "Contact Person", "Select your sector")
     expect(body).not_to include("nationale d’Haïti", "garanties par l’État", "Adoptée par")
   end
@@ -22,12 +22,13 @@ RSpec.describe "Partner application page", type: :request do
     expect(use_cases["pnh"]).to include([ "Warrant check", "Verifikasyon manda" ])
   end
 
-  it "links Terms and Privacy to the real pages, and Log in / back home" do
+  it "links Terms and Privacy to the real pages, and back home" do
     get new_partner_path(lang: "en")
     form = body[%r{<form.*</form>}m]
     expect(form).to include(%(href="#{terms_path}"), %(href="#{privacy_path}"))
     expect(form).not_to include('href="#"')
-    expect(body).to include(%(href="#{partners_login_path}"), %(href="#{root_path}"))
+    expect(body).to include(%(href="#{root_path}"))
+    expect(body).not_to include("not a government ID", "Already a partner?")
   end
 
   it "lists required fields first and optional ones last" do

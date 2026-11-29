@@ -781,20 +781,15 @@ module Api
       end
 
       # Generate photo URL for citizen submission
+      # Only the liveness selfie, never an uploaded photo, so every photo
+      # BonID returns was matched against an ID document. nil if none.
       def photo_url_for(submission)
-        return nil unless submission
+        return nil unless submission&.selfie&.attached?
 
-        if submission.selfie.attached?
-          Rails.application.routes.url_helpers.rails_blob_url(
-            submission.selfie,
-            host: Rails.application.config.bonid_base_url || request.base_url
-          )
-        elsif submission.photo.attached?
-          Rails.application.routes.url_helpers.rails_blob_url(
-            submission.photo,
-            host: Rails.application.config.bonid_base_url || request.base_url
-          )
-        end
+        Rails.application.routes.url_helpers.rails_blob_url(
+          submission.selfie,
+          host: Rails.application.config.bonid_base_url || request.base_url
+        )
       end
 
       # Generate photo URL for visitor submission

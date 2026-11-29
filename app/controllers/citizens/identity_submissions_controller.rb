@@ -382,6 +382,10 @@ module Citizens
         skip_document_validations: true
       )
       new_submission.build_address(current_citizen.address.attributes) if current_citizen.address
+      # Same person, same verified face: carry the selfie forward so the
+      # renewal can be approved (approval requires one, and it stays the
+      # citizen's only photo).
+      new_submission.selfie.attach(previous.selfie.blob) if previous&.selfie&.attached?
 
       if new_submission.save
         redirect_to citizens_dashboard_path, notice: t("citizen_portal.submission.flash.request_submitted")

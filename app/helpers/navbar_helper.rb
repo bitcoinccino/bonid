@@ -80,8 +80,13 @@ module NavbarHelper
         title: t("main.navbar.become_partner"),
         description: t("main.navbar.become_partner_desc"),
         icon: "ri-building-2-line",
-        path: home_anchor("enskri"),
-        data: { enskri: "business" }
+        path: new_partner_path
+      },
+      {
+        title: t("main.footer.partner_login"),
+        icon: "ri-login-box-line",
+        path: partners_login_path,
+        outline: true
       }
     ]
   end

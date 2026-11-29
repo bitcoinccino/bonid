@@ -20,11 +20,16 @@ RSpec.describe "Partner entry points", type: :request do
     end
   end
 
-  it "the partner application page links to partner login" do
-    get new_partner_path
+  it "the navbar's Products menu links to the partner application and partner login" do
+    get root_path(lang: "en")
+    menu = response.body[%r{<ul class="dropdown-menu bonid-dropdown">.*?</ul>}m]
+    expect(menu).to include(%(href="#{new_partner_path}"), %(href="#{partners_login_path}"), "Partner Login")
+    expect(menu).not_to include('data-enskri="business"')
+  end
 
+  it "the partner application page no longer carries its own login line" do
+    get new_partner_path
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Already a partner?")
-    expect(response.body).to include(partners_login_path)
+    expect(response.body).not_to include("Already a partner?")
   end
 end

@@ -37,12 +37,10 @@ RSpec.describe "Post-approval locks", type: :request do
       expect(citizen.prefix).to eq(User::PREFIXES.first)
     end
 
-    it "shows the photo, ID and address steps as locked" do
+    it "shows the ID and address steps as locked" do
       get edit_citizens_profile_path
 
       body = response.body
-      expect(body).not_to include('id="citizen_photo"')
-      expect(body).to include(CGI.escapeHTML(I18n.t("citizen_portal.profile.photo.locked_notice", locale: :fr)))
       expect(body).to include(CGI.escapeHTML(I18n.t("citizen_portal.profile.id.locked_notice", locale: :fr)))
       expect(body.scan(/<fieldset class="pf-locked" disabled>/).size).to eq(2)
       expect(body).to match(/id="citizen_phone"[^>]*disabled/m)
@@ -70,5 +68,52 @@ RSpec.describe "Post-approval locks", type: :request do
     it "still lets status changes through" do
       expect(submission.update(status: :revoked)).to be(true)
     end
+  end
+end
+
+# One photo: the liveness selfie. The profile never takes an upload, and
+# approval fails rather than leave the citizen without the selfie as photo.
+RSpec.describe "Single verified photo", type: :request do
+  let!(:citizen) { create(:user, :profile_complete, is_diaspora: false, preferred_locale: "fr") }
+
+  before { sign_in citizen, scope: :citizen }
+
+  it "has no photo step and ignores an uploaded photo, verified or not" do
+    get edit_citizens_profile_path
+    expect(response.body).not_to include('name="user[photo]"')
+
+    citizen.photo.purge if citizen.photo.attached?
+    patch citizens_profile_path, params: {
+      user: { photo: Rack::Test::UploadedFile.new(Rails.root.join("spec/fixtures/files/selfie.png"), "image/png") }
+    }
+    expect(citizen.reload.photo).not_to be_attached
+  end
+
+  it "counts the profile complete without a photo" do
+    citizen.photo.purge if citizen.photo.attached?
+    expect(citizen.reload).to be_profile_complete
+  end
+
+  it "makes the approved selfie the citizen's photo" do
+    submission = create(:identity_submission, user: citizen)
+    submission.update!(status: :approved)
+
+    expect(citizen.reload.photo.blob).to eq(submission.selfie.blob)
+  end
+
+  it "won't approve a submission without a selfie" do
+    submission = create(:identity_submission, user: citizen)
+    submission.selfie.purge
+
+    expect(submission.reload.update(status: :approved)).to be(false)
+    expect(submission.errors[:selfie]).to be_present
+  end
+
+  it "rolls the approval back if the selfie can't become the photo" do
+    submission = create(:identity_submission, user: citizen)
+    allow_any_instance_of(IdentitySubmission).to receive(:copy_selfie_to_user_photo).and_raise("storage down")
+
+    expect { submission.update!(status: :approved) }.to raise_error("storage down")
+    expect(submission.reload).to be_status_pending
   end
 end

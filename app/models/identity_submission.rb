@@ -101,7 +101,6 @@ class IdentitySubmission < ApplicationRecord
   # === LIFECYCLE HOOKS ======================================================
   before_validation :set_default_submission_type, on: :create
   before_validation :set_default_status,          on: :create
-  before_validation :copy_user_photo_if_missing
   before_create     :generate_verification_token
   before_save       :set_reset_requested_at, if: :reset_request_status_pending?
   before_save       :set_staged_for_badbin,  if: -> { staged_for_badbin? }
@@ -112,7 +111,10 @@ class IdentitySubmission < ApplicationRecord
   after_commit  :ensure_user_bonid_and_qr_if_approved, if: -> { status_approved? }
   after_commit  :regenerate_combined_qr_if_approved,   if: -> { status_approved? }
   after_commit :generate_secure_qr_if_approved, if: -> { saved_change_to_status? && status_approved? }
-  after_commit :copy_selfie_to_user_photo, if: -> { saved_change_to_status? && status_approved? }
+  # Inside the approval's transaction: if the verified selfie can't become
+  # the citizen's photo, the approval rolls back instead of leaving an
+  # old or missing photo for lookups to show.
+  after_save   :copy_selfie_to_user_photo, if: -> { saved_change_to_status? && status_approved? && !submission_type_visitor? }
   after_commit :index_face_in_collection,  if: -> { saved_change_to_status? && status_approved? }
   # A reviewer-approved name / date-of-birth correction is only written to
   # the user once their re-verification (reissue) with the new document is
@@ -178,6 +180,8 @@ class IdentitySubmission < ApplicationRecord
   # The selfie blob comes from the liveness check — without it, face matching
   # cannot run and the submission is unverifiable. Block creation entirely.
   validate :selfie_must_be_attached, on: :create, unless: :submission_type_visitor?
+  # The selfie becomes the citizen's only photo at approval, so no approval without one.
+  validate :selfie_required_for_approval, if: -> { will_save_change_to_status? && status_approved? && !submission_type_visitor? }
 
   # ID document attachments — front-end marks these required, but the wizard's
   # JS guard can be bypassed (devtools, edited DOM). The model is the gate
@@ -691,12 +695,8 @@ end
     end
   end
 
-  def copy_user_photo_if_missing
-    return if photo.attached?
-    return unless user&.photo&.attached?
-    photo.attach(user.photo.blob)
-  rescue => e
-    Rails.logger.warn "⚠️ Failed to copy user photo to submission: #{e.message}"
+  def selfie_required_for_approval
+    errors.add(:selfie, :blank, message: "is required to approve a BonID") unless selfie.attached?
   end
 
   def set_default_submission_type
@@ -720,16 +720,13 @@ end
   end
 
   # === AUTO-POPULATE USER PHOTO FROM APPROVED SELFIE ========================
-  # When a submission is approved, copy the verified selfie to the user's
-  # profile photo. This ensures API consistency since the selfie has been
-  # validated by an admin during the approval process.
+  # At approval the verified selfie becomes the citizen's one photo (the
+  # profile can't set it). No rescue: a failure rolls the approval back.
   def copy_selfie_to_user_photo
-    return unless user.present? && selfie.attached?
+    return unless user.present?
 
     user.photo.attach(selfie.blob)
     Rails.logger.info "📸 Copied approved selfie to user photo for User ##{user.id}"
-  rescue => e
-    Rails.logger.error "❌ Failed to copy selfie to user photo: #{e.message}"
   end
 
   # === INDEX FACE IN REKOGNITION COLLECTION ON APPROVAL =====================

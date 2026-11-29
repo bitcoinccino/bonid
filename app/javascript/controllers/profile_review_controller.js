@@ -3,7 +3,6 @@ import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
   static targets = [
-    "reviewPhoto",
     "reviewPersonal",
     "reviewIdentification",
     "reviewAddress"
@@ -40,31 +39,6 @@ export default class extends Controller {
 
   _populateFromForm() {
     const el = this.element
-
-    // ── Photo ──
-    if (this.hasReviewPhotoTarget) {
-      const photoInput = el.querySelector("input[type='file'][name='user[photo]']")
-      const hasNew = photoInput?.files?.length > 0
-      const hasExisting = !!el.querySelector("img.photo-preview:not(.d-none)")
-
-      const imgStyle = "width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid #e4e7ec;"
-      if (hasNew) {
-        const file = photoInput.files[0]
-        const url = URL.createObjectURL(file)
-        this.reviewPhotoTarget.classList.add("text-center")
-        this.reviewPhotoTarget.innerHTML = `
-          <img src="${url}" alt="${this._esc(this._l("photo_preview", "Photo preview"))}" class="d-block mx-auto mb-2" style="${imgStyle}">
-          <span class="text-success"><i class="ri-checkbox-circle-line me-1"></i>${this._esc(this._l("new_photo", "New photo selected"))}</span>`
-      } else if (hasExisting) {
-        const existingImg = el.querySelector("img.photo-preview:not(.d-none)")
-        const src = existingImg ? existingImg.src : ""
-        this.reviewPhotoTarget.classList.add("text-center")
-        this.reviewPhotoTarget.innerHTML = `
-          ${src ? `<img src="${src}" alt="${this._esc(this._l("photo_preview", "Photo preview"))}" class="d-block mx-auto mb-2" style="${imgStyle}">` : ""}
-          <span class="text-success"><i class="ri-checkbox-circle-line me-1"></i>${this._esc(this._l("photo_uploaded", "Photo uploaded"))}</span>`
-      }
-      // If neither, keep server-rendered default
-    }
 
     // ── Personal ──
     if (this.hasReviewPersonalTarget) {
