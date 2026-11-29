@@ -6,32 +6,10 @@
   <div class="api-header">
     <div>
       <h4 class="api-page-title"><i class="ri-terminal-box-line me-2"></i>Developer &amp; API</h4>
-      <p class="api-page-subtitle">Credentials, consent grants, and request logs</p>
+      <p class="api-page-subtitle">Credentials, a quick start, and the health of your integration</p>
     </div>
   </div>
 
-  <%# ── Summary Stats Bar ── %>
-  <div class="api-summary-bar">
-    <div class="summary-stat">
-      <span class="summary-stat-value"><%= @api_stats[:total] %></span>
-      <span class="summary-stat-label">Total Requests</span>
-    </div>
-    <div class="summary-divider"></div>
-    <div class="summary-stat">
-      <span class="summary-stat-value summary-stat-value--green"><%= @api_stats[:success_rate] %>%</span>
-      <span class="summary-stat-label">Success Rate</span>
-    </div>
-    <div class="summary-divider"></div>
-    <div class="summary-stat">
-      <span class="summary-stat-value"><%= @consent_stats[:active] %></span>
-      <span class="summary-stat-label">Active Tokens</span>
-    </div>
-    <div class="summary-divider"></div>
-    <div class="summary-stat">
-      <span class="summary-stat-value <%= @api_stats[:avg_latency].to_f > 500 ? 'summary-stat-value--orange' : 'summary-stat-value--green' %>"><%= @api_stats[:avg_latency] %>ms</span>
-      <span class="summary-stat-label">Avg. Latency</span>
-    </div>
-  </div>
 
   <%# ── Flash: New API Key ── %>
   <% if @new_api_key_token.present? %>
@@ -74,71 +52,94 @@
     </div>
   <% end %>
 
+
+  <%# ── Getting started: where this integration stands ── %>
+  <% labels = {
+       api_key:    ["Create an API key", "Regenerate below; copy it once."],
+       oauth:      ["Set up OAuth", "Needed to read citizen data with consent. Ask BonID support if missing."],
+       first_call: ["Make a first successful call", "Try the quick start below."],
+       no_errors:  ["No errors in the last 24 hours", "See recent errors below."]
+     } %>
+  <div class="api-card">
+    <div class="api-card-header">
+      <h6 class="api-card-title"><i class="ri-checkbox-multiple-line me-2"></i>Getting Started</h6>
+      <span class="api-stat-pill <%= @checklist.all? { |c| c[:done] } ? 'api-stat-pill--green' : 'api-stat-pill--amber' %>">
+        <%= @checklist.count { |c| c[:done] } %> / <%= @checklist.size %> done
+      </span>
+    </div>
+    <div class="api-card-body">
+      <ol class="dev-checklist">
+        <% @checklist.each do |step| %>
+          <% title, hint = labels[step[:key]] %>
+          <li class="dev-check <%= 'is-done' if step[:done] %>">
+            <i class="<%= step[:done] ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line' %>" aria-hidden="true"></i>
+            <div>
+              <span class="dev-check-title"><%= title %></span>
+              <% unless step[:done] %><span class="dev-check-hint"><%= hint %></span><% end %>
+            </div>
+            <span class="visually-hidden"><%= step[:done] ? "Done" : "To do" %></span>
+          </li>
+        <% end %>
+      </ol>
+    </div>
+  </div>
+
+
   <%# ══════════════════════════════════════════════════════════ %>
-  <%# ── 1. CREDENTIALS SECTION (Collapsible) ── %>
+  <%# ── 1. CREDENTIALS ── never the stored hash: the key is shown %>
+  <%#    once, when created; afterwards only its dates.            %>
   <%# ══════════════════════════════════════════════════════════ %>
   <div class="api-card">
     <div class="api-card-header api-card-header--collapsible"
          data-action="click->api-keys#toggleSection"
          data-api-keys-section-param="credentials">
       <h6 class="api-card-title">
-        <i class="ri-key-2-line me-2"></i>Credentials
+        <i class="ri-key-2-line me-2"></i>API Key
       </h6>
-      <div class="d-flex align-items-center gap-3">
-        <% if @partner.api_key_rotated_at.present? %>
-          <span class="api-meta-badge">
-            <i class="ri-time-line me-1"></i>Rotated <%= time_ago_in_words(@partner.api_key_rotated_at) %> ago
-          </span>
-        <% end %>
-        <i class="ri-arrow-down-s-line api-collapse-icon" data-api-keys-target="collapseIcon" data-section="credentials"></i>
-      </div>
+      <i class="ri-arrow-down-s-line api-collapse-icon" data-api-keys-target="collapseIcon" data-section="credentials"></i>
     </div>
     <div class="api-card-body" data-api-keys-target="section" data-section="credentials">
-
-      <%# API Key Row %>
       <div class="credential-row">
         <div class="credential-info">
-          <span class="credential-label">API Key</span>
-          <div class="credential-value-row">
-            <% if @partner.api_key_digest.present? %>
-              <code class="credential-digest"><%= @partner.api_key_digest.first(10) %>••••••••</code>
-              <button type="button" class="api-copy-inline" onclick="copyToClipboard('apiDigest', this)" title="Copy digest">
-                <i class="ri-file-copy-line"></i>
-              </button>
-              <span id="apiDigest" class="d-none"><%= @partner.api_key_digest.first(10) %></span>
-            <% else %>
-              <span class="credential-empty"><i class="ri-error-warning-line me-1"></i>No API key generated yet</span>
-            <% end %>
-          </div>
+          <span class="credential-label">Status</span>
+          <% if @partner.api_key_digest.present? %>
+            <div class="key-facts">
+              <span class="key-fact"><i class="ri-shield-check-line me-1 key-ok" aria-hidden="true"></i>Active · starts with <code>bonid_live_</code></span>
+              <span class="key-fact">Created or last rotated:
+                <strong><%= @partner.api_key_rotated_at ? l(@partner.api_key_rotated_at.in_time_zone, format: "%d %b %Y · %H:%M") : "—" %></strong></span>
+              <span class="key-fact">Last API call:
+                <strong><%= @health.last_call_at ? "#{time_ago_in_words(@health.last_call_at)} ago" : "never" %></strong></span>
+            </div>
+            <span class="credential-hint">BonID only keeps a fingerprint of your key, so it can't be shown again. Lost it? Regenerate.</span>
+          <% else %>
+            <span class="credential-empty"><i class="ri-error-warning-line me-1"></i>No API key yet</span>
+          <% end %>
         </div>
         <div class="credential-actions">
           <%= button_to partner_portal_api_keys_path,
                 method: :post,
                 class: "api-btn api-btn--danger-outline",
                 form: { data: { turbo_confirm: "Regenerate your API key? The current key will stop working immediately." } } do %>
-            <i class="ri-refresh-line me-1"></i>Regenerate
+            <i class="ri-refresh-line me-1"></i><%= @partner.api_key_digest.present? ? "Regenerate" : "Create API key" %>
           <% end %>
         </div>
       </div>
-
       <div class="credential-divider"></div>
-
-      <%# Endpoint + Auth Header %>
       <div class="credential-grid">
         <div class="credential-block">
-          <span class="credential-label">API Endpoint</span>
+          <span class="credential-label">Identity endpoint</span>
           <div class="credential-code-row">
-            <code id="apiEndpoint" class="credential-code">POST <%= request.base_url %>/api/v1/verify_identity</code>
-            <button type="button" class="api-copy-inline" onclick="copyToClipboard('apiEndpoint', this)">
+            <code id="apiEndpoint" class="credential-code">GET <%= request.base_url %>/api/v1/identity/:bonid</code>
+            <button type="button" class="api-copy-inline" onclick="copyToClipboard('apiEndpoint', this)" aria-label="Copy endpoint">
               <i class="ri-file-copy-line"></i>
             </button>
           </div>
         </div>
         <div class="credential-block">
-          <span class="credential-label">Auth Header</span>
+          <span class="credential-label">Auth header</span>
           <div class="credential-code-row">
             <code id="authHeader" class="credential-code">X-Partner-Api-Key: YOUR_API_KEY</code>
-            <button type="button" class="api-copy-inline" onclick="copyToClipboard('authHeader', this)">
+            <button type="button" class="api-copy-inline" onclick="copyToClipboard('authHeader', this)" aria-label="Copy header">
               <i class="ri-file-copy-line"></i>
             </button>
           </div>
@@ -323,270 +324,124 @@ console.log(data);</code></pre>
     </div>
   </div>
 
+
   <%# ══════════════════════════════════════════════════════════ %>
-  <%# ── 3. CITIZENS WHO GRANTED ACCESS ── %>
+  <%# ── 3. API HEALTH ── every request (partner_api_logs)        %>
   <%# ══════════════════════════════════════════════════════════ %>
   <div class="api-card">
     <div class="api-card-header">
-      <h6 class="api-card-title">
-        <i class="ri-shield-user-line me-2"></i>Citizens Who Granted Access
-      </h6>
-      <div class="d-flex align-items-center gap-2">
-        <span class="api-stat-pill api-stat-pill--green"><%= @consent_stats[:active] %> Active</span>
-        <span class="api-stat-pill api-stat-pill--amber"><%= @consent_stats[:pending] %> Pending</span>
-        <span class="api-stat-pill api-stat-pill--gray"><%= @consent_stats[:total] %> Total</span>
+      <h6 class="api-card-title"><i class="ri-pulse-line me-2"></i>API Health</h6>
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <%= link_to "Trends in Analytics", partner_portal_analytics_path, class: "api-history-link" %>
+        <%= link_to partner_portal_verifications_path(channel: "api"), class: "api-history-link" do %>
+          Every API check <i class="ri-arrow-right-line" aria-hidden="true"></i>
+        <% end %>
       </div>
     </div>
-    <div class="api-card-body api-card-body--table">
-      <% if @consent_grants&.any? %>
-        <div class="api-table-wrap">
+    <div class="api-card-body">
+      <div class="health-kpis">
+        <div class="health-kpi"><span class="health-kpi-value"><%= number_with_delimiter(@health.calls_24h) %></span><span class="health-kpi-label">Calls, 24 h</span></div>
+        <div class="health-kpi"><span class="health-kpi-value"><%= number_with_delimiter(@health.calls_7d) %></span><span class="health-kpi-label">Calls, 7 days</span></div>
+        <div class="health-kpi">
+          <span class="health-kpi-value <%= 'is-bad' if @health.error_rate_7d.to_f >= 5 %>"><%= @health.error_rate_7d ? "#{@health.error_rate_7d}%" : "—" %></span>
+          <span class="health-kpi-label">Error rate, 7 days</span>
+        </div>
+        <div class="health-kpi"><span class="health-kpi-value"><%= @health.p50_ms ? "#{@health.p50_ms} ms" : "—" %></span><span class="health-kpi-label">Typical response</span></div>
+        <div class="health-kpi"><span class="health-kpi-value"><%= @health.p95_ms ? "#{@health.p95_ms} ms" : "—" %></span><span class="health-kpi-label">Slowest 5%</span></div>
+      </div>
+
+      <h6 class="health-subtitle">Recent errors</h6>
+      <% errors = @health.recent_errors %>
+      <% if errors.empty? %>
+        <p class="health-empty"><i class="ri-checkbox-circle-line me-1 key-ok" aria-hidden="true"></i>No errors recorded.</p>
+      <% else %>
+        <div class="table-responsive">
           <table class="api-table">
-            <thead>
-              <tr>
-                <th>Citizen</th>
-                <th>BonID</th>
-                <th>Scopes</th>
-                <th>Status</th>
-                <th>Granted</th>
-                <th>Expires</th>
-                <th>Token</th>
-              </tr>
-            </thead>
+            <thead><tr><th>When</th><th>Status</th><th>Request</th></tr></thead>
             <tbody>
-              <% @consent_grants.each do |grant| %>
-                <% citizen = grant.citizen %>
+              <% errors.each do |e| %>
                 <tr>
-                  <%# Citizen avatar + name %>
-                  <td>
-                    <% if citizen.present? %>
-                      <div class="citizen-cell">
-                        <div class="citizen-avatar">
-                          <% if citizen.identity_submissions.approved.last&.photo&.attached? %>
-                            <%= image_tag citizen.identity_submissions.approved.last.photo.variant(resize_to_limit: [32, 32]),
-                                          class: "citizen-avatar-img" %>
-                          <% else %>
-                            <span class="citizen-avatar-initials">
-                              <%= citizen.full_name&.split&.map(&:first)&.first(2)&.join&.upcase || "?" %>
-                            </span>
-                          <% end %>
-                        </div>
-                        <div class="citizen-info">
-                          <span class="citizen-name"><%= citizen.full_name %></span>
-                          <span class="citizen-email"><%= mask_email(citizen.email) %></span>
-                        </div>
-                      </div>
-                    <% else %>
-                      <span class="table-muted">Unknown</span>
-                    <% end %>
-                  </td>
-
-                  <%# BonID (truncated) %>
-                  <td>
-                    <% submission = citizen&.identity_submissions&.approved&.last %>
-                    <% if submission&.bonid.present? %>
-                      <code class="bonid-code" title="<%= submission.bonid %>"><%= mask_bonid(submission.bonid) %></code>
-                    <% else %>
-                      <span class="table-badge table-badge--amber">Not Verified</span>
-                    <% end %>
-                  </td>
-
-                  <%# Scopes as tags %>
-                  <td>
-                    <div class="scope-tags">
-                      <% Array(grant.granted_scopes).each do |scope| %>
-                        <span class="scope-tag scope-tag--<%= scope.to_s.downcase %>"><%= scope %></span>
-                      <% end %>
-                    </div>
-                  </td>
-
-                  <%# Status pill %>
-                  <td>
-                    <% case grant.status
-                       when "approved" %>
-                      <% if grant.expires_at && grant.expires_at > Time.current %>
-                        <span class="table-badge table-badge--green">Active</span>
-                      <% else %>
-                        <span class="table-badge table-badge--gray">Expired</span>
-                      <% end %>
-                    <% when "pending" %>
-                      <span class="table-badge table-badge--amber">Pending</span>
-                    <% when "revoked" %>
-                      <span class="table-badge table-badge--red">Revoked</span>
-                    <% else %>
-                      <span class="table-badge table-badge--gray"><%= grant.status %></span>
-                    <% end %>
-                  </td>
-
-                  <%# Granted %>
-                  <td class="table-muted">
-                    <%= grant.granted_at&.strftime("%b %d, %Y") || grant.created_at.strftime("%b %d, %Y") %>
-                  </td>
-
-                  <%# Expires %>
-                  <td>
-                    <% if grant.expires_at.present? %>
-                      <% if grant.expires_at > Time.current %>
-                        <span class="table-muted"><%= grant.expires_at.strftime("%b %d, %Y") %></span>
-                      <% else %>
-                        <span class="table-muted table-muted--red">Expired</span>
-                      <% end %>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
-
-                  <%# Token action %>
-                  <td>
-                    <% grant_active = grant.status == "approved" && grant.expires_at.present? && grant.expires_at > Time.current %>
-                    <% if grant_active %>
-                      <%= button_to generate_token_partner_portal_api_keys_path(grant_id: grant.id),
-                            method: :post,
-                            class: "api-btn api-btn--sm" do %>
-                        <i class="ri-key-line me-1"></i>Token
-                      <% end %>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
+                  <td class="text-nowrap"><%= l(e[:at].in_time_zone, format: "%d %b %Y · %H:%M") %></td>
+                  <td><span class="table-badge table-badge--red"><%= e[:status] %></span></td>
+                  <td><code class="health-path"><%= e[:method] %> <%= e[:path] %></code></td>
                 </tr>
               <% end %>
             </tbody>
           </table>
         </div>
-        <% if @consent_grants.total_pages > 1 %>
-          <div class="api-table-footer">
-            <span class="table-muted">Page <%= @consent_grants.current_page %> of <%= @consent_grants.total_pages %></span>
-          </div>
+      <% end %>
+    </div>
+  </div>
+
+  <%# ══════════════════════════════════════════════════════════ %>
+  <%# ── 4. TEST CONSOLE ── collapsed; every token is audited     %>
+  <%#    (oauth_test_token_generated). Consents themselves are on %>
+  <%#    Verifications → Consents.                                 %>
+  <%# ══════════════════════════════════════════════════════════ %>
+  <details class="api-card test-console">
+    <summary class="api-card-header">
+      <h6 class="api-card-title"><i class="ri-flask-line me-2"></i>Test Console</h6>
+      <span class="table-muted">Mint a 1-hour bearer token for one citizen's consent</span>
+    </summary>
+    <div class="api-card-body">
+      <p class="test-console-note">
+        <i class="ri-shield-keyhole-line me-1" aria-hidden="true"></i>
+        A token reads that citizen's consented data for 1 hour. Every token is recorded in your audit log
+        with your name and IP address. For production, your server should request its own tokens.
+      </p>
+      <% if @test_grants.any? %>
+        <%= form_with url: generate_token_partner_portal_api_keys_path, method: :post, class: "test-console-form", data: { turbo: false } do %>
+          <label for="test-grant" class="credential-label">Active consent</label>
+          <select id="test-grant" name="grant_id" class="test-console-select" required>
+            <% @test_grants.each do |grant| %>
+              <% sub = grant.citizen&.identity_submissions&.select(&:status_approved?)&.last %>
+              <option value="<%= grant.id %>">
+                <%= grant.citizen&.full_name || "Citizen" %><%= " · #{mask_bonid(sub.bonid)}" if sub&.bonid.present? %> · expires <%= l(grant.expires_at.to_date, format: "%d %b %Y") %>
+              </option>
+            <% end %>
+          </select>
+          <button type="submit" class="api-btn"><i class="ri-key-line me-1"></i>Generate test token</button>
         <% end %>
       <% else %>
-        <div class="api-empty">
-          <i class="ri-shield-user-line"></i>
-          <p class="api-empty-title">No citizens have granted access yet</p>
-          <p class="api-empty-desc">When citizens approve your access request, they will appear here.</p>
-        </div>
+        <p class="health-empty">No active consents yet. They appear here once a citizen approves your request.</p>
+      <% end %>
+      <%= link_to partner_portal_verifications_path(tab: "consents"), class: "api-history-link" do %>
+        All consents <i class="ri-arrow-right-line" aria-hidden="true"></i>
       <% end %>
     </div>
-  </div>
-
-  <%# ══════════════════════════════════════════════════════════ %>
-  <%# ── 4. RECENT API REQUESTS ── %>
-  <%# ══════════════════════════════════════════════════════════ %>
-  <div class="api-card">
-    <div class="api-card-header">
-      <h6 class="api-card-title">
-        <i class="ri-search-eye-line me-2"></i>Recent API Requests
-      </h6>
-      <span class="api-stat-pill api-stat-pill--gray"><%= @recent_lookups&.count || 0 %> recent</span>
-    </div>
-    <div class="api-card-body api-card-body--table">
-      <% if @recent_lookups&.any? %>
-        <div class="api-table-wrap">
-          <table class="api-table">
-            <thead>
-              <tr>
-                <th>Endpoint</th>
-                <th>Citizen</th>
-                <th>IP Address</th>
-                <th>Status</th>
-                <th>Latency</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% @recent_lookups.each do |lookup| %>
-                <tr>
-                  <%# Endpoint — humanized %>
-                  <td>
-                    <code class="endpoint-code"><%= humanize_api_endpoint(lookup.endpoint) %></code>
-                  </td>
-
-                  <%# Citizen %>
-                  <td>
-                    <% if lookup.user.present? %>
-                      <div class="citizen-cell">
-                        <div class="citizen-avatar citizen-avatar--sm">
-                          <% if lookup.user.identity_submissions.approved.last&.photo&.attached? %>
-                            <%= image_tag lookup.user.identity_submissions.approved.last.photo.variant(resize_to_limit: [28, 28]),
-                                          class: "citizen-avatar-img" %>
-                          <% else %>
-                            <span class="citizen-avatar-initials citizen-avatar-initials--sm">
-                              <%= lookup.user.full_name&.split&.map(&:first)&.first(2)&.join&.upcase || "?" %>
-                            </span>
-                          <% end %>
-                        </div>
-                        <div class="citizen-info">
-                          <span class="citizen-name"><%= lookup.user.full_name %></span>
-                          <% if lookup.user.identity_submissions.approved.last&.bonid.present? %>
-                            <code class="bonid-code bonid-code--sm"><%= mask_bonid(lookup.user.identity_submissions.approved.last.bonid) %></code>
-                          <% end %>
-                        </div>
-                      </div>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
-
-                  <%# IP Address (truncated for IPv6) %>
-                  <td>
-                    <% ip = lookup.ip_address.to_s %>
-                    <% if ip.length > 20 %>
-                      <span class="ip-truncated" title="<%= ip %>"><%= ip.first(18) %>…</span>
-                    <% else %>
-                      <span class="ip-display"><%= ip %></span>
-                    <% end %>
-                  </td>
-
-                  <%# Status %>
-                  <td>
-                    <% if lookup.success %>
-                      <span class="table-badge table-badge--green">Success</span>
-                    <% else %>
-                      <span class="table-badge table-badge--red">Failed</span>
-                    <% end %>
-                  </td>
-
-                  <%# Latency with color indicator %>
-                  <td>
-                    <% if lookup.duration_ms.present? %>
-                      <% latency_class = if lookup.duration_ms < 200
-                                           "latency--fast"
-                                         elsif lookup.duration_ms < 1000
-                                           "latency--normal"
-                                         else
-                                           "latency--slow"
-                                         end %>
-                      <span class="latency-value <%= latency_class %>">
-                        <span class="latency-dot"></span><%= lookup.duration_ms.round(1) %>ms
-                      </span>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
-
-                  <%# Date %>
-                  <td class="table-muted">
-                    <%= lookup.created_at.strftime("%b %d, %H:%M") %>
-                  </td>
-                </tr>
-              <% end %>
-            </tbody>
-          </table>
-        </div>
-      <% else %>
-        <div class="api-empty">
-          <i class="ri-search-eye-line"></i>
-          <p class="api-empty-title">No API requests yet</p>
-          <p class="api-empty-desc">Use your API key to verify citizen identities — each request will appear here.</p>
-        </div>
-      <% end %>
-    </div>
-  </div>
+  </details>
 </div>
 
 <%# ══════════════════════════════════════════════════════════ %>
 <%# ── STYLES ── %>
 <%# ══════════════════════════════════════════════════════════ %>
 <style>
+
+  .dev-checklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .dev-check { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid #E2E8F0; border-radius: 12px; }
+  .dev-check > i { font-size: 1.2rem; color: #94A3B8; line-height: 1.2; }
+  .dev-check.is-done > i { color: #059669; }
+  .dev-check-title { display: block; font-size: 0.85rem; font-weight: 600; color: #0F172A; }
+  .dev-check-hint { display: block; font-size: 0.75rem; color: #64748B; margin-top: 2px; }
+  .key-facts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; font-size: 0.85rem; color: #334155; }
+  .key-ok { color: #059669; }
+  .credential-hint { font-size: 0.75rem; color: #64748B; }
+  .health-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .health-kpi { border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .health-kpi-value { font-size: 1.3rem; font-weight: 800; color: #0F172A; font-variant-numeric: tabular-nums; }
+  .health-kpi-value.is-bad { color: #B91C1C; }
+  .health-kpi-label { font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; }
+  .health-subtitle { font-size: 0.8rem; font-weight: 700; color: #334155; margin: 0 0 8px; }
+  .health-empty { font-size: 0.85rem; color: #64748B; margin: 0 0 8px; }
+  .health-path { font-size: 0.78rem; word-break: break-all; }
+  .test-console > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .test-console > summary::-webkit-details-marker { display: none; }
+  .test-console-note { font-size: 0.8rem; color: #92400E; background: #FFFBEB; border-radius: 10px; padding: 10px 12px; }
+  .test-console-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
+  .test-console-form .credential-label { width: 100%; }
+  .test-console-select { flex: 1 1 260px; min-width: 0; padding: 8px 12px; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 0.85rem; }
+  @media (max-width: 991.98px) { .health-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
   .api-dash { max-width: 100%; }
 
   /* ── Header ── */
@@ -1041,6 +896,8 @@ console.log(data);</code></pre>
     .api-table thead th { padding: 8px 10px; }
     .api-table tbody td { padding: 10px; }
   }
+  .api-history-link { font-size: 0.8rem; font-weight: 600; color: #00209F; text-decoration: none; white-space: nowrap; }
+  .api-history-link:hover { text-decoration: underline; }
 </style>
 
 <%# ══════════════════════════════════════════════════════════ %>
