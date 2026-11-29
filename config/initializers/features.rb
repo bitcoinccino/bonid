@@ -23,6 +23,8 @@ module Features
   #   - PartnerPortal::ElectionDashboardController (tablo / multi_sig / results)
   #   - PartnerPortal::CeremonyController (Shamir shard generation + submit)
   #   - Sidebar links for the three above
+  #   - Public white paper pages (/election/whitepaper, /election/livreblanc)
+  #     and their BonVote nav links
   def bonvote_tally?
     ENV["FEATURE_BONVOTE_TALLY"].to_s.downcase == "true"
   end
