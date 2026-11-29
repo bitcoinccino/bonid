@@ -3,24 +3,24 @@ class PartnersController < ApplicationController
   layout "partner_portal/public"
 
   def new
-    # Prefill from the landing "Organization" waitlist hand-off (org/email/sector).
-    @partner = Partner.new(
-      name: params[:org],
-      email: params[:email],
-      sector: params[:sector]
-    )
-    # Attribute this application to its originating waitlist lead, if valid.
-    @partner.waitlist_signup_id = params[:lead] if params[:lead].present? && WaitlistSignup.exists?(id: params[:lead])
+    @partner = Partner.new
     @partner.build_address
   end
 
   def create
+    # Bot prevention: a filled honeypot or a sub-3-second submit is silently
+    # dropped (looks like success, nothing is saved or emailed).
+    if params[:website_url].present? ||
+       (params[:form_ts].to_i > 0 && Time.current.to_i - params[:form_ts].to_i < 3)
+      return redirect_to partners_path, notice: t("partner_application.flash.received")
+    end
+
     @partner = Partner.new(partner_params)
 
     # Detect if this is a PNH minimal signup (stored as "pnh" in department_sector)
     is_pnh_signup = @partner.department_sector == "pnh"
 
-    if @partner.save
+    if @partner.save(context: %i[create partner_application])
       audit_details =
         if is_pnh_signup
           "PNH minimal signup form submitted for #{@partner.name}"
@@ -37,17 +37,12 @@ class PartnersController < ApplicationController
 
       Partners::Mailer.with(partner: @partner).confirmation_email.deliver_later
 
-      success_message =
-        if is_pnh_signup
-          "✅ Your PNH application has been received. You'll receive an email once approved to complete your profile."
-        else
-          "✅ Your application has been received. Please check your email for confirmation."
-        end
+      success_message = t(is_pnh_signup ? "partner_application.flash.received_pnh" : "partner_application.flash.received")
 
       redirect_to partners_path, notice: success_message
     else
       @is_pnh_signup = is_pnh_signup
-      flash.now[:alert] = "⚠️ Please correct the errors below."
+      flash.now[:alert] = t("partner_application.flash.fix_errors")
       render :new, status: :unprocessable_entity
     end
   end
@@ -55,6 +50,15 @@ class PartnersController < ApplicationController
   private
 
   def partner_params
+    permitted = raw_partner_params
+    # The form's use-case select sends one value; the column is an array.
+    if params[:partner].key?(:use_cases)
+      permitted[:use_cases] = Array.wrap(params[:partner][:use_cases]).map(&:to_s).compact_blank
+    end
+    permitted
+  end
+
+  def raw_partner_params
     params.require(:partner).permit(
       :name,
       :contact_person,
@@ -78,8 +82,6 @@ class PartnersController < ApplicationController
       # ✅ FIX: allow the checkbox from the form
       :terms_accepted,
 
-      # Waitlist lead attribution (carried as a hidden field from the hand-off)
-      :waitlist_signup_id,
 
       address_attributes: [
         :id, :street_address, :locality, :postal_code,

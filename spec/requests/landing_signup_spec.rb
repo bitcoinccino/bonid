@@ -43,6 +43,30 @@ RSpec.describe "Waitlist sign-up (/enskri)", type: :request do
     expect(body["ok"]).to be(false)
   end
 
+  describe "organizations" do
+    it "links the Organization button straight to the partner application" do
+      get enskri_path(lang: "fr")
+      body = CGI.unescapeHTML(response.body)
+      expect(body).to match(%r{<a[^>]+href="/partners/new\?lang=fr"[^>]+id="modal-btn-business"|<a[^>]+id="modal-btn-business"[^>]+href="/partners/new\?lang=fr"})
+      expect(body).not_to include('id="modal_org_name"', 'id="modal_sector"', "Continuer vers la demande partenaire")
+    end
+
+    it "sends an organization posted from an old page to /partners/new without saving a lead" do
+      expect {
+        post_signup({ first_name: nil, last_name: nil, signup_type: "business",
+                      organization_name: "Unibank", sector: "commercial_bank", email: "admin@unibank.example" })
+      }.not_to change(WaitlistSignup, :count)
+      expect(JSON.parse(response.body)["redirect"]).to eq("/partners/new?lang=fr")
+    end
+
+    it "opens /partners/new empty, ignoring ?lead= / ?email= in the URL" do
+      other = WaitlistSignup.create!(email: "x@bank.example", signup_type: "business",
+                                     organization_name: "Other Bank", sector: "commercial_bank")
+      get new_partner_path(lead: other.id, email: "x@bank.example", org: "Other Bank")
+      expect(response.body).not_to include("x@bank.example", "Other Bank")
+    end
+  end
+
   describe "share link (?ref=)" do
     let!(:ambassador) { WaitlistSignup.create!(email: "rose@example.com", first_name: "Rose", signup_type: "citizen") }
 
@@ -127,11 +151,6 @@ RSpec.describe "Waitlist sign-up (/enskri)", type: :request do
 
     it "rejects a malformed email" do
       expect(error_for({ email: "jean@example" }, lang: "en")).to eq("Please enter a valid email address.")
-    end
-
-    it "needs the unit for PNH organizations" do
-      err = error_for({ signup_type: "business", organization_name: "PNH", sector: "pnh", commune_id: nil }, lang: "en")
-      expect(err).to eq("Please choose the unit type and unit name.")
     end
   end
 

@@ -130,9 +130,20 @@ class Partner < ApplicationRecord
             allow_nil: true,
             if: :rejected_status?
 
+  # Public application (/partners/new): every field the form marks required.
+  # Runs only in the :partner_application context so admin/console edits of
+  # existing partners aren't affected.
+  with_options on: :partner_application do
+    validates :contact_person, :email, :phone_number, :department_sector, presence: true
+    validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
+    validates :unit_type, :unit_name, presence: true, if: -> { department_sector == "pnh" }
+    validates :country, presence: true, if: -> { PartnerSectorConstants.requires_country?(department_sector) }
+    validates :other_use_case, presence: true, if: -> { Array(use_cases).include?("Other") }
+  end
+
   # Terms checkbox (Rails checkboxes submit "1")
   validates :terms_accepted,
-            acceptance: { accept: [ true, "1" ], message: "must be accepted" },
+            acceptance: { accept: [ true, "1" ] },
             on: :create
 
   # Webhook URL must be HTTPS (when provided). Outside production, plain
@@ -184,6 +195,18 @@ class Partner < ApplicationRecord
 
   def email_verified?
     email_verified_at.present?
+  end
+
+  # Consumer mailbox domains. An institution (bank, ministry, embassy) applying
+  # from one of these is flagged for a closer look during admin review.
+  FREE_WEBMAIL_DOMAINS = %w[
+    gmail.com googlemail.com yahoo.com yahoo.fr ymail.com hotmail.com hotmail.fr
+    outlook.com outlook.fr live.com live.fr msn.com aol.com icloud.com me.com
+    mac.com proton.me protonmail.com gmx.com gmx.fr mail.com zoho.com yandex.com
+  ].freeze
+
+  def free_webmail_email?
+    FREE_WEBMAIL_DOMAINS.include?(email.to_s.split("@", 2).last.to_s.downcase.strip)
   end
 
   # ============================================================
@@ -399,8 +422,16 @@ class Partner < ApplicationRecord
     "#{contact_person} – #{name}"
   end
 
+  # "unibank", or "unibank-3f9a" when another partner already has that slug,
+  # so a second application under the same name gets a reviewable record
+  # instead of a "Slug has already been taken" error.
   def set_slug
-    self.slug = name.parameterize if slug.blank? && name.present?
+    return unless slug.blank? && name.present?
+
+    base = name.parameterize
+    candidate = base
+    candidate = "#{base}-#{SecureRandom.hex(2)}" while Partner.where.not(id: id).exists?(slug: candidate)
+    self.slug = candidate
   end
 
   def verified?

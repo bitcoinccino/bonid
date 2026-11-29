@@ -1,3 +1,5 @@
+<% content_for :title, "#{t("main.navbar.become_partner")} — BonID" %>
+
 <%= simple_form_for @partner,
       url: partners_path,
       html: {
@@ -9,8 +11,13 @@
         }
       } do |f| %>
 
-  <%# Waitlist lead attribution (set on the hand-off from the landing modal) %>
-  <%= f.hidden_field :waitlist_signup_id if @partner.waitlist_signup_id.present? %>
+
+  <%# Bot prevention: hidden honeypot + render timestamp (checked in #create) %>
+  <div style="position: absolute; left: -9999px;" aria-hidden="true">
+    <label for="website_url">Leave this empty</label>
+    <input type="text" name="website_url" id="website_url" tabindex="-1" autocomplete="off">
+  </div>
+  <input type="hidden" name="form_ts" value="<%= Time.current.to_i %>">
 
   <!-- Main Form -->
   <%= render "form", f: f %>

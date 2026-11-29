@@ -121,6 +121,18 @@ module PartnersHelper
     end
   end
 
+  # { "pnh" => [["Warrant check", "Vérification des mandats"], ...], ... }
+  # Values stay the canonical English strings (stored on the partner);
+  # labels follow the visitor's language.
+  def translated_use_cases
+    PartnerUseCases.by_sector.transform_values do |cases|
+      cases.map do |uc|
+        key = uc.downcase.gsub(/[^a-z0-9]+/, "_").gsub(/\A_+|_+\z/, "")
+        [ uc, t("partner_application.use_cases.#{key}", default: uc) ]
+      end
+    end
+  end
+
   def sector_group_label(sector)
     sector_key = sector.to_s.downcase
     group = PartnerSectorConstants::SECTORS.find { |_g, values| values.include?(sector_key) }&.first

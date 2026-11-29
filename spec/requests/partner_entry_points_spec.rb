@@ -13,6 +13,13 @@ RSpec.describe "Partner entry points", type: :request do
     expect(footer).to include("Partner Login", "Become a Partner")
   end
 
+  it "titles the partner application page in the visitor's language" do
+    { "en" => "Become a Partner — BonID", "fr" => "Devenir partenaire — BonID", "ht" => "Vin yon Patnè — BonID" }.each do |lang, title|
+      get new_partner_path(lang: lang)
+      expect(CGI.unescapeHTML(response.body)).to include("<title>#{title}</title>")
+    end
+  end
+
   it "the partner application page links to partner login" do
     get new_partner_path
 

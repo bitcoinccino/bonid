@@ -44,6 +44,7 @@ class WaitlistSignup < ApplicationRecord
   end
 
   before_create :generate_referral_code
+  normalizes :organization_name, :unit_name, :first_name, :last_name, with: ->(v) { v.squish.presence }
   before_validation :normalize_email, :normalize_residence, :normalize_referrer
 
   scope :citizens, -> { where(signup_type: "citizen") }

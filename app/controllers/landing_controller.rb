@@ -29,6 +29,12 @@ class LandingController < ApplicationController
       return render_enskri_error(t_landing("too_fast"))
     end
 
+    # The waitlist is for individuals. Organizations apply on /partners/new
+    # (a page cached from before still posts "business": send them there).
+    if params.dig(:waitlist_signup, :signup_type) == "business"
+      return enskri_redirect(new_partner_path(lang: @lang))
+    end
+
     @waitlist_signup = WaitlistSignup.new(waitlist_params)
     @waitlist_signup.locale = I18n.locale.to_s # emails go out in this language
 
@@ -40,19 +46,6 @@ class LandingController < ApplicationController
     end
 
     if @waitlist_signup.save(context: :signup_form) # every form field required
-      # Organizations don't roll out by commune — hand them off to the partner
-      # application pipeline (vetting/approval) instead of the geographic gate.
-      if @waitlist_signup.signup_type == "business"
-        return enskri_redirect(
-          new_partner_path(
-            org: @waitlist_signup.organization_name,
-            email: @waitlist_signup.email,
-            sector: @waitlist_signup.sector,
-            lead: @waitlist_signup.id
-          ),
-          t_landing("partner_next")
-        )
-      end
 
       # Individuals: confirmation email + geographic launch gate
       WaitlistMailer.confirmation(@waitlist_signup).deliver_later
@@ -115,8 +108,9 @@ class LandingController < ApplicationController
     else
       communes = Commune.none
     end
+    counts = WaitlistSignup.where(commune_id: communes.select(:id)).group(:commune_id).count
     payload = communes.map { |c|
-      { id: c.id, name: c.name, launched: c.launched?, signups: c.display_signups }
+      { id: c.id, name: c.name, launched: c.launched?, signups: counts.fetch(c.id, 0) }
     }
     # Render pre-serialized JSON so active_model_serializers doesn't try
     # (and fail) to find a serializer for these plain hashes.

@@ -370,7 +370,6 @@ end
         post :regenerate_qr
         post :resend_verification_email
         post :resend_invitation
-        get  :geocode_address
       end
       collection { get :invite_options }
     end

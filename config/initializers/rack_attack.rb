@@ -25,6 +25,16 @@ class Rack::Attack
     req.ip if req.path.include?("visitors") && (req.path.include?("liveness") || req.path.include?("face_compare"))
   end
 
+  # Public application forms: a person submits these once, bots submit them
+  # in bulk. Per-IP caps keep the partner review queue and waitlist clean.
+  throttle("partner_applications/ip", limit: 5, period: 1.hour) do |req|
+    req.ip if req.post? && req.path == "/partners"
+  end
+
+  throttle("waitlist_signups/ip", limit: 10, period: 1.hour) do |req|
+    req.ip if req.post? && req.path == "/enskri"
+  end
+
   safelist("allow from localhost") { |req| [ "127.0.0.1", "::1" ].include?(req.ip) }
 end
 
