@@ -4,9 +4,25 @@ module PartnerPortal
     before_action :authenticate_partner_admin!
     before_action :set_partner
 
+    # Tax tabs belong to the tax sectors only. "payments" reads every
+    # DgiPayment (they have no partner column: DGI is the one tax authority),
+    # so it is DGI's alone; fiscal / reconciliation read the partner's own
+    # fiscal receipts (DGI issues them, immigration consumes them).
+    TAX_VIEWS = {
+      "payments"       => %w[dgi],
+      "fiscal"         => %w[dgi immigration],
+      "reconciliation" => %w[dgi immigration]
+    }.freeze
+
     def index
-      @view = params[:view]
-      @has_fiscal_receipts = @partner.verification_records.where(record_type: "fiscal_receipt").exists?
+      @view = params[:view].presence
+      @tax_views = TAX_VIEWS.select { |_, sectors| sectors.include?(partner_sector_key) }.keys
+
+      if @view && !@tax_views.include?(@view)
+        return redirect_to partner_portal_analytics_path, status: :see_other
+      end
+
+      @has_fiscal_receipts = @tax_views.any? && @partner.verification_records.where(record_type: "fiscal_receipt").exists?
 
       case @view
       when "fiscal"
@@ -16,7 +32,9 @@ module PartnerPortal
       when "reconciliation"
         load_reconciliation_data
       else
-        load_api_analytics
+        # Default for every sector: verification analytics, from the same
+        # data as the Verifications history (VerificationAnalytics)
+        @overview = VerificationAnalytics.new(@partner, days: params[:days])
       end
 
       respond_to do |format|
@@ -27,26 +45,12 @@ module PartnerPortal
 
     private
 
-    def set_partner
-      @partner = current_partner_admin.partner
+    def partner_sector_key
+      (@partner&.department_sector.presence || @partner&.sector).to_s.downcase
     end
 
-    def load_api_analytics
-      @total_requests   = @partner.api_access_logs.count
-      @successful_calls = @partner.api_access_logs.where(success: true).count
-      @throttled_calls  = @partner.api_access_logs.where(success: false).count
-
-      @calls_by_endpoint = @partner.api_access_logs
-        .group(:endpoint)
-        .count
-        .sort_by { |_endpoint, count| -count }
-        .to_h
-
-      @calls_by_day = @partner.api_access_logs
-        .where("created_at >= ?", 14.days.ago)
-        .group("DATE(created_at)")
-        .order("DATE(created_at)")
-        .count
+    def set_partner
+      @partner = current_partner_admin.partner
     end
 
     def load_fiscal_analytics
@@ -302,13 +306,7 @@ module PartnerPortal
       when "reconciliation"
         { reconciliation: @reconciliation }
       else
-        {
-          total_requests: @total_requests,
-          successful_calls: @successful_calls,
-          throttled_calls: @throttled_calls,
-          calls_by_endpoint: @calls_by_endpoint,
-          calls_by_day: @calls_by_day
-        }
+        @overview.as_json
       end
     end
   end

@@ -1,0 +1,207 @@
+<%# Verification analytics (every sector). locals: overview (VerificationAnalytics)
+    Series colours: validated categorical slots 1–3 (blue / orange / aqua),
+    light surface. Orange and aqua sit under 3:1 on white, so the chart has a
+    legend, and the same numbers are in the table view below it. %>
+<% a = ->(key, **o) { t("partner_portal.analytics.#{key}", **o) } %>
+<% o = overview %>
+<% money = ->(v) { "$#{number_with_precision(v, precision: 2, delimiter: ',')}" } %>
+<% series = { "qr" => "#257de0", "typed" => "#f47230", "api" => "#00b894" } %>
+
+<div class="va">
+  <%# ── Period (one row, above everything) ── %>
+  <div class="va-toolbar">
+    <div class="va-periods" role="group" aria-label="<%= a.(:period) %>">
+      <% VerificationAnalytics::PERIODS.each do |d| %>
+        <%= link_to a.(:last_days, count: d), partner_portal_analytics_path(days: d),
+                    class: "va-period #{'is-active' if o.days == d}", aria: { current: (o.days == d ? "true" : nil) } %>
+      <% end %>
+    </div>
+    <%= link_to partner_portal_verifications_path(from: o.start_date.iso8601, to: o.end_date.iso8601), class: "va-link" do %>
+      <%= a.(:see_history) %> <i class="ri-arrow-right-line" aria-hidden="true"></i>
+    <% end %>
+  </div>
+
+  <%# ── KPI row ── %>
+  <div class="va-kpis">
+    <div class="va-kpi">
+      <span class="va-kpi-label"><%= a.(:kpi_checks) %></span>
+      <span class="va-kpi-value"><%= number_with_delimiter(o.total_checks) %></span>
+      <span class="va-kpi-sub"><%= a.(:kpi_checks_sub, count: number_with_delimiter(o.successful_checks)) %></span>
+    </div>
+    <div class="va-kpi">
+      <span class="va-kpi-label"><%= a.(:kpi_mismatch) %></span>
+      <span class="va-kpi-value"><%= o.mismatch_rate ? "#{o.mismatch_rate}%" : "—" %></span>
+      <span class="va-kpi-sub"><%= a.(:kpi_mismatch_sub, count: o.outcomes["mismatch"]) %></span>
+    </div>
+    <div class="va-kpi">
+      <span class="va-kpi-label"><%= a.(:kpi_spent) %></span>
+      <span class="va-kpi-value"><%= money.(o.credits[:total_spent]) %></span>
+      <span class="va-kpi-sub"><%= a.(:kpi_spent_sub, portal: money.(o.credits[:portal_spent]), api: money.(o.credits[:api_spent])) %></span>
+    </div>
+    <div class="va-kpi">
+      <span class="va-kpi-label"><%= a.(:kpi_free) %></span>
+      <span class="va-kpi-value"><%= number_with_delimiter(o.credits[:free_lookups]) %></span>
+      <span class="va-kpi-sub"><%= a.(:kpi_free_sub, count: o.credits[:paid_lookups]) %></span>
+    </div>
+    <div class="va-kpi">
+      <span class="va-kpi-label"><%= a.(:kpi_api) %></span>
+      <span class="va-kpi-value"><%= number_with_delimiter(o.api[:total]) %></span>
+      <span class="va-kpi-sub">
+        <%= a.(:kpi_api_sub, rate: (o.api[:error_rate] ? "#{o.api[:error_rate]}%" : "—"), ms: (o.api[:avg_ms] || "—")) %>
+      </span>
+    </div>
+  </div>
+
+  <%# ── Daily volume by channel ── %>
+  <div class="va-card">
+    <div class="va-card-head">
+      <h2 class="va-card-title"><%= a.(:chart_title) %></h2>
+      <p class="va-card-sub"><%= a.(:chart_sub) %></p>
+    </div>
+    <% if o.total_checks.zero? %>
+      <p class="va-empty"><%= a.(:empty) %></p>
+    <% else %>
+      <% chart_data = VerificationAnalytics::METHODS.map { |m|
+           { name: a.("method_#{m}"), data: o.daily_by_method[m].transform_keys { |d| l(d, format: "%d %b") } }
+         } %>
+      <%= column_chart chart_data,
+            stacked: true, legend: "top", height: "280px",
+            colors: series.values,
+            dataset: { borderWidth: { top: 2 }, borderColor: "#ffffff", borderRadius: 4, borderSkipped: false, maxBarThickness: 28 },
+            library: {
+              animation: false,
+              interaction: { mode: "index", intersect: false },
+              plugins: { legend: { labels: { color: "#666666", boxWidth: 10, boxHeight: 10, usePointStyle: true } } },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: "#666666", maxRotation: 0, autoSkipPadding: 12 }, border: { color: "#c2c2c2" } },
+                y: { grid: { color: "#e7e7e7" }, ticks: { color: "#666666", precision: 0 }, border: { display: false } }
+              }
+            } %>
+
+      <details class="va-table-toggle">
+        <summary><%= a.(:show_table) %></summary>
+        <div class="va-table-wrap">
+          <table class="va-table">
+            <thead>
+              <tr>
+                <th><%= a.(:col_day) %></th>
+                <% VerificationAnalytics::METHODS.each do |m| %><th class="va-num"><%= a.("method_#{m}") %></th><% end %>
+                <th class="va-num"><%= a.(:col_total) %></th>
+              </tr>
+            </thead>
+            <tbody>
+              <% (o.start_date..o.end_date).reverse_each do |d| %>
+                <% day = VerificationAnalytics::METHODS.map { |m| o.daily_by_method[m][d] } %>
+                <% next if day.sum.zero? %>
+                <tr>
+                  <td><%= l(d, format: "%d %b %Y") %></td>
+                  <% day.each do |n| %><td class="va-num"><%= n %></td><% end %>
+                  <td class="va-num"><strong><%= day.sum %></strong></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    <% end %>
+  </div>
+
+  <div class="va-grid">
+    <%# ── Results ── %>
+    <div class="va-card">
+      <div class="va-card-head">
+        <h2 class="va-card-title"><%= a.(:results_title) %></h2>
+      </div>
+      <% max = [ o.outcomes.values.max.to_i, 1 ].max %>
+      <ul class="va-meters">
+        <% %w[verified confirmed mismatch failed].each do |key| %>
+          <li class="va-meter">
+            <span class="va-meter-name">
+              <i class="<%= %w[verified confirmed].include?(key) ? 'ri-checkbox-circle-line va-ok' : 'ri-close-circle-line va-bad' %>" aria-hidden="true"></i>
+              <%= a.("outcome_#{key}") %>
+            </span>
+            <span class="va-meter-track"><span class="va-meter-bar" style="width: <%= (o.outcomes[key] * 100.0 / max).round(1) %>%"></span></span>
+            <span class="va-meter-figure"><%= number_with_delimiter(o.outcomes[key]) %></span>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+
+    <%# ── Staff ── %>
+    <div class="va-card">
+      <div class="va-card-head">
+        <h2 class="va-card-title"><%= a.(:staff_title) %></h2>
+        <p class="va-card-sub"><%= a.(:staff_sub) %></p>
+      </div>
+      <% staff = o.staff_leaderboard %>
+      <% if staff.empty? %>
+        <p class="va-empty"><%= a.(:staff_empty) %></p>
+      <% else %>
+        <% top = [ staff.map { |r| r["checks"].to_i }.max, 1 ].max %>
+        <ol class="va-meters">
+          <% staff.each do |r| %>
+            <li class="va-meter">
+              <span class="va-meter-name"><%= r["staff_name"] %></span>
+              <span class="va-meter-track"><span class="va-meter-bar" style="width: <%= (r["checks"].to_i * 100.0 / top).round(1) %>%"></span></span>
+              <span class="va-meter-figure">
+                <%= r["checks"] %>
+                <% if r["mismatches"].to_i.positive? %><span class="va-meter-note"><%= a.(:staff_mismatches, count: r["mismatches"]) %></span><% end %>
+              </span>
+            </li>
+          <% end %>
+        </ol>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+<style>
+  .va { display: flex; flex-direction: column; gap: 16px; }
+  .va-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .va-periods { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .va-period { padding: 6px 14px; border-radius: 999px; border: 1px solid #CBD5E1; background: #FFF; color: #334155; font-size: 0.8rem; font-weight: 600; text-decoration: none; }
+  .va-period:hover { background: #F1F5F9; color: #0F172A; text-decoration: none; }
+  .va-period.is-active { background: #00209F; border-color: #00209F; color: #FFF; }
+  .va-link { font-size: 0.82rem; font-weight: 600; color: #00209F; text-decoration: none; }
+  .va-link:hover { text-decoration: underline; }
+
+  .va-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .va-kpi { background: #FFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .va-kpi-label { font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; }
+  .va-kpi-value { font-family: 'Inter', 'Montserrat', sans-serif; font-size: 1.6rem; font-weight: 800; color: #0F172A; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .va-kpi-sub { font-size: 0.75rem; color: #64748B; }
+
+  .va-card { background: #FFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 20px; min-width: 0; }
+  .va-card-head { margin-bottom: 12px; }
+  .va-card-title { font-size: 0.95rem; font-weight: 700; color: #0F172A; margin: 0; }
+  .va-card-sub { font-size: 0.78rem; color: #64748B; margin: 2px 0 0; }
+  .va-empty { font-size: 0.85rem; color: #64748B; margin: 8px 0; }
+  .va-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+  .va-table-toggle { margin-top: 12px; }
+  .va-table-toggle summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #00209F; }
+  .va-table-wrap { overflow-x: auto; margin-top: 8px; }
+  .va-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  .va-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; padding: 8px 10px; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
+  .va-table td { padding: 8px 10px; border-bottom: 1px solid #F1F5F9; color: #0F172A; }
+  .va-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .va-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .va-meter { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; align-items: center; gap: 12px; }
+  .va-meter-name { font-size: 0.82rem; color: #0F172A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .va-meter-track { height: 8px; background: #F1F5F9; border-radius: 4px; overflow: hidden; }
+  .va-meter-bar { display: block; height: 100%; background: #257de0; border-radius: 4px; }
+  .va-meter-figure { font-size: 0.82rem; font-weight: 700; color: #0F172A; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .va-meter-note { display: block; font-size: 0.7rem; font-weight: 500; color: #B91C1C; }
+  .va-ok { color: #006c10; }
+  .va-bad { color: #B91C1C; }
+
+  @media (max-width: 991.98px) {
+    .va-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .va-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 575.98px) {
+    .va-meter { grid-template-columns: 1fr auto; }
+    .va-meter-track { grid-column: 1 / -1; grid-row: 2; }
+  }
+</style>
