@@ -85,6 +85,10 @@ Rails.application.routes.draw do
   # ===========================================================================
   # MONCASH PAYMENT CALLBACKS
   # ===========================================================================
+  # Stripe → card top-ups (checkout.session.*). Signature-verified in the
+  # controller; set this URL + STRIPE_WEBHOOK_SECRET in the Stripe dashboard.
+  post "/stripe/webhooks", to: "stripe/webhooks#create", as: :stripe_webhooks
+
   namespace :moncash do
     get "success", to: "callbacks#success", as: :success
     get "error",   to: "callbacks#error",   as: :error
@@ -815,7 +819,7 @@ end
     resources :bonid_lookups, only: [ :create ] do
       member { post :confirm }
     end
-    resources :verifications, only: [ :index, :show ]
+    resources :verifications, only: [ :index ]
 
     # ── DGI Forms (Cashier Flow) ──────────────────────────
     # Fiscal receipts (general)

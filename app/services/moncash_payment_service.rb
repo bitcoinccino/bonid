@@ -80,17 +80,32 @@ class MoncashPaymentService
   end
 
   # ============================================================
+  # CREDITS FOR A PAID ORDER (1 credit = $1.00)
+  # The dollars the partner chose (metadata usd_amount), never more than
+  # what was actually paid: HTG amount ÷ the rate stored on the order.
+  # metadata "credits" is NOT trusted: orders made before 1 credit = $1
+  # stored it in cents (10,000 for a $100 top-up).
+  # ============================================================
+  def credits_for(payment)
+    meta = payment.metadata.is_a?(Hash) ? payment.metadata : {}
+    rate = meta["exchange_rate"].presence && BigDecimal(meta["exchange_rate"].to_s)
+    paid_usd = rate&.positive? ? (BigDecimal(payment.amount.to_s) / rate).round(2) : nil
+    paid_usd ||= CurrencyRate.htg_to_credits(payment.amount) if payment.currency == "HTG"
+
+    chosen = meta["usd_amount"].presence && BigDecimal(meta["usd_amount"].to_s)
+    chosen ||= payment.credits if payment.credits.to_d.positive?
+
+    credits = [ chosen, paid_usd ].compact.min
+    credits.to_d.positive? ? credits.round(2) : BigDecimal("0")
+  end
+
+  # ============================================================
   # ACTIVATE CREDIT TOP-UP
   # Adds credits to partner's wallet after successful MonCash payment.
   # ============================================================
   def activate_credit_top_up(payment)
     partner = payment.partner
-    credits = payment.credits || payment.metadata&.dig("credits").to_d
-
-    if credits <= 0
-      # Fallback: calculate credits from HTG amount (1 credit = $1.00)
-      credits = CurrencyRate.htg_to_credits(payment.amount) || (BigDecimal(payment.amount.to_s) / BigDecimal("1.5")).round(2)
-    end
+    credits = credits_for(payment)
 
     partner.top_up_credits!(
       amount: credits,

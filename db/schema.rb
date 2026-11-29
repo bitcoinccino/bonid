@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_29_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -360,6 +360,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
     t.index ["entry_type"], name: "index_credit_ledger_entries_on_entry_type"
     t.index ["partner_id", "created_at"], name: "idx_ledger_partner_time"
     t.index ["partner_id"], name: "index_credit_ledger_entries_on_partner_id"
+    t.index ["transaction_id"], name: "index_credit_ledger_top_ups_once_per_transaction", unique: true, where: "(((entry_type)::text = 'top_up'::text) AND (transaction_id IS NOT NULL) AND ((transaction_id)::text <> ''::text))"
   end
 
   create_table "crime_categories", force: :cascade do |t|
@@ -1436,6 +1437,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "log_status"
+    t.string "bonid"
+    t.decimal "credits_charged", precision: 10, scale: 2
+    t.index ["partner_id", "requested_at"], name: "index_partner_api_logs_on_partner_id_and_requested_at"
     t.index ["partner_id"], name: "index_partner_api_logs_on_partner_id"
   end
 
@@ -1474,6 +1478,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
     t.datetime "updated_at", null: false
     t.index ["admin_user_id"], name: "index_partner_audit_logs_on_admin_user_id"
     t.index ["created_at"], name: "index_partner_audit_logs_on_created_at"
+    t.index ["partner_id", "event", "created_at"], name: "idx_on_partner_id_event_created_at_ede6b6a775"
     t.index ["partner_id"], name: "index_partner_audit_logs_on_partner_id"
   end
 
@@ -1511,12 +1516,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
     t.integer "reconciliation_attempts", default: 0
     t.string "last_reconciliation_error"
     t.decimal "credits", precision: 10, scale: 2
+    t.string "stripe_session_id"
     t.index ["order_id"], name: "index_partner_payments_on_order_id", unique: true
     t.index ["partner_id", "status"], name: "index_partner_payments_on_partner_id_and_status"
     t.index ["partner_id"], name: "index_partner_payments_on_partner_id"
     t.index ["partner_plan_id"], name: "index_partner_payments_on_partner_plan_id"
     t.index ["payment_type"], name: "index_partner_payments_on_payment_type"
     t.index ["status"], name: "index_partner_payments_on_status"
+    t.index ["stripe_session_id"], name: "index_partner_payments_on_stripe_session_id", unique: true, where: "(stripe_session_id IS NOT NULL)"
     t.index ["transaction_id"], name: "index_partner_payments_on_transaction_id"
   end
 
@@ -1914,6 +1921,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
     t.index ["identity_submission_id"], name: "index_qr_scans_on_identity_submission_id"
     t.index ["latitude", "longitude"], name: "index_qr_scans_on_latitude_and_longitude"
     t.index ["officer_id"], name: "index_qr_scans_on_officer_id"
+    t.index ["partner_id", "scanned_at"], name: "index_qr_scans_on_partner_id_and_scanned_at"
     t.index ["partner_id"], name: "index_qr_scans_on_partner_id"
   end
 
