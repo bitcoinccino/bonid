@@ -46,7 +46,8 @@ module PartnerPortal
 
     def settings_params
       params.require(:partner).permit(
-        :contact_person, :phone_number, :website, :webhook_url
+        :contact_person, :phone_number, :website, :webhook_url,
+        :billing_legal_name, :nif
       )
     end
   end

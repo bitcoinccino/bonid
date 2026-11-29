@@ -36,14 +36,17 @@ class StripeTopUpFulfillment
         transaction_id: @session.id,
         description: "+$#{'%.2f' % credits} Credits (Card)"
       )
+      rate = CurrencyRate.current(from: "USD", to: "HTG")&.effective_rate
+      meta = (payment.metadata.is_a?(Hash) ? payment.metadata : {}).merge("exchange_rate" => rate&.to_s)
       payment.update!(status: "completed", paid_at: Time.current, credits: credits, amount: credits,
-                      transaction_id: @session.payment_intent.presence || @session.id)
+                      transaction_id: @session.payment_intent.presence || @session.id, metadata: meta)
       fulfilled = true
     end
 
     return Result.new(status: :already_fulfilled, payment: payment, credits: payment.credits) unless fulfilled
 
     # Only after the credit is committed
+    issue_invoice(payment)
     Partners::BillingMailer.credit_receipt(payment.partner, payment, credits, payment.partner.reload.credit_balance).deliver_later
     Result.new(status: :fulfilled, payment: payment, credits: credits)
   rescue ActiveRecord::RecordNotUnique
@@ -59,6 +62,13 @@ class StripeTopUpFulfillment
   end
 
   private
+
+  # The facture (once seller details are configured). Never undoes a credit.
+  def issue_invoice(payment)
+    Invoice.issue_for!(payment)
+  rescue StandardError => e
+    Rails.logger.error("[StripeTopUpFulfillment] invoice for #{payment.order_id} failed: #{e.class}: #{e.message}")
+  end
 
   def find_payment
     by_session = PartnerPayment.stripe.find_by(stripe_session_id: @session.id)

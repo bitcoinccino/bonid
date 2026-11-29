@@ -1009,6 +1009,9 @@ end
       get :history, on: :member
     end
 
+    # Factures for completed top-ups (Credits & Billing → Payments)
+    resources :invoices, only: [ :show ]
+
     # Credit Wallet (prepaid top-up)
     resource :credits, only: [ :show ], controller: "credits" do
       post :top_up, on: :member

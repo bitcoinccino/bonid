@@ -24,11 +24,14 @@ RSpec.describe StripeTopUpFulfillment do
   def receipts = enqueued_jobs.count { |j| j["arguments"]&.first == "Partners::BillingMailer" }
 
   it "credits what Stripe charged, completes the order, and sends one receipt" do
+    Rails.cache.clear
+    CurrencyRate.create!(rate: 138.3375, effective_rate: 138.3375)
     result = described_class.call(session)
 
     expect(result.status).to eq(:fulfilled)
     expect(partner.reload.credit_balance).to eq(BigDecimal("60"))
     expect(payment.reload).to have_attributes(status: "completed", credits: BigDecimal("50"), transaction_id: "pi_123")
+    expect(payment.metadata["exchange_rate"]).to eq(CurrencyRate.current.effective_rate.to_s) # frozen at confirmation for the invoice
     expect(partner.credit_ledger_entries.where(entry_type: "top_up", transaction_id: "cs_test_123").count).to eq(1)
     expect(receipts).to eq(1)
   end

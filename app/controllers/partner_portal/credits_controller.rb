@@ -63,7 +63,7 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
     if @tab == "payments"
       @status = params[:status].presence_in(PAYMENT_STATUSES)
       @method = params[:method].presence_in(PAYMENT_METHODS)
-      scope = @partner.partner_payments.recent
+      scope = @partner.partner_payments.includes(:invoice).recent
       scope = scope.where(status: @status) if @status
       scope = scope.where(payment_method: @method) if @method
       @payments = scope.page(params[:page]).per(25)

@@ -31,6 +31,11 @@ class Partner < ApplicationRecord
   has_many :agents, through: :partner_branches, source: :users
   has_many :incident_reports, dependent: :nullify
   has_many :api_access_logs, dependent: :destroy
+  has_many :invoices, dependent: :restrict_with_exception
+
+  # Buyer NIF on invoices: 10 digits, stored as 000-000-000-0
+  before_validation :normalize_nif
+  validates :nif, format: { with: /\A\d{3}-\d{3}-\d{3}-\d\z/, message: "must be 10 digits (000-000-000-0)" }, allow_blank: true
   has_many :partner_schemas, dependent: :destroy
   has_many :service_applications, dependent: :destroy
   has_many :verification_records, dependent: :nullify
@@ -195,6 +200,12 @@ class Partner < ApplicationRecord
 
     MEDICAL_INFO_SECTORS.include?(sector.to_s.downcase)
   end
+
+  def normalize_nif
+    digits = nif.to_s.gsub(/\D/, "")
+    self.nif = digits.length == 10 ? "#{digits[0, 3]}-#{digits[3, 3]}-#{digits[6, 3]}-#{digits[9]}" : nif.to_s.strip.presence
+  end
+  private :normalize_nif
 
   def generate_email_verification_token
     self.email_verification_token = SecureRandom.hex(32)

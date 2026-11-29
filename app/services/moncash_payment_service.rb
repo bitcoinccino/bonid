@@ -116,6 +116,13 @@ class MoncashPaymentService
 
     payment.update!(credits: credits)
 
+    # The facture (once seller details are configured). Never undoes a credit.
+    begin
+      Invoice.issue_for!(payment.reload)
+    rescue StandardError => e
+      Rails.logger.error("[MoncashPaymentService] invoice for #{payment.order_id} failed: #{e.class}: #{e.message}")
+    end
+
     # Send receipt email
     Partners::BillingMailer.credit_receipt(partner, payment, credits, partner.credit_balance).deliver_later
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_29_190000) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_29_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1131,6 +1131,32 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_190000) do
     t.index ["user_id"], name: "index_invite_codes_on_user_id"
   end
 
+  create_table "invoices", force: :cascade do |t|
+    t.bigint "partner_id", null: false
+    t.bigint "partner_payment_id", null: false
+    t.integer "sequence", null: false
+    t.string "number", null: false
+    t.datetime "issued_at", null: false
+    t.string "currency", null: false
+    t.decimal "credits", precision: 12, scale: 2, null: false
+    t.decimal "unit_price", precision: 14, scale: 4, null: false
+    t.decimal "subtotal", precision: 14, scale: 2, null: false
+    t.decimal "tca_rate", precision: 5, scale: 2, default: "0.0", null: false
+    t.decimal "tca_amount", precision: 14, scale: 2, default: "0.0", null: false
+    t.decimal "total", precision: 14, scale: 2, null: false
+    t.decimal "exchange_rate", precision: 12, scale: 4
+    t.decimal "htg_equivalent", precision: 14, scale: 2
+    t.string "tca_notice"
+    t.jsonb "seller", default: {}, null: false
+    t.jsonb "buyer", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["number"], name: "index_invoices_on_number", unique: true
+    t.index ["partner_id"], name: "index_invoices_on_partner_id"
+    t.index ["partner_payment_id"], name: "index_invoices_on_partner_payment_id", unique: true
+    t.index ["sequence"], name: "index_invoices_on_sequence", unique: true
+  end
+
   create_table "known_devices", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "token_digest", null: false
@@ -1675,6 +1701,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_190000) do
     t.string "guidelines_version"
     t.bigint "guidelines_accepted_by_id"
     t.bigint "waitlist_signup_id"
+    t.string "billing_legal_name"
+    t.string "nif"
     t.index ["allowed_scopes"], name: "index_partners_on_allowed_scopes", using: :gin
     t.index ["allowed_transaction_types"], name: "index_partners_on_allowed_transaction_types", using: :gin
     t.index ["api_key_digest"], name: "index_partners_on_api_key_digest"
@@ -2609,6 +2637,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_190000) do
   add_foreign_key "invite_codes", "communes"
   add_foreign_key "invite_codes", "partners"
   add_foreign_key "invite_codes", "users"
+  add_foreign_key "invoices", "partner_payments"
+  add_foreign_key "invoices", "partners"
   add_foreign_key "known_devices", "users"
   add_foreign_key "local_contacts", "users"
   add_foreign_key "local_contacts", "visitor_submissions"

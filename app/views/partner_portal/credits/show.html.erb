@@ -206,7 +206,7 @@
       <% else %>
         <div class="cb-table-wrap">
           <table class="cb-table">
-            <thead><tr><th><%= c.(:col_date) %></th><th><%= c.(:col_order) %></th><th class="cb-num"><%= c.(:col_credits) %></th><th class="cb-num"><%= c.(:col_paid) %></th><th><%= c.(:col_method) %></th><th><%= c.(:col_status) %></th></tr></thead>
+            <thead><tr><th><%= c.(:col_date) %></th><th><%= c.(:col_order) %></th><th class="cb-num"><%= c.(:col_credits) %></th><th class="cb-num"><%= c.(:col_paid) %></th><th><%= c.(:col_method) %></th><th><%= c.(:col_status) %></th><th><%= c.(:col_invoice) %></th></tr></thead>
             <tbody>
               <% @payments.each do |payment| %>
                 <%# Dollars added = usd_amount (1 credit = $1). Older orders stored
@@ -221,6 +221,17 @@
                   <td class="cb-num"><%= payment.formatted_amount %></td>
                   <td><%= c.("method_#{payment.payment_method}", default: payment.payment_method.to_s.titleize) %></td>
                   <td><span class="cb-badge cb-badge--<%= { 'completed' => 'ok', 'pending' => 'wait', 'failed' => 'bad', 'refunded' => 'muted' }[payment.status] || 'muted' %>"><%= c.("status_#{payment.status}", default: payment.status.to_s.humanize) %></span></td>
+                  <td class="cb-nowrap">
+                    <% if payment.invoice %>
+                      <%= link_to partner_portal_invoice_path(payment.invoice, format: :pdf), class: "cb-btn cb-btn--sm", data: { turbo: false } do %>
+                        <i class="ri-download-2-line me-1" aria-hidden="true"></i><%= payment.invoice.number %>
+                      <% end %>
+                    <% elsif payment.completed? %>
+                      <span class="cb-muted"><%= c.(:invoice_pending) %></span>
+                    <% else %>
+                      <span class="cb-muted">—</span>
+                    <% end %>
+                  </td>
                 </tr>
               <% end %>
             </tbody>

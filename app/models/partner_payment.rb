@@ -5,6 +5,7 @@ class PartnerPayment < ApplicationRecord
   # ASSOCIATIONS
   # ============================================================
   belongs_to :partner
+  has_one :invoice, dependent: :restrict_with_exception
 
   # ============================================================
   # ENUMS (string-backed for clarity)
