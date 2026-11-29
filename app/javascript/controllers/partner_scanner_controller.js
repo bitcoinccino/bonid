@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 import { Html5Qrcode } from "html5-qrcode";
 import * as Turbo from "@hotwired/turbo";
+import { parseBonidQr } from "../lib/bonid_qr_payload";
 
 /**
  * Partner BonID Scanner Controller
@@ -467,55 +468,7 @@ export default class extends Controller {
     this.showSpinner();
 
     try {
-      let payload;
-
-      // Try to parse as JSON first (BonID QR format)
-      try {
-        const parsed = JSON.parse(decodedText);
-
-        if (parsed.v === 2 && parsed.sub && parsed.sig) {
-          // Ed25519 v2 QR payload: { v, iss, typ, sub, ts, exp, sig }
-          // Send the full raw JSON so the server can verify the Ed25519 signature
-          payload = { bonid: parsed.sub, qr_payload: decodedText };
-        } else if (parsed.bonid && parsed.timestamp && parsed.signature) {
-          // Legacy HMAC QR payload: { bonid, timestamp, signature }
-          payload = parsed;
-        } else if (parsed.sub) {
-          // Minimal payload with subject
-          payload = { bonid: parsed.sub, timestamp: "", signature: "" };
-        } else {
-          throw new Error("Unrecognized JSON QR format.");
-        }
-      } catch (jsonErr) {
-        // Check if it's a BonTouris verification URL
-        const bonTourisUrlRegex = /[?&]payload=([A-Za-z0-9_-]+)/;
-        const urlMatch = decodedText.match(bonTourisUrlRegex);
-
-        if (urlMatch) {
-          try {
-            const payloadStr = atob(urlMatch[1].replace(/-/g, '+').replace(/_/g, '/'));
-            const payloadData = JSON.parse(payloadStr);
-            if (payloadData.sub) {
-              payload = { bonid: payloadData.sub, timestamp: "", signature: "" };
-            } else {
-              throw new Error("Missing 'sub' in BonTouris payload");
-            }
-          } catch (decodeErr) {
-            throw new Error("Invalid BonTouris QR code format.");
-          }
-        } else {
-          // Check if it's a raw BonID or BonTouris ID string
-          // Citizen BonID: DV-1989-M-SE-P8697XDS
-          const bonidRegex = /^[A-Z]{2}-\d{4}-[A-Z]-[A-Z]+-[A-Z]\d{4}[A-Z0-9]{3}$/i;
-          const bonTourisRegex = /^T-[A-Z]{2,3}-\d{4}-[A-Z]-[A-Z]{2,3}-P-\d{6}$/i;
-
-          if (bonidRegex.test(decodedText) || bonTourisRegex.test(decodedText)) {
-            payload = { bonid: decodedText, timestamp: "", signature: "" };
-          } else {
-            throw new Error("Invalid QR code format.");
-          }
-        }
-      }
+      const payload = parseBonidQr(decodedText);
 
       const formData = new FormData();
       formData.append("bonid_lookup[bonid]", payload.bonid);

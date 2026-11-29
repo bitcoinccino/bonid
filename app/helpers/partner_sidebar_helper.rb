@@ -24,15 +24,14 @@ module PartnerSidebarHelper
       { key: :dashboard,     icon: "ri-dashboard-line",
         path: police ? partner_portal_law_enforcement_dashboard_path : partner_portal_dashboard_path,
         active: request.path.end_with?("/dashboard") || current_page?(partner_portal_dashboard_path) },
-      { key: :services,      icon: "ri-service-line",          path: partner_portal_services_path,      match: "/services" },
-      { key: :scan,          icon: "ri-qr-scan-2-line",        path: partner_portal_scans_path,         match: "/scans" },
+      ({ key: :services,     icon: "ri-service-line",          path: partner_portal_services_path,      match: "/services" } if services_enabled?),
       { key: :verifications, icon: "ri-user-search-line",      path: partner_portal_verifications_path, match: "/verifications" },
       { key: :team,          icon: "ri-team-line",             path: partner_portal_team_index_path,    match: "/team" },
       { key: :analytics,     icon: "ri-bar-chart-box-line",    path: partner_portal_analytics_path,     match: "/analytics" },
       { key: :api,           icon: "ri-code-s-slash-line",
         path: police ? partner_portal_law_enforcement_api_keys_path : partner_portal_api_keys_path, match: "/api_keys" },
       { key: :settings,      icon: "ri-settings-3-line",       path: partner_portal_settings_path,      match: "/settings" }
-    ]
+    ].compact
   end
 
   def partner_sidebar_money_items(partner)

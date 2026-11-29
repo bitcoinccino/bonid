@@ -1,18 +1,24 @@
 // app/javascript/controllers/lookup_modal_controller.js
 //
-// Drives the dashboard's BonID lookup modal for the MANUAL-ENTRY path.
-// User types a 6-char BonID into the dashboard's search box and submits;
-// we open a small modal that shows progressive status messages, POSTs to
-// the bonid_lookups endpoint, then injects the returned result partial.
-//
-// The camera path is a regular link to the standalone scans page.
+// Drives the dashboard's scan card ("Verifye Sitwayen"), the only place a
+// partner looks up a BonID:
+//   * typed: 6 last characters of the BonID
+//   * camera: "Eskane BonID" opens the camera inside the card itself (not in
+//     a modal, which was buggy); a read QR code is looked up the same way
+// Either way we open a modal that shows progressive status messages, POST to
+// the bonid_lookups endpoint, then inject the returned result partial.
 
 import { Controller } from "@hotwired/stimulus";
 import * as Turbo from "@hotwired/turbo";
+import { Html5Qrcode } from "html5-qrcode";
+import { parseBonidQr } from "../lib/bonid_qr_payload";
 
 export default class extends Controller {
   static values = { url: String };
-  static targets = ["modal", "status", "statusText", "result", "dialog", "content", "header", "floatingClose"];
+  static targets = [
+    "modal", "status", "statusText", "result", "dialog", "content", "header", "floatingClose",
+    "visual", "entry", "camera", "reader", "cameraMessage"
+  ];
 
   connect() {
     if (!this.hasModalTarget) return;
@@ -24,15 +30,19 @@ export default class extends Controller {
     if (this.hasResultTarget) {
       this._onResultClick = this._handleResultClick.bind(this);
       this.resultTarget.addEventListener("click", this._onResultClick);
+      this._onResultSubmit = this._handleResultSubmit.bind(this);
+      this.resultTarget.addEventListener("submit", this._onResultSubmit);
     }
   }
 
   disconnect() {
+    this._stopCamera();
     if (this.hasModalTarget) {
       this.modalTarget.removeEventListener("hidden.bs.modal", this._onHidden);
     }
     if (this.hasResultTarget && this._onResultClick) {
       this.resultTarget.removeEventListener("click", this._onResultClick);
+      this.resultTarget.removeEventListener("submit", this._onResultSubmit);
     }
   }
 
@@ -58,6 +68,17 @@ export default class extends Controller {
         Modal.getOrCreateInstance(this.modalTarget).hide();
       }
     }
+  }
+
+  // "More than one match" card: look up again with the birth year
+  _handleResultSubmit(e) {
+    const form = e.target.closest("form[data-lookup-disambiguate]");
+    if (!form) return;
+    e.preventDefault();
+    const bonid = form.querySelector("input[name='bonid']")?.value?.trim();
+    const birthYear = form.querySelector("input[name='birth_year']")?.value?.trim();
+    if (!bonid || !/^(19|20)\d{2}$/.test(birthYear || "")) return;
+    this._runLookup({ bonid, birth_year: birthYear });
   }
 
   onHidden() {
@@ -228,6 +249,94 @@ export default class extends Controller {
     const bonid = input?.value?.trim().toUpperCase();
     if (!bonid || bonid.length === 0) return;
 
+    await this._runLookup({ bonid });
+  }
+
+  // ── Camera (inside the card) ───────────────────────────────
+
+  async openCamera(event) {
+    event?.preventDefault();
+    if (!this.hasReaderTarget) return;
+    this._setCameraMessage("");
+    // Keep the card exactly as tall as it is now; the camera fits inside it
+    if (this.hasVisualTarget) {
+      this.visualTarget.style.height = `${this.visualTarget.offsetHeight}px`;
+      this.visualTarget.classList.add("is-camera");
+    }
+    this.entryTarget.classList.add("d-none");
+    this.cameraTarget.classList.remove("d-none");
+    this._scanned = false;
+
+    try {
+      this._qr = new Html5Qrcode(this.readerTarget.id);
+      const box = Math.min(this.readerTarget.clientWidth, this.readerTarget.clientHeight);
+      const side = Math.floor((box || 240) * 0.75);
+      await this._qr.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: side, height: side }, aspectRatio: 1.0 },
+        (text) => this._onQr(text),
+        () => {} // "no QR in this frame" fires constantly; ignore
+      );
+    } catch (err) {
+      console.error("[lookup-modal] camera failed:", err);
+      const denied = err?.name === "NotAllowedError" || /permission/i.test(err?.message || err || "");
+      await this.closeCamera();
+      this._setCameraMessage(denied
+        ? "Kamera a bloke. Pèmèt kamera a nan navigatè a, oswa antre 6 karaktè yo."
+        : "Kamera a pa disponib. Antre 6 dènye karaktè BonID la.");
+    }
+  }
+
+  async closeCamera(event) {
+    event?.preventDefault();
+    await this._stopCamera();
+    if (this.hasCameraTarget) this.cameraTarget.classList.add("d-none");
+    if (this.hasEntryTarget) this.entryTarget.classList.remove("d-none");
+    if (this.hasVisualTarget) {
+      this.visualTarget.classList.remove("is-camera");
+      this.visualTarget.style.height = "";
+    }
+  }
+
+  async _onQr(text) {
+    if (this._scanned) return;
+    this._scanned = true;
+
+    let fields;
+    try {
+      fields = parseBonidQr(text);
+    } catch (_) {
+      // Not a BonID QR: keep the camera open and say so
+      this._setCameraMessage("Sa a pa yon kòd QR BonID. Eseye ankò.");
+      setTimeout(() => { this._scanned = false; }, 1500);
+      return;
+    }
+
+    await this.closeCamera();
+    await this._runLookup(fields);
+  }
+
+  async _stopCamera() {
+    const qr = this._qr;
+    this._qr = null;
+    if (!qr) return;
+    try {
+      if (qr.isScanning) await qr.stop();
+      qr.clear();
+    } catch (err) {
+      console.error("[lookup-modal] camera stop failed:", err);
+    }
+  }
+
+  _setCameraMessage(text) {
+    if (!this.hasCameraMessageTarget) return;
+    this.cameraMessageTarget.textContent = text;
+    this.cameraMessageTarget.classList.toggle("d-none", !text);
+  }
+
+  // ── Lookup (typed or scanned) ──────────────────────────────
+
+  async _runLookup(fields) {
     // Open the modal with the initial "Searching BonID..." status
     const Modal = window.bootstrap?.Modal;
     if (!Modal) {
@@ -240,7 +349,11 @@ export default class extends Controller {
     // POST the lookup (run in parallel with a minimum-display floor so the
     // initial "Searching BonID..." message is always visible long enough)
     const formData = new FormData();
-    formData.append("bonid_lookup[bonid]", bonid);
+    formData.append("bonid_lookup[bonid]", fields.bonid);
+    if (fields.qr_payload) formData.append("bonid_lookup[qr_payload]", fields.qr_payload);
+    if (fields.timestamp) formData.append("bonid_lookup[timestamp]", fields.timestamp);
+    if (fields.signature) formData.append("bonid_lookup[signature]", fields.signature);
+    if (fields.birth_year) formData.append("bonid_lookup[birth_year]", fields.birth_year);
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     if (csrf) formData.append("bonid_lookup[authenticity_token]", csrf);
 
@@ -262,6 +375,14 @@ export default class extends Controller {
       const html = await resp.text();
       if (!html.includes("turbo-stream")) {
         throw new Error("Unexpected response");
+      }
+
+      // Typed code belongs to more than one person: ask for the birth year
+      if (/data-result-type=["']multiple_matches["']/.test(html)) {
+        this.setStatus("Plis pase yon BonID koresponn...");
+        await this._sleep(1200);
+        this.showResult(html);
+        return;
       }
 
       // Detect failure: invalid partial sets data-result-type="invalid"

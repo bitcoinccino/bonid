@@ -56,6 +56,11 @@ module ApplicationHelper
     CitizenServicesPausable.enabled?
   end
 
+  # Same switch, partner side (PartnerServicesPausable)
+  def services_enabled?
+    CitizenServicesPausable.enabled?
+  end
+
   # Profile cards (health bank emergency family social physical) enabled to
   # show behind the BonID card, in stack order. Empty for v1 launch.
   # Set with WALLET_PROFILE_CARDS — see WalletProfileCardsPausable.

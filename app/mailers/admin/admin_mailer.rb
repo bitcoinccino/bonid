@@ -32,6 +32,22 @@ module Admin
       )
     end
 
+    # === Repeated "Not a Match" on one BonID (IdentityMismatchRecorder) ===
+    def repeated_mismatch_alert(submission:, attempts:, partner_ids:)
+      @submission = submission
+      @user = submission.user
+      @attempts = attempts
+      @partners = Partner.where(id: partner_ids).order(:name)
+
+      admin_emails = AdminUser.pluck(:email).compact
+      return if admin_emails.empty?
+
+      mail(
+        to: admin_emails,
+        subject: "[BonID] Review: #{attempts} failed identity checks on one BonID in 24 hours"
+      )
+    end
+
     # === Reminder / Re-invite ===
     def partner_admin_reinvite(user:, token:, partner:)
       @user    = user

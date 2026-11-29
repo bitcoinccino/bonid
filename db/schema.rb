@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_26_190000) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_29_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -917,7 +917,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_26_190000) do
     t.string "user_agent"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "partner_id"
+    t.bigint "reported_by_id"
+    t.index ["bonid", "reason", "created_at"], name: "index_failed_bonid_lookups_on_bonid_and_reason_and_created_at"
     t.index ["officer_id"], name: "index_failed_bonid_lookups_on_officer_id"
+    t.index ["partner_id"], name: "index_failed_bonid_lookups_on_partner_id"
+    t.index ["reported_by_id"], name: "index_failed_bonid_lookups_on_reported_by_id"
   end
 
   create_table "family_members", force: :cascade do |t|
@@ -2576,6 +2581,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_26_190000) do
   add_foreign_key "electoral_offices", "departments"
   add_foreign_key "emergency_contacts", "users"
   add_foreign_key "failed_bonid_lookups", "officers"
+  add_foreign_key "failed_bonid_lookups", "partners"
+  add_foreign_key "failed_bonid_lookups", "users", column: "reported_by_id"
   add_foreign_key "family_members", "communes", column: "birth_commune_id"
   add_foreign_key "family_members", "departments", column: "birth_department_id"
   add_foreign_key "family_members", "users"

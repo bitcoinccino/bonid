@@ -182,6 +182,20 @@ class Partner < ApplicationRecord
   # ============================================================
   # EMAIL VERIFICATION
   # ============================================================
+  # Blood type and organ donor status are shown on a verified scan result
+  # only to partners with an operational need for them: hospitals, clinics
+  # and labs, emergency responders, and police. Everyone else (banks, DGI,
+  # embassies, insurers, pharmacies...) never sees medical data.
+  MEDICAL_INFO_DEPARTMENTS = %w[hospital clinic lab red_cross disaster_relief pnh law_enforcement].freeze
+  MEDICAL_INFO_SECTORS     = %w[law_enforcement].freeze
+
+  def may_see_medical_info?
+    dept = department_sector.to_s.downcase
+    return MEDICAL_INFO_DEPARTMENTS.include?(dept) if dept.present?
+
+    MEDICAL_INFO_SECTORS.include?(sector.to_s.downcase)
+  end
+
   def generate_email_verification_token
     self.email_verification_token = SecureRandom.hex(32)
   end

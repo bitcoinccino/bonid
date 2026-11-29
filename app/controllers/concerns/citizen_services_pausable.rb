@@ -2,17 +2,20 @@
 
 # NOTE (v1 launch, 2026-11-10): citizen "Sèvis" (partner service directory)
 # and "Aplikasyon Mwen" (my service applications) are PAUSED.
+# Since 2026-11-29 the partner side is paused by the same switch too
+# (PartnerServicesPausable): v1 launches as pure identity verification.
 #
 # Why: v1 is identity verification + partner API/consents. These pages only
 # become useful once partners build and publish application forms (partner
 # schemas) in the partner portal. At launch there are none, so citizens would
 # land on a directory with no working "Apply" and an always-empty list.
 #
-# What stays: all code, routes, models and data. Partners can still build
-# forms in the partner portal (Services) so they're ready at turn-on.
+# What stays: all code, routes, models and data. Nothing is deleted.
 #
-# To turn it back on: set CITIZEN_SERVICES_ENABLED=true. That restores the
-# nav links (sidebar + topbar) and these controllers in one switch.
+# To turn it back on: set CITIZEN_SERVICES_ENABLED=true. That restores, in
+# one switch, the citizen nav links + pages AND the partner side: Services
+# and Submissions pages and sidebar link, dashboard service counters and
+# "pending review" alert, and the services list on the verified scan card.
 module CitizenServicesPausable
   extend ActiveSupport::Concern
 

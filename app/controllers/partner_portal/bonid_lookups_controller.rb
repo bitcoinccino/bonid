@@ -2,6 +2,8 @@
 
 module PartnerPortal
   class BonidLookupsController < PartnerPortal::BaseController
+    include PendingLookupGuard
+
     before_action :authenticate_partner_admin!
 
     MAX_FAILED_LOOKUPS = 5
@@ -15,7 +17,7 @@ module PartnerPortal
       elsif params[:bonid_lookup].present?
                   params.require(:bonid_lookup)
                         .permit(:bonid, :timestamp, :signature, :partner,
-                                :verification_token, :authenticity_token, :qr_payload)
+                                :verification_token, :authenticity_token, :qr_payload, :birth_year)
                         .to_h
                         .symbolize_keys
       else
@@ -85,7 +87,10 @@ module PartnerPortal
             elsif result.success? && result.submission && result.user
               if result.status == :suffix_lookup_pending_confirmation
                 # Don't charge yet — waiting for visual confirmation.
-                # Charge happens in #confirm.
+                # Charge, scan and the citizen's alert happen in #confirm.
+                # Internal trail even if staff close the tab without answering.
+                remember_pending_lookup!(result.submission.id)
+                audit_lookup!("typed_lookup_shown", result.submission, action_taken: "awaiting_visual_confirmation")
                 render turbo_stream: turbo_stream.update(
                   "scan_result_frame",
                   partial: "partner_portal/bonid_lookups/scan_result_pending_confirmation",
@@ -108,7 +113,7 @@ module PartnerPortal
                   scanned_at: Time.current,
                   ip_address: request.remote_ip,
                   user_agent: request.user_agent,
-                  metadata: { via: token.present? ? "qr" : "manual", partner_id: @current_partner&.id }
+                  metadata: { via: token.present? ? "qr" : "manual", partner_id: @current_partner&.id, **staff_details }
                 )
                 QrScanLogger.log_existing!(scan, source: "partner_scan")
 
@@ -127,6 +132,14 @@ module PartnerPortal
                   *credit_badge_streams
                 ]
               end
+            elsif result.status == :multiple_matches
+              # Typed code belongs to more than one person: show nobody,
+              # ask for the birth year (or the QR). Not a failed attempt.
+              render turbo_stream: turbo_stream.update(
+                "scan_result_frame",
+                partial: "partner_portal/bonid_lookups/scan_result_multiple_matches",
+                locals: { bonid: bonid, birth_year: payload[:birth_year].presence, message: result.error }
+              )
             else
               increment_failure_count
               render_invalid(result.status || :server_error, result.error || "An unexpected error occurred.", bonid)
@@ -155,41 +168,26 @@ module PartnerPortal
 
       respond_to do |format|
         format.turbo_stream do
-          unless submission
+          # Only a citizen this session's lookup just showed can be confirmed
+          unless submission && pending_lookup?(submission.id)
             return render_invalid(:not_found, "Submission not found.", nil)
           end
+          forget_pending_lookup!(submission.id)
 
           unless confirmed
             # ── Log identity mismatch for audit trail & fraud detection ──
-            FailedBonidLookup.create!(
-              bonid: submission.bonid,
-              officer_id: nil,
-              reason: "identity_mismatch",
-              ip_address: request.remote_ip,
-              user_agent: request.user_agent
+            # Nobody is notified for one mismatch; 3 on the same BonID within
+            # 24 hours emails the citizen and flags it for admin review.
+            mismatches = IdentityMismatchRecorder.record!(
+              submission: submission, partner: @current_partner, staff: current_portal_user, request: request
             )
-
-            PartnerAuditLog.log!(
-              @current_partner,
-              current_user,
-              "identity_mismatch",
-              {
-                bonid: submission.bonid,
-                citizen_id: submission.user_id,
-                citizen_name: submission.user&.full_name,
-                submission_id: submission.id,
-                agent_id: current_user&.id,
-                agent_name: current_user&.full_name,
-                ip_address: request.remote_ip,
-                reported_at: Time.current.iso8601,
-                action_taken: "mismatch_reported"
-              }
-            )
+            audit_lookup!("identity_mismatch", submission, action_taken: "mismatch_reported",
+                                                           mismatches_24h: mismatches)
 
             Rails.logger.warn(
               "🚨 [IDENTITY_MISMATCH] BonID=#{submission.bonid} " \
               "Citizen=#{submission.user&.full_name} (ID:#{submission.user_id}) " \
-              "Agent=#{current_user&.full_name} (ID:#{current_user&.id}) " \
+              "Agent=#{current_portal_user&.full_name} (ID:#{current_portal_user&.id}) " \
               "Partner=#{@current_partner&.name} IP=#{request.remote_ip}"
             )
 
@@ -218,9 +216,10 @@ module PartnerPortal
             scanned_at: Time.current,
             ip_address: request.remote_ip,
             user_agent: request.user_agent,
-            metadata: { via: "manual", suffix_lookup: true, confirmed_at: Time.current.iso8601 }
+            metadata: { via: "manual", suffix_lookup: true, confirmed_at: Time.current.iso8601, **staff_details }
           )
           QrScanLogger.log_existing!(scan, source: "partner_scan")
+          audit_lookup!("identity_confirmed", submission, action_taken: "identity_confirmed", qr_scan_id: scan.id)
 
           reset_failure_count
 
@@ -242,6 +241,28 @@ module PartnerPortal
     end
 
     private
+
+    # ── Audit trail ─────────────────────────────────────────────
+    # Who on the partner's team did it, on every scan and audit entry
+    def staff_details
+      { staff_id: current_portal_user&.id, staff_name: current_portal_user&.full_name }
+    end
+
+    def audit_lookup!(event, submission, **extra)
+      PartnerAuditLog.log!(@current_partner, current_portal_user, event, {
+        bonid: submission.bonid,
+        citizen_id: submission.user_id,
+        citizen_name: submission.user&.full_name,
+        submission_id: submission.id,
+        **staff_details,
+        # kept for the existing identity_mismatch readers
+        agent_id: current_portal_user&.id,
+        agent_name: current_portal_user&.full_name,
+        ip_address: request.remote_ip,
+        reported_at: Time.current.iso8601,
+        **extra
+      })
+    end
 
     # ── Voter Eligibility ─────────────────────────────────────
     # Auto-register and check voter eligibility if there's an active election.

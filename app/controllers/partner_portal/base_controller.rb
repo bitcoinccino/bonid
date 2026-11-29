@@ -39,7 +39,7 @@ module PartnerPortal
     # Controllers shared across portals (NOT sector-gated)
     GLOBAL_CONTROLLERS = %w[
       dashboard access_logs support settings api_docs api_keys reports partners schemas services
-      fiscal_receipts verifications analytics scans bonid_lookups team credits billing submissions
+      fiscal_receipts verifications analytics bonid_lookups team credits billing submissions
       nif_registrations business_registrations patente_declarations tca_declarations ras_ir_declarations
       dgi_review dgi_cash_payments election_dashboard electoral_calendar
       voter_registry polling_centers electoral_offices diplomatic_missions candidate_registrations party_registrations partner_audit_logs

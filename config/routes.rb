@@ -283,7 +283,7 @@ end
       member { post :confirm }
     end
 
-    # QR camera scan page — mirrors partner_portal/scans#index, scoped to ajan.
+    # QR camera scan page for agents (partners scan on their dashboard card).
     resources :scans, only: [ :index ]
 
     # Analytics scoped to the agent's partner
@@ -812,7 +812,6 @@ end
     resources :metrics,     only: [ :show ]
 
     # Default partner features
-    resources :scans, only: [ :index, :show ], controller: "scans"
     resources :bonid_lookups, only: [ :create ] do
       member { post :confirm }
     end

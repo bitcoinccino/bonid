@@ -11,6 +11,7 @@
 # plus BonidLookupService and VoterEligibilityRecord.register_voter!.
 module Ajan
   class BonidLookupsController < Ajan::ApplicationController
+    include PendingLookupGuard
     MAX_FAILED_LOOKUPS = 5
     REDIS_EXPIRY_TIME  = 10.minutes
     PORTAL_LOOKUP_COST = BigDecimal("0.49")
@@ -78,6 +79,8 @@ module Ajan
               # Pass the ajan-scoped confirm URL so the Confirm Identity /
               # Not a Match buttons POST back into the ajan namespace where
               # the agent is authenticated.
+              remember_pending_lookup!(result.submission.id)
+              audit_lookup!("typed_lookup_shown", result.submission, action_taken: "awaiting_visual_confirmation")
               render turbo_stream: turbo_stream.update(
                 "scan_result_frame",
                 partial: "partner_portal/bonid_lookups/scan_result_pending_confirmation",
@@ -147,35 +150,20 @@ module Ajan
 
       respond_to do |format|
         format.turbo_stream do
-          unless submission
+          # Only a citizen this session's lookup just showed can be confirmed
+          unless submission && pending_lookup?(submission.id)
             return render_invalid(:not_found, "Pa jwenn soumisyon an.", nil)
           end
+          forget_pending_lookup!(submission.id)
 
           unless confirmed
-            FailedBonidLookup.create!(
-              bonid: submission.bonid,
-              officer_id: nil,
-              reason: "identity_mismatch",
-              ip_address: request.remote_ip,
-              user_agent: request.user_agent
+            # Nobody is notified for one mismatch; 3 on the same BonID within
+            # 24 hours emails the citizen and flags it for admin review.
+            mismatches = IdentityMismatchRecorder.record!(
+              submission: submission, partner: current_partner, staff: current_agent, request: request
             )
-
-            PartnerAuditLog.log!(
-              current_partner,
-              current_agent,
-              "identity_mismatch",
-              {
-                bonid: submission.bonid,
-                citizen_id: submission.user_id,
-                citizen_name: submission.user&.full_name,
-                submission_id: submission.id,
-                agent_id: current_agent&.id,
-                agent_name: current_agent&.full_name,
-                ip_address: request.remote_ip,
-                reported_at: Time.current.iso8601,
-                action_taken: "mismatch_reported"
-              }
-            )
+            audit_lookup!("identity_mismatch", submission, action_taken: "mismatch_reported",
+                                                           mismatches_24h: mismatches)
 
             return render turbo_stream: turbo_stream.update(
               "scan_result_frame",
@@ -200,11 +188,14 @@ module Ajan
               via: "manual",
               suffix_lookup: true,
               confirmed_at: Time.current.iso8601,
-              agent_id: current_agent&.id
+              agent_id: current_agent&.id,
+              staff_id: current_agent&.id,
+              staff_name: current_agent&.full_name
             }
           )
           # Tell the citizen (bell + scan alert email)
           QrScanLogger.log_existing!(scan, source: "partner_scan")
+          audit_lookup!("identity_confirmed", submission, action_taken: "identity_confirmed", qr_scan_id: scan.id)
 
           reset_failure_count
           voter_record = auto_check_voter_eligibility(submission.user)
@@ -224,6 +215,22 @@ module Ajan
     end
 
     private
+
+    def audit_lookup!(event, submission, **extra)
+      PartnerAuditLog.log!(current_partner, current_agent, event, {
+        bonid: submission.bonid,
+        citizen_id: submission.user_id,
+        citizen_name: submission.user&.full_name,
+        submission_id: submission.id,
+        staff_id: current_agent&.id,
+        staff_name: current_agent&.full_name,
+        agent_id: current_agent&.id,
+        agent_name: current_agent&.full_name,
+        ip_address: request.remote_ip,
+        reported_at: Time.current.iso8601,
+        **extra
+      })
+    end
 
     def parse_payload
       if request.content_type == "application/json"

@@ -2,6 +2,7 @@
 
 module PartnerPortal
   class SubmissionsController < BaseController
+    include PartnerServicesPausable # v1: paused unless CITIZEN_SERVICES_ENABLED=true
     before_action :set_submission, only: [ :show, :approve, :reject, :add_note, :check_in ]
 
     # GET /partner_portal/submissions
