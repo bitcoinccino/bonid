@@ -579,19 +579,19 @@ class Partner < ApplicationRecord
     end
   end
 
-  # ── Portal Lookup Daily Allowance ──
-  # Partners get FREE_DAILY_PORTAL_LOOKUPS free lookups per day.
-  # After that, each costs $0.49 (Standard tier).
-  def portal_lookups_today
-    credit_ledger_entries.portal_lookups.today.count
+  # ── Portal Lookup Trial ──
+  # A partner's first TRIAL_PORTAL_LOOKUPS dashboard lookups are free, once
+  # (it never resets). After that each costs the Standard price.
+  def trial_portal_lookups_used
+    credit_ledger_entries.free_lookups.portal_lookups.count
   end
 
   def free_portal_lookups_remaining
-    [ CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS - portal_lookups_today, 0 ].max
+    [ CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS - trial_portal_lookups_used, 0 ].max
   end
 
   def within_free_portal_allowance?
-    portal_lookups_today < CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS
+    trial_portal_lookups_used < CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS
   end
 
   # Log a free portal lookup (0 cost, audit trail only)
@@ -601,21 +601,22 @@ class Partner < ApplicationRecord
       balance_after: credit_balance,
       entry_type: "free_lookup",
       endpoint_key: CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT,
-      description: "Portal Lookup (free #{portal_lookups_today}/#{CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS})",
+      description: "Portal Lookup (trial #{trial_portal_lookups_used + 1}/#{CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS})",
       bonid: bonid,
       ip_address: ip_address
     )
   end
 
   # How many of each tier can the partner afford?
+  # How many calls of each tier on sale the balance pays for (keys used by
+  # the low-balance email: standard, verifications, premium)
   def credit_purchasing_power
     bal = credit_balance.to_d
+    tiers = CreditLedgerEntry.active_tiers
     {
-      standard:      (bal / BigDecimal("0.49")).floor,
-      health:        (bal / BigDecimal("0.99")).floor,
-      civil:         (bal / BigDecimal("1.29")).floor,
-      verifications: (bal / BigDecimal("1.49")).floor,
-      premium:       (bal / BigDecimal("1.99")).floor
+      standard:      (bal / tiers["Standard"][:cost]).floor,
+      verifications: (bal / tiers["Verification"][:cost]).floor,
+      premium:       (bal / tiers["Premium"][:cost]).floor
     }
   end
 

@@ -1,0 +1,113 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe "Card (Stripe) top-ups", type: :request do
+  let(:partner) do
+    create(:partner, sector: "finance", department_sector: "commercial_bank", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, credit_balance: 10, stripe_customer_id: "cus_123",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+
+  def paid_session(payment, id: "cs_test_abc")
+    Stripe::Checkout::Session.construct_from(
+      id: id, object: "checkout.session", payment_status: "paid", currency: "usd", amount_total: 5000,
+      client_reference_id: payment.id.to_s, payment_intent: "pi_abc", url: "https://checkout.stripe.com/c/pay/#{id}",
+      metadata: { payment_id: payment.id, type: "credit_top_up" }
+    )
+  end
+
+  describe "starting a top-up" do
+    before { sign_in admin, scope: :partner_admin }
+
+    it "saves a pending order with the session id before sending the partner to Stripe" do
+      allow(Stripe::Checkout::Session).to receive(:create) do |args|
+        expect(args[:client_reference_id]).to be_present
+        expect(args[:success_url]).to end_with("?stripe_session={CHECKOUT_SESSION_ID}")
+        Stripe::Checkout::Session.construct_from(id: "cs_test_abc", url: "https://checkout.stripe.com/c/pay/cs_test_abc")
+      end
+
+      expect { post top_up_partner_portal_credits_path, params: { credits: 50, payment_method: "stripe" } }
+        .to change { partner.partner_payments.stripe.pending.count }.by(1)
+
+      expect(partner.partner_payments.last).to have_attributes(stripe_session_id: "cs_test_abc", amount: BigDecimal("50"), currency: "USD")
+      expect(response).to redirect_to("https://checkout.stripe.com/c/pay/cs_test_abc")
+      expect(partner.reload.credit_balance).to eq(BigDecimal("10")) # nothing credited yet
+    end
+
+    it "marks the order failed if Stripe refuses" do
+      allow(Stripe::Checkout::Session).to receive(:create).and_raise(Stripe::InvalidRequestError.new("bad", nil))
+
+      post top_up_partner_portal_credits_path, params: { credits: 50, payment_method: "stripe" }
+
+      expect(partner.partner_payments.last).to be_failed
+    end
+  end
+
+  describe "webhook" do
+    let!(:payment) do
+      partner.partner_payments.create!(payment_method: "stripe", amount: 50, currency: "USD", status: "pending",
+                                       payment_type: "top_up", stripe_session_id: "cs_test_abc", metadata: { usd_amount: 50 })
+    end
+
+    def deliver(type, session)
+      event = Stripe::Event.construct_from(id: "evt_1", type: type, data: { object: session.to_hash })
+      allow(Stripe::Webhook).to receive(:construct_event).and_return(event)
+      post stripe_webhooks_path, params: "{}", headers: { "Stripe-Signature" => "t=1,v1=sig", "Content-Type" => "application/json" }
+    end
+
+    it "credits the wallet on checkout.session.completed, once even if Stripe retries" do
+      2.times { deliver("checkout.session.completed", paid_session(payment)) }
+
+      expect(response).to have_http_status(:ok)
+      expect(partner.reload.credit_balance).to eq(BigDecimal("60"))
+      expect(payment.reload).to be_completed
+    end
+
+    it "rejects a bad signature" do
+      allow(Stripe::Webhook).to receive(:construct_event).and_raise(Stripe::SignatureVerificationError.new("bad sig", "header"))
+
+      post stripe_webhooks_path, params: "{}", headers: { "Stripe-Signature" => "nope" }
+
+      expect(response).to have_http_status(:bad_request)
+      expect(partner.reload.credit_balance).to eq(BigDecimal("10"))
+    end
+  end
+
+  describe "coming back from Stripe" do
+    let!(:payment) do
+      partner.partner_payments.create!(payment_method: "stripe", amount: 50, currency: "USD", status: "pending",
+                                       payment_type: "top_up", stripe_session_id: "cs_test_abc", metadata: { usd_amount: 50 })
+    end
+
+    before { sign_in admin, scope: :partner_admin }
+
+    it "credits from Stripe directly if the webhook hasn't arrived, and says so" do
+      allow(Stripe::Checkout::Session).to receive(:retrieve).with("cs_test_abc").and_return(paid_session(payment))
+
+      get partner_portal_credits_path(stripe_session: "cs_test_abc", lang: "en")
+
+      expect(response.body).to include("Your credits have been added.", "$60.00")
+      expect(payment.reload).to be_completed
+    end
+
+    it "says it's confirming while Stripe hasn't confirmed the payment" do
+      allow(Stripe::Checkout::Session).to receive(:retrieve)
+        .and_return(paid_session(payment).tap { |s| s.payment_status = "unpaid" })
+
+      get partner_portal_credits_path(stripe_session: "cs_test_abc", lang: "en")
+
+      expect(response.body).to include("Confirming your credits")
+      expect(partner.reload.credit_balance).to eq(BigDecimal("10"))
+    end
+
+    it "shows the card order under Payments" do
+      get partner_portal_credits_path(tab: "payments", lang: "en")
+
+      expect(response.body).to include(payment.order_id, "Card (Stripe)", "Pending")
+    end
+  end
+end

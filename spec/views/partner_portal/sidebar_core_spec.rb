@@ -12,7 +12,7 @@ RSpec.describe "partner_portal/shared/sidebars/_sidebar_core", type: :view do
     CGI.unescapeHTML(rendered)
   end
 
-  CORE = %w[Dashboard Verifications Team Analytics API Settings Credits Billing].freeze
+  CORE = [ "Dashboard", "Verifications", "Team", "Analytics", "API", "Settings", "Credits & Billing" ].freeze
 
   around do |ex|
     original = ENV["CITIZEN_SERVICES_ENABLED"]
@@ -42,7 +42,8 @@ RSpec.describe "partner_portal/shared/sidebars/_sidebar_core", type: :view do
   it "gives an embassy, ONI, immigration and healthcare the same core" do
     [ %w[diplomacy embassy], %w[government oni], %w[government immigration], %w[healthcare hospital] ].each do |sector, dept|
       html = render_for(sector: sector, department_sector: dept)
-      expect(html).to include(partner_portal_verifications_path, partner_portal_billing_path)
+      expect(html).to include(partner_portal_verifications_path, partner_portal_credits_path)
+      expect(html).not_to include(">Billing<") # merged into Credits & Billing
     end
   end
 
@@ -70,6 +71,6 @@ RSpec.describe "partner_portal/shared/sidebars/_sidebar_core", type: :view do
 
   it "is translated" do
     expect(render_for(sector: "finance", department_sector: "commercial_bank", locale: :ht)).to include(">Ekip<", ">Paramèt<", ">Dekonekte<")
-    expect(render_for(sector: "finance", department_sector: "commercial_bank", locale: :fr)).to include(">Équipe<", ">Paramètres<", ">Facturation<")
+    expect(render_for(sector: "finance", department_sector: "commercial_bank", locale: :fr)).to include(">Équipe<", ">Paramètres<", ">Crédits et facturation<")
   end
 end

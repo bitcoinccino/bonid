@@ -3,14 +3,15 @@
 # app/controllers/concerns/plan_enforceable.rb
 #
 # Enforces prepaid credit balance on API endpoints.
-# Partners buy credits (1 Credit = $0.01 USD ≈ 1.5 HTG) and each API call
-# deducts credits based on its tier:
+# Partners buy credits (1 Credit = $1.00 USD, see CreditLedgerEntry) and
+# each API call deducts credits based on its tier:
 #
-#   Standard (49 credits / $0.49):            QR scan, status check
-#   Health & Biometric (99 credits / $0.99):  Blood type, allergies, physical profile
-#   Civil & Social (129 credits / $1.29):     Family records, emergency contacts, social trust
-#   Verification (149 credits / $1.49):       Full identity, consent requests (no liveness)
-#   Premium (199 credits / $1.99):            Liveness + face match, crime, crypto KYC
+#   Standard ($0.10):      QR scan, status check
+#   Verification ($0.45):  Full identity, consent requests (no liveness)
+#   Premium ($0.85):       Liveness + face match, crime, crypto KYC
+#   (Health, physical, civil, social, emergency-contact data: Verification price;
+#    access still gated by sector + citizen consent)
+#   Prices live in CreditLedgerEntry (STANDARD_COST / VERIFICATION_COST / PREMIUM_COST).
 #
 # Returns:
 #   402 Payment Required — partner has no credits (balance = 0)

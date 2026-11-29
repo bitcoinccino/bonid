@@ -1,575 +1,394 @@
-<%# app/views/partner_portal/credits/show.html.erb %>
-<%# Credits & Billing Dashboard — Clean SaaS layout %>
+<%# Credits & Billing — one page (Billing merged in; /billing redirects here).
+    1 Wallet · 2 Top up (+ pending MonCash) · 3 Prices · 4 History (charges | payments)
+    1 credit = $1.00. Custom top-up limits match CreditsController#top_up ($10–$10,000). %>
+<% c = ->(key, **o) { t("partner_portal.credits.#{key}", **o) } %>
+<% money = ->(v) { "$#{number_with_precision(v.to_d.abs, precision: 2, delimiter: ',')}" } %>
+<% content_for(:title) { c.(:title) } %>
+<% low = @balance < 5 %>
 
-<div class="container-fluid py-4" style="max-width: 1140px;">
-
-  <%# ═══════════════════════════════════════════════════════════════
-       PAGE HEADER
-  ═══════════════════════════════════════════════════════════════ %>
-  <div class="d-flex align-items-center justify-content-between mb-4">
-    <div>
-      <h1 class="h3 fw-bold mb-1" style="color: #1a1a2e;">Credits & Billing</h1>
-      <p class="text-muted mb-0" style="font-size: 0.85rem;">Jere balans ou, rechaje kredi, epi swiv itilizasyon API ou.</p>
-    </div>
-    <%= link_to partner_portal_billing_path, class: "btn btn-outline-secondary rounded-pill btn-sm" do %>
-      <i class="ri-file-list-3-line me-1"></i> Istwa Peman
-    <% end %>
+<div class="cb-page">
+  <div class="cb-header">
+    <h1 class="cb-title"><i class="ri-coin-line" aria-hidden="true"></i><%= c.(:title) %></h1>
+    <p class="cb-subtitle"><%= c.(:subtitle) %></p>
   </div>
 
-  <%# ═══════════════════════════════════════════════════════════════
-       1. CREDIT SUMMARY + QUICK RECHARGE (Two-column)
-  ═══════════════════════════════════════════════════════════════ %>
-  <div class="card border-0 shadow-sm rounded-4 mb-4" style="border-top: 3px solid #00209F !important;">
-    <div class="card-body p-4">
-      <div class="row g-4">
-
-        <%# LEFT: Balance Summary (1/3) %>
-        <div class="col-lg-4">
-          <div class="pe-lg-4" style="border-right: 1px solid #edf2f7;">
-            <div class="text-muted small text-uppercase fw-semibold mb-2" style="letter-spacing: 0.5px; font-size: 0.7rem;">Balans Aktyèl</div>
-            <div class="fw-bold mb-1" style="font-size: 2.8rem; line-height: 1; color: #1a1a2e;">
-              $<%= number_with_precision(@balance, precision: 2) %>
-            </div>
-            <div class="text-muted mb-3" style="font-size: 0.8rem;">
-              credits &middot; 1 Credit = $1.00 USD
-            </div>
-
-            <% if @balance < 5 %>
-              <div class="d-flex align-items-center gap-2 p-2 rounded-3 mb-3" style="background: #fff5f5;">
-                <i class="ri-error-warning-fill text-danger"></i>
-                <span style="font-size: 0.78rem; color: #c53030;">Balans ba — Rechaje kounye a</span>
-              </div>
-            <% end %>
-
-            <%# Purchasing Power %>
-            <div class="text-muted small text-uppercase fw-semibold mb-2" style="letter-spacing: 0.5px; font-size: 0.65rem;">Pouvwa Acha</div>
-            <div class="d-flex flex-column gap-2">
-              <div class="d-flex align-items-center justify-content-between">
-                <span style="font-size: 0.8rem; color: #4a5568;"><i class="ri-qr-scan-2-line me-1" style="color: #198754;"></i>Standard</span>
-                <span class="fw-bold" style="font-size: 0.85rem; color: #1a1a2e;"><%= number_with_delimiter(@purchasing_power[:standard]) %></span>
-              </div>
-              <div class="d-flex align-items-center justify-content-between">
-                <span style="font-size: 0.8rem; color: #4a5568;"><i class="ri-heart-pulse-line me-1" style="color: #E53E3E;"></i>Health</span>
-                <span class="fw-bold" style="font-size: 0.85rem; color: #1a1a2e;"><%= number_with_delimiter(@purchasing_power[:health]) %></span>
-              </div>
-              <div class="d-flex align-items-center justify-content-between">
-                <span style="font-size: 0.8rem; color: #4a5568;"><i class="ri-group-line me-1" style="color: #D69E2E;"></i>Civil</span>
-                <span class="fw-bold" style="font-size: 0.85rem; color: #1a1a2e;"><%= number_with_delimiter(@purchasing_power[:civil]) %></span>
-              </div>
-              <div class="d-flex align-items-center justify-content-between">
-                <span style="font-size: 0.8rem; color: #4a5568;"><i class="ri-shield-check-line me-1" style="color: #00209F;"></i>Verifications</span>
-                <span class="fw-bold" style="font-size: 0.85rem; color: #1a1a2e;"><%= number_with_delimiter(@purchasing_power[:verifications]) %></span>
-              </div>
-              <div class="d-flex align-items-center justify-content-between">
-                <span style="font-size: 0.8rem; color: #4a5568;"><i class="ri-spy-line me-1" style="color: #DC3545;"></i>Premium</span>
-                <span class="fw-bold" style="font-size: 0.85rem; color: #1a1a2e;"><%= number_with_delimiter(@purchasing_power[:premium]) %></span>
-              </div>
-            </div>
-
-            <div class="mt-3 pt-3" style="border-top: 1px solid #edf2f7;">
-              <div class="d-flex justify-content-between" style="font-size: 0.75rem; color: #a0aec0;">
-                <span>1 Credit = $1.00 USD</span>
-                <span>1 USD = <%= @htg_rate %> HTG</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <%# RIGHT: Quick Recharge (2/3) %>
-        <div class="col-lg-8">
-          <div class="text-muted small text-uppercase fw-semibold mb-3" style="letter-spacing: 0.5px; font-size: 0.7rem;">Rechaje Kredi</div>
-
-          <%# Package Grid %>
-          <div class="row g-3 mb-4">
-            <% @packages.each do |pkg| %>
-              <div class="col-md-4">
-                <div class="card border rounded-3 h-100 pkg-card" style="cursor: pointer; transition: all 0.15s;"
-                     onclick="selectPackage(<%= pkg[:credits] %>)"
-                     id="pkg-<%= pkg[:credits] %>">
-                  <div class="card-body p-3 text-center">
-                    <div class="fw-bold mb-1" style="font-size: 1.3rem; color: #1a1a2e;">
-                      +<%= number_with_delimiter(pkg[:credits]) %>
-                    </div>
-                    <div class="text-muted" style="font-size: 0.75rem;">credits</div>
-                    <div class="mt-2 pt-2" style="border-top: 1px solid #edf2f7;">
-                      <span class="fw-semibold price-usd" style="font-size: 0.9rem; color: #00209F;">$<%= pkg[:usd] %> USD</span>
-                      <span class="fw-semibold price-htg d-none" style="font-size: 0.9rem; color: #00209F;"><%= number_with_delimiter(pkg[:htg]) %> HTG</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            <% end %>
-          </div>
-
-          <%# Custom Amount + Payment Method + Submit %>
-          <%= form_with url: top_up_partner_portal_credits_path, method: :post, local: true, id: "topUpForm", data: { turbo: false }, target: "_self" do |f| %>
-            <%= f.hidden_field :credits, id: "selectedCredits", value: "" %>
-            <%= f.hidden_field :payment_method, id: "selectedPaymentMethod", value: "stripe", class: "payment-method-field" %>
-
-            <div class="row g-3 align-items-end">
-              <%# Custom Amount %>
-              <div class="col-md-4">
-                <label class="form-label text-muted small mb-1" style="font-size: 0.75rem;">Montan Pèsonalize</label>
-                <div class="input-group">
-                  <span class="input-group-text bg-white border-end-0" style="color: #a0aec0;">
-                    <i class="ri-coins-line"></i>
-                  </span>
-                  <%= f.number_field :custom_credits, min: 1000, max: 1000000, step: 1000,
-                        placeholder: "ex: 25,000",
-                        class: "form-control border-start-0",
-                        id: "customCredits",
-                        oninput: "useCustomAmount()",
-                        style: "font-size: 0.85rem;" %>
-                </div>
-              </div>
-
-              <%# Payment Method %>
-              <div class="col-md-4">
-                <label class="form-label text-muted small mb-1" style="font-size: 0.75rem;">Metòd Peman</label>
-                <div class="btn-group w-100" role="group" id="paymentToggle">
-                  <button type="button" class="btn btn-sm fw-semibold active"
-                          data-method="stripe" onclick="togglePaymentMethod('stripe')"
-                          style="font-size: 0.8rem; background: #00209F; color: white; border-color: #00209F;">
-                    <i class="ri-bank-card-line me-1"></i>Stripe
-                  </button>
-                  <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold"
-                          data-method="moncash" onclick="togglePaymentMethod('moncash')"
-                          style="font-size: 0.8rem;">
-                    <i class="ri-smartphone-line me-1"></i>MonCash
-                  </button>
-                </div>
-              </div>
-
-              <%# Submit %>
-              <div class="col-md-4">
-                <button type="submit" class="btn w-100 fw-bold rounded-3" id="topUpBtn"
-                        style="background: #00209F; color: white; font-size: 0.85rem; padding: 0.5rem 1rem;"
-                        disabled>
-                  <i class="ri-add-line me-1"></i>Rechaje Kounye a
-                </button>
-              </div>
-            </div>
-          <% end %>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <%# ═══════════════════════════════════════════════════════════════
-       2. MonCash RECONCILIATION (if pending payments)
-  ═══════════════════════════════════════════════════════════════ %>
-  <% if @pending_payments.present? %>
-    <div class="card border-0 shadow-sm rounded-4 mb-4" style="border-left: 3px solid #ecc94b !important;">
-      <div class="card-body p-4">
-        <div class="d-flex align-items-center gap-2 mb-3">
-          <i class="ri-error-warning-line" style="color: #d69e2e; font-size: 1.2rem;"></i>
-          <h6 class="mb-0 fw-bold" style="color: #1a1a2e; font-size: 0.9rem;">Peman Annatant</h6>
-          <span class="text-muted" style="font-size: 0.78rem;">— Ou peye men kredi yo pa ajoute?</span>
-        </div>
-        <% @pending_payments.each do |payment| %>
-          <div class="d-flex align-items-center justify-content-between py-2 <%= 'border-bottom' unless payment == @pending_payments.last %>">
-            <div>
-              <span class="font-monospace" style="font-size: 0.78rem; color: #4a5568;"><%= payment.order_id %></span>
-              <span class="text-muted small ms-2"><%= payment.formatted_amount %></span>
-              <span class="text-muted small ms-2"><%= time_ago_in_words(payment.created_at) %> de sa</span>
-            </div>
-            <% if payment.reconciliation_attempts.to_i < 3 %>
-              <%= form_with url: reconcile_partner_portal_credits_path, method: :post, local: true, class: "d-inline" do |f| %>
-                <%= f.hidden_field :order_id, value: payment.order_id %>
-                <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-3" style="font-size: 0.78rem;">
-                  <i class="ri-refresh-line me-1"></i>Verifye
-                </button>
-              <% end %>
-            <% else %>
-              <span class="badge bg-danger-subtle text-danger rounded-pill px-3" style="font-size: 0.72rem;">Kontakte sipò</span>
-            <% end %>
-          </div>
-        <% end %>
-      </div>
+  <% if @stripe_return %>
+    <div class="cb-notice cb-notice--<%= @stripe_return %>" role="status">
+      <i class="<%= @stripe_return == :added ? 'ri-checkbox-circle-line' : 'ri-time-line' %> me-1" aria-hidden="true"></i>
+      <%= c.(@stripe_return == :added ? :stripe_added : :stripe_confirming) %>
     </div>
   <% end %>
 
-  <%# ═══════════════════════════════════════════════════════════════
-       3. SERVICE TIERS — Five tier cards (scrollable row on mobile)
-  ═══════════════════════════════════════════════════════════════ %>
-  <div class="row g-3 mb-4">
+  <%# ── 1. WALLET ─────────────────────────────────────────── %>
+  <section class="cb-wallet <%= 'is-low' if low %>" aria-labelledby="cb-balance-label">
+    <div class="cb-wallet-main">
+      <span id="cb-balance-label" class="cb-label"><%= c.(:balance) %></span>
+      <span class="cb-balance"><%= money.(@balance) %></span>
+      <span class="cb-muted"><%= c.(:unit_note) %></span>
+      <% if low %>
+        <span class="cb-warning"><i class="ri-error-warning-line me-1" aria-hidden="true"></i><%= c.(:low_balance) %></span>
+      <% end %>
+    </div>
+    <div class="cb-wallet-facts">
+      <div class="cb-fact">
+        <span class="cb-label"><%= c.(:free_today) %></span>
+        <span class="cb-fact-value"><%= c.(:free_left, left: @free_left, total: @free_total) %></span>
+        <span class="cb-muted"><%= c.(:free_note, total: @free_total) %></span>
+      </div>
+      <div class="cb-fact">
+        <span class="cb-label"><%= c.(:runway) %></span>
+        <% if @runway_days %>
+          <span class="cb-fact-value"><%= c.(:runway_days, count: @runway_days) %></span>
+          <span class="cb-muted"><%= c.(:runway_note, spent: money.(@spent_30)) %></span>
+        <% else %>
+          <span class="cb-fact-value cb-fact-value--quiet"><%= c.(:runway_none) %></span>
+        <% end %>
+      </div>
+    </div>
+    <a href="#cb-topup" class="cb-btn cb-btn--primary cb-wallet-cta"><i class="ri-add-circle-line me-1" aria-hidden="true"></i><%= c.(:top_up) %></a>
+  </section>
 
-    <%# Standard — 49 Credits %>
-    <div class="col-lg col-md-6">
-      <div class="card border rounded-4 h-100 shadow-sm" style="border-color: #e2e8f0 !important;">
-        <div class="card-body p-3">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <div class="rounded-2 d-flex align-items-center justify-content-center"
-                 style="width: 28px; height: 28px; background: #f0fff4;">
-              <i class="ri-qr-scan-2-line" style="color: #198754; font-size: 0.9rem;"></i>
-            </div>
-            <h6 class="fw-bold mb-0" style="color: #1a1a2e; font-size: 0.82rem;">Standard</h6>
+  <%# ── 2. TOP UP ─────────────────────────────────────────── %>
+  <section id="cb-topup" class="cb-card" aria-labelledby="cb-topup-title">
+    <h2 id="cb-topup-title" class="cb-card-title"><%= c.(:top_up) %></h2>
+
+    <%= form_with url: top_up_partner_portal_credits_path, method: :post, local: true, id: "topUpForm",
+                  data: { turbo: false }, class: "cb-topup" do |f| %>
+      <%= f.hidden_field :credits, id: "selectedCredits", value: "" %>
+      <%= f.hidden_field :payment_method, id: "selectedPaymentMethod", value: "stripe" %>
+
+      <div class="cb-packages" role="group" aria-label="<%= c.(:packages) %>">
+        <% @packages.each do |pkg| %>
+          <button type="button" class="cb-package" data-credits="<%= pkg[:credits].to_i %>">
+            <span class="cb-package-amount"><%= money.(pkg[:credits]) %></span>
+            <span class="cb-muted"><%= c.(:package_htg, htg: number_with_delimiter(pkg[:htg].to_i)) %></span>
+          </button>
+        <% end %>
+      </div>
+
+      <div class="cb-topup-row">
+        <div class="cb-field">
+          <label for="customCredits" class="cb-label"><%= c.(:custom_amount) %></label>
+          <div class="cb-input-wrap">
+            <span class="cb-input-prefix">$</span>
+            <input type="number" id="customCredits" class="cb-input" min="10" max="10000" step="1"
+                   placeholder="25" inputmode="numeric" aria-describedby="customHint">
           </div>
-          <div class="text-center mb-2">
-            <span class="fw-bold" style="font-size: 1.5rem; color: #198754;">49</span>
-            <span class="text-muted d-block" style="font-size: 0.65rem;">credits/call &middot; $0.49</span>
-          </div>
-          <ul class="list-unstyled mb-0" style="font-size: 0.75rem; color: #4a5568;">
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #198754; font-size: 0.8rem;"></i>QR Code Scans
-            </li>
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #198754; font-size: 0.8rem;"></i>BonID Lookups
-            </li>
-            <li class="d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #198754; font-size: 0.8rem;"></i>Status Checks
-            </li>
-          </ul>
-          <div class="pt-2 mt-2" style="border-top: 1px solid #edf2f7;">
-            <div class="text-center" style="font-size: 0.7rem; color: #a0aec0;">≈ <%= (0.49 * @htg_rate).round(0) %> HTG</div>
-          </div>
+          <span id="customHint" class="cb-muted"><%= c.(:custom_hint) %></span>
+          <span id="htgHint" class="cb-htg d-none" aria-live="polite"></span>
         </div>
+
+        <fieldset class="cb-field">
+          <legend class="cb-label"><%= c.(:pay_with) %></legend>
+          <div class="cb-methods">
+            <label class="cb-method"><input type="radio" name="cb_method" value="stripe" checked> <%= c.(:method_stripe) %></label>
+            <label class="cb-method"><input type="radio" name="cb_method" value="moncash"> <%= c.(:method_moncash) %></label>
+          </div>
+        </fieldset>
+
+        <div class="cb-field cb-field--submit">
+          <button type="submit" id="topUpSubmit" class="cb-btn cb-btn--primary" disabled><%= c.(:choose_amount) %></button>
+        </div>
+      </div>
+      <p class="cb-muted cb-rate"><%= c.(:rate, rate: @htg_rate) %></p>
+    <% end %>
+
+    <% if @pending_payments.present? %>
+      <div class="cb-pending">
+        <h3 class="cb-pending-title"><i class="ri-time-line me-1" aria-hidden="true"></i><%= c.(:pending_title) %></h3>
+        <p class="cb-muted"><%= c.(:pending_note) %></p>
+        <ul class="cb-pending-list">
+          <% @pending_payments.each do |payment| %>
+            <li>
+              <span><code><%= payment.order_id %></code> · <%= payment.formatted_amount %> · <%= c.(:ago, time: time_ago_in_words(payment.created_at)) %></span>
+              <% if payment.reconciliation_attempts.to_i < 3 %>
+                <%= form_with url: reconcile_partner_portal_credits_path, method: :post, local: true do |f| %>
+                  <%= f.hidden_field :order_id, value: payment.order_id %>
+                  <button type="submit" class="cb-btn cb-btn--sm"><i class="ri-refresh-line me-1" aria-hidden="true"></i><%= c.(:check_payment) %></button>
+                <% end %>
+              <% else %>
+                <span class="cb-badge cb-badge--bad"><%= c.(:contact_support) %></span>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+  </section>
+
+  <%# ── 3. PRICES ─────────────────────────────────────────── %>
+  <section class="cb-card" aria-labelledby="cb-prices-title">
+    <h2 id="cb-prices-title" class="cb-card-title"><%= c.(:prices) %></h2>
+    <div class="cb-table-wrap">
+      <table class="cb-table">
+        <thead>
+          <tr>
+            <th><%= c.(:col_tier) %></th>
+            <th><%= c.(:col_covers) %></th>
+            <th class="cb-num"><%= c.(:col_price) %></th>
+            <th class="cb-num"><%= c.(:col_balance_covers) %></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="cb-free-row">
+            <td><strong><%= c.(:tier_free) %></strong></td>
+            <td><%= c.(:tier_free_covers, total: @free_total) %></td>
+            <td class="cb-num"><%= c.(:free) %></td>
+            <td class="cb-num"><%= c.(:free_left_short, left: @free_left, total: @free_total) %></td>
+          </tr>
+          <% @tiers.each do |tier| %>
+            <tr>
+              <td><strong><%= c.("tier_#{tier[:key]}") %></strong></td>
+              <td><%= c.("tier_#{tier[:key]}_covers") %></td>
+              <td class="cb-num"><%= c.(:per_call, price: money.(tier[:cost])) %></td>
+              <td class="cb-num"><%= c.(:calls_approx, count: number_with_delimiter(tier[:covers])) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <%# ── 4. HISTORY ────────────────────────────────────────── %>
+  <section class="cb-card" aria-labelledby="cb-history-title">
+    <div class="cb-history-head">
+      <h2 id="cb-history-title" class="cb-card-title"><%= c.(:history) %></h2>
+      <div class="cb-history-totals">
+        <span><%= c.(:spent_today) %> <strong><%= money.(@stats[:spent_today]) %></strong></span>
+        <span><%= c.(:spent_month) %> <strong><%= money.(@stats[:spent_month]) %></strong></span>
+        <span><%= c.(:added_month) %> <strong class="cb-plus"><%= money.(@stats[:added_month]) %></strong></span>
       </div>
     </div>
 
-    <%# Health & Biometric — 99 Credits %>
-    <div class="col-lg col-md-6">
-      <div class="card border rounded-4 h-100 shadow-sm" style="border-color: #e2e8f0 !important;">
-        <div class="card-body p-3">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <div class="rounded-2 d-flex align-items-center justify-content-center"
-                 style="width: 28px; height: 28px; background: #fff5f5;">
-              <i class="ri-heart-pulse-line" style="color: #E53E3E; font-size: 0.9rem;"></i>
-            </div>
-            <h6 class="fw-bold mb-0" style="color: #1a1a2e; font-size: 0.82rem;">Health</h6>
-          </div>
-          <div class="text-center mb-2">
-            <span class="fw-bold" style="font-size: 1.5rem; color: #E53E3E;">99</span>
-            <span class="text-muted d-block" style="font-size: 0.65rem;">credits/call &middot; $0.99</span>
-          </div>
-          <ul class="list-unstyled mb-0" style="font-size: 0.75rem; color: #4a5568;">
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #E53E3E; font-size: 0.8rem;"></i>Blood Type & Allergies
-            </li>
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #E53E3E; font-size: 0.8rem;"></i>Medical Conditions
-            </li>
-            <li class="d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #E53E3E; font-size: 0.8rem;"></i>Physical Profile
-            </li>
-          </ul>
-          <div class="pt-2 mt-2" style="border-top: 1px solid #edf2f7;">
-            <div class="text-center" style="font-size: 0.7rem; color: #a0aec0;">≈ <%= (0.99 * @htg_rate).round(0) %> HTG</div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <nav class="cb-tabs" aria-label="<%= c.(:history) %>">
+      <%= link_to c.(:tab_charges), partner_portal_credits_path(tab: "charges", anchor: "cb-history-title"),
+                  class: "cb-tab #{'is-active' if @tab == 'charges'}", aria: { current: (@tab == "charges" ? "page" : nil) } %>
+      <%= link_to c.(:tab_payments), partner_portal_credits_path(tab: "payments", anchor: "cb-history-title"),
+                  class: "cb-tab #{'is-active' if @tab == 'payments'}", aria: { current: (@tab == "payments" ? "page" : nil) } %>
+    </nav>
 
-    <%# Civil & Social — 129 Credits %>
-    <div class="col-lg col-md-6">
-      <div class="card border rounded-4 h-100 shadow-sm" style="border-color: #e2e8f0 !important;">
-        <div class="card-body p-3">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <div class="rounded-2 d-flex align-items-center justify-content-center"
-                 style="width: 28px; height: 28px; background: #fefcbf;">
-              <i class="ri-group-line" style="color: #D69E2E; font-size: 0.9rem;"></i>
-            </div>
-            <h6 class="fw-bold mb-0" style="color: #1a1a2e; font-size: 0.82rem;">Civil</h6>
-          </div>
-          <div class="text-center mb-2">
-            <span class="fw-bold" style="font-size: 1.5rem; color: #D69E2E;">129</span>
-            <span class="text-muted d-block" style="font-size: 0.65rem;">credits/call &middot; $1.29</span>
-          </div>
-          <ul class="list-unstyled mb-0" style="font-size: 0.75rem; color: #4a5568;">
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #D69E2E; font-size: 0.8rem;"></i>Family Records
-            </li>
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #D69E2E; font-size: 0.8rem;"></i>Emergency Contacts
-            </li>
-            <li class="d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #D69E2E; font-size: 0.8rem;"></i>Social Trust Score
-            </li>
-          </ul>
-          <div class="pt-2 mt-2" style="border-top: 1px solid #edf2f7;">
-            <div class="text-center" style="font-size: 0.7rem; color: #a0aec0;">≈ <%= (1.29 * @htg_rate).round(0) %> HTG</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <%# Verification — 149 Credits (Popular) %>
-    <div class="col-lg col-md-6">
-      <div class="card border rounded-4 h-100 shadow-sm position-relative" style="border-color: #00209F !important; border-width: 2px !important;">
-        <div class="position-absolute top-0 start-50 translate-middle">
-          <span class="badge rounded-pill px-3 py-1" style="background: #00209F; color: white; font-size: 0.62rem;">
-            <i class="ri-star-fill me-1"></i>Popilè
-          </span>
-        </div>
-        <div class="card-body p-3 pt-4">
-          <div class="d-flex align-items-center gap-2 mb-2 mt-1">
-            <div class="rounded-2 d-flex align-items-center justify-content-center"
-                 style="width: 28px; height: 28px; background: #eef1fb;">
-              <i class="ri-shield-check-line" style="color: #00209F; font-size: 0.9rem;"></i>
-            </div>
-            <h6 class="fw-bold mb-0" style="color: #1a1a2e; font-size: 0.82rem;">Verification</h6>
-          </div>
-          <div class="text-center mb-2">
-            <span class="fw-bold" style="font-size: 1.5rem; color: #00209F;">149</span>
-            <span class="text-muted d-block" style="font-size: 0.65rem;">credits/call &middot; $1.49</span>
-          </div>
-          <ul class="list-unstyled mb-0" style="font-size: 0.75rem; color: #4a5568;">
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #00209F; font-size: 0.8rem;"></i>Full Identity Check
-            </li>
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #00209F; font-size: 0.8rem;"></i>Consent Requests
-            </li>
-            <li class="d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #00209F; font-size: 0.8rem;"></i>Transaction Approvals
-            </li>
-          </ul>
-          <div class="pt-2 mt-2" style="border-top: 1px solid #edf2f7;">
-            <div class="text-center" style="font-size: 0.7rem; color: #a0aec0;">≈ <%= (1.49 * @htg_rate).round(0) %> HTG</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <%# Premium — 199 Credits %>
-    <div class="col-lg col-md-6">
-      <div class="card border rounded-4 h-100 shadow-sm" style="border-color: #e2e8f0 !important;">
-        <div class="card-body p-3">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <div class="rounded-2 d-flex align-items-center justify-content-center"
-                 style="width: 28px; height: 28px; background: #fff5f5;">
-              <i class="ri-spy-line" style="color: #DC3545; font-size: 0.9rem;"></i>
-            </div>
-            <h6 class="fw-bold mb-0" style="color: #1a1a2e; font-size: 0.82rem;">Premium</h6>
-          </div>
-          <div class="text-center mb-2">
-            <span class="fw-bold" style="font-size: 1.5rem; color: #DC3545;">199</span>
-            <span class="text-muted d-block" style="font-size: 0.65rem;">credits/call &middot; $1.99</span>
-          </div>
-          <ul class="list-unstyled mb-0" style="font-size: 0.75rem; color: #4a5568;">
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #DC3545; font-size: 0.8rem;"></i>Liveness + Face Match
-            </li>
-            <li class="mb-1 d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #DC3545; font-size: 0.8rem;"></i>Crime Status & Reports
-            </li>
-            <li class="d-flex align-items-center gap-1">
-              <i class="ri-checkbox-circle-fill" style="color: #DC3545; font-size: 0.8rem;"></i>Crypto KYC / Certificates
-            </li>
-          </ul>
-          <div class="pt-2 mt-2" style="border-top: 1px solid #edf2f7;">
-            <div class="text-center" style="font-size: 0.7rem; color: #a0aec0;">≈ <%= (1.99 * @htg_rate).round(0) %> HTG</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-  </div>
-
-  <%# ═══════════════════════════════════════════════════════════════
-       4. TRANSACTION HISTORY — Proper data table
-  ═══════════════════════════════════════════════════════════════ %>
-  <div class="card border-0 shadow-sm rounded-4">
-    <div class="card-header bg-white border-0 px-4 pt-4 pb-0 d-flex justify-content-between align-items-center rounded-top-4">
-      <h6 class="mb-0 fw-bold" style="color: #1a1a2e; font-size: 0.9rem;">
-        <i class="ri-history-line me-1" style="color: #a0aec0;"></i>Transaction History
-      </h6>
-      <div class="d-flex align-items-center gap-3" style="font-size: 0.75rem; color: #718096;">
-        <span>Jodi a: <strong class="text-danger">-<%= number_with_delimiter(@stats[:credits_used_today]) %></strong></span>
-        <span class="text-muted">|</span>
-        <span>Mwa sa: <strong class="text-danger">-<%= number_with_delimiter(@stats[:credits_used_this_month]) %></strong> / <strong class="text-success">+<%= number_with_delimiter(@stats[:credits_added_this_month]) %></strong></span>
-      </div>
-    </div>
-    <div class="card-body px-4 pb-4">
-      <% if @activity.present? %>
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0" style="font-size: 0.82rem;">
-            <thead>
-              <tr style="color: #a0aec0; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px;">
-                <th class="border-0 pb-3">Dat</th>
-                <th class="border-0 pb-3">Deskripsyon</th>
-                <th class="border-0 pb-3">Endpoint</th>
-                <th class="border-0 pb-3">BonID</th>
-                <th class="border-0 pb-3 text-end">Montan</th>
-                <th class="border-0 pb-3 text-end">Balans</th>
-              </tr>
-            </thead>
+    <% if @tab == "charges" %>
+      <% if @activity.empty? %>
+        <p class="cb-empty"><%= c.(:charges_empty) %></p>
+      <% else %>
+        <div class="cb-table-wrap">
+          <table class="cb-table">
+            <thead><tr><th><%= c.(:col_date) %></th><th><%= c.(:col_what) %></th><th class="cb-num"><%= c.(:col_amount) %></th><th class="cb-num"><%= c.(:col_balance_after) %></th></tr></thead>
             <tbody>
               <% @activity.each do |entry| %>
+                <% plus = entry.amount.to_d.positive? %>
                 <tr>
-                  <td class="border-bottom" style="color: #718096; white-space: nowrap;">
-                    <%= entry.created_at.strftime("%d/%m/%Y %H:%M") %>
+                  <td class="cb-nowrap"><%= l(entry.created_at, format: "%d %b %Y · %H:%M") %></td>
+                  <td>
+                    <%= c.("entry_#{entry.entry_type}", default: entry.entry_type.humanize) %>
+                    <% if entry.bonid.present? %><span class="cb-muted cb-bonid"><%= mask_bonid(entry.bonid) %></span><% end %>
                   </td>
-                  <td class="border-bottom">
-                    <div class="d-flex align-items-center gap-2">
-                      <% if entry.free_lookup? %>
-                        <span class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
-                              style="width: 24px; height: 24px; background: #f0f4ff;">
-                          <i class="ri-gift-line" style="color: #00209F; font-size: 0.75rem;"></i>
-                        </span>
-                      <% elsif entry.top_up? %>
-                        <span class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
-                              style="width: 24px; height: 24px; background: #f0fff4;">
-                          <i class="ri-add-line" style="color: #198754; font-size: 0.75rem;"></i>
-                        </span>
-                      <% else %>
-                        <span class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
-                              style="width: 24px; height: 24px; background: #fff5f5;">
-                          <i class="ri-subtract-line" style="color: #DC3545; font-size: 0.75rem;"></i>
-                        </span>
-                      <% end %>
-                      <span style="color: #2d3748;"><%= entry.description %></span>
-                    </div>
+                  <td class="cb-num <%= plus ? 'cb-plus' : '' %>">
+                    <% if entry.amount.to_d.zero? %><%= c.(:free) %><% else %><%= plus ? "+" : "−" %><%= money.(entry.amount) %><% end %>
                   </td>
-                  <td class="border-bottom">
-                    <% if entry.endpoint_key.present? %>
-                      <code style="font-size: 0.72rem; color: #718096; background: #f7fafc; padding: 2px 6px; border-radius: 4px;">
-                        <%= entry.endpoint_key.split("::").last.to_s.gsub("#", ".") %>
-                      </code>
-                    <% else %>
-                      <span class="text-muted">—</span>
-                    <% end %>
-                  </td>
-                  <td class="border-bottom">
-                    <% if entry.bonid.present? %>
-                      <code style="font-size: 0.72rem; color: #718096;">
-                        <%= mask_bonid(entry.bonid) %>
-                      </code>
-                    <% else %>
-                      <span class="text-muted">—</span>
-                    <% end %>
-                  </td>
-                  <td class="border-bottom text-end fw-semibold" style="white-space: nowrap; color: <%= entry.free_lookup? ? '#00209F' : (entry.top_up? ? '#198754' : '#DC3545') %>;">
-                    <%= entry.free_lookup? ? "Free" : "#{entry.top_up? ? '+' : ''}#{number_with_delimiter(entry.amount)}" %>
-                  </td>
-                  <td class="border-bottom text-end" style="color: #718096;">
-                    <%= number_with_delimiter(entry.balance_after) %>
-                  </td>
+                  <td class="cb-num cb-muted"><%= money.(entry.balance_after) %></td>
                 </tr>
               <% end %>
             </tbody>
           </table>
         </div>
-      <% else %>
-        <div class="text-center py-5">
-          <i class="ri-history-line d-block mb-2" style="font-size: 2rem; color: #e2e8f0;"></i>
-          <p class="mb-0" style="font-size: 0.85rem; color: #a0aec0;">Pa gen aktivite ankò. Rechaje epi kòmanse itilize API a!</p>
-        </div>
+        <%= render "partner_portal/credits/pager", collection: @activity, extra: { tab: "charges" } %>
       <% end %>
-    </div>
-  </div>
+    <% else %>
+      <%= form_tag partner_portal_credits_path, method: :get, class: "cb-filters", data: { turbo: false } do %>
+        <%= hidden_field_tag :tab, "payments" %>
+        <%= select_tag :status, options_for_select([ [ c.(:all_statuses), "" ] ] + PartnerPortal::CreditsController::PAYMENT_STATUSES.map { |s| [ c.("status_#{s}"), s ] }, @status), class: "cb-input cb-select", aria: { label: c.(:col_status) } %>
+        <%= select_tag :method, options_for_select([ [ c.(:all_methods), "" ], [ c.(:method_moncash), "moncash" ], [ c.(:method_stripe), "stripe" ] ], @method), class: "cb-input cb-select", aria: { label: c.(:col_method) } %>
+        <button type="submit" class="cb-btn cb-btn--sm"><%= c.(:filter) %></button>
+      <% end %>
+      <% if @payments.empty? %>
+        <p class="cb-empty"><%= c.(:payments_empty) %></p>
+      <% else %>
+        <div class="cb-table-wrap">
+          <table class="cb-table">
+            <thead><tr><th><%= c.(:col_date) %></th><th><%= c.(:col_order) %></th><th class="cb-num"><%= c.(:col_credits) %></th><th class="cb-num"><%= c.(:col_paid) %></th><th><%= c.(:col_method) %></th><th><%= c.(:col_status) %></th></tr></thead>
+            <tbody>
+              <% @payments.each do |payment| %>
+                <%# Dollars added = usd_amount (1 credit = $1). Older orders stored
+                    "credits" in the old unit (1 credit = $0.01: 10,000 for $100),
+                    so "credits" is only a fallback when usd_amount is missing. %>
+                <% meta = payment.metadata.is_a?(Hash) ? payment.metadata : {} %>
+                <% credits = meta["usd_amount"].presence || meta["credits"] %>
+                <tr>
+                  <td class="cb-nowrap"><%= l(payment.created_at, format: "%d %b %Y · %H:%M") %></td>
+                  <td><code class="cb-order"><%= payment.order_id %></code></td>
+                  <td class="cb-num"><%= credits.present? ? "+#{money.(credits)}" : "—" %></td>
+                  <td class="cb-num"><%= payment.formatted_amount %></td>
+                  <td><%= c.("method_#{payment.payment_method}", default: payment.payment_method.to_s.titleize) %></td>
+                  <td><span class="cb-badge cb-badge--<%= { 'completed' => 'ok', 'pending' => 'wait', 'failed' => 'bad', 'refunded' => 'muted' }[payment.status] || 'muted' %>"><%= c.("status_#{payment.status}", default: payment.status.to_s.humanize) %></span></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+        <%= render "partner_portal/credits/pager", collection: @payments, extra: { tab: "payments", status: @status, method: @method }.compact %>
+      <% end %>
+    <% end %>
+  </section>
 </div>
 
-<%# ═══════════════════════════════════════════════════════════════
-     JAVASCRIPT
-═══════════════════════════════════════════════════════════════ %>
-<script>
-  let selectedAmount = null;
-
-
-  function selectPackage(credits) {
-    // Deselect all
-    document.querySelectorAll('.pkg-card').forEach(card => {
-      card.style.borderColor = '#e2e8f0';
-      card.style.background = 'white';
-    });
-
-    // Select this one
-    const card = document.getElementById('pkg-' + credits);
-    card.style.borderColor = '#00209F';
-    card.style.background = '#f8faff';
-
-    // Set hidden field
-    document.getElementById('selectedCredits').value = credits;
-    document.getElementById('customCredits').value = '';
-    selectedAmount = credits;
-
-    // Enable button
-    updateSubmitButton();
-  }
-
-  function useCustomAmount() {
-    const val = parseInt(document.getElementById('customCredits').value) || 0;
-
-    // Deselect packages
-    document.querySelectorAll('.pkg-card').forEach(card => {
-      card.style.borderColor = '#e2e8f0';
-      card.style.background = 'white';
-    });
-
-    document.getElementById('selectedCredits').value = val;
-    selectedAmount = val;
-
-    updateSubmitButton();
-  }
-
-  function updateSubmitButton() {
-    const btn = document.getElementById('topUpBtn');
-    const credits = parseInt(document.getElementById('selectedCredits').value) || 0;
-
-    if (credits >= 1000) {
-      btn.disabled = false;
-      btn.innerHTML = '<i class="ri-add-line me-1"></i>Rechaje +' + credits.toLocaleString() + ' Credits';
-    } else {
-      btn.disabled = true;
-      btn.innerHTML = '<i class="ri-add-line me-1"></i>Rechaje Kounye a';
-    }
-  }
-
-  function togglePaymentMethod(method) {
-    document.querySelectorAll('#paymentToggle button').forEach(btn => {
-      if (btn.dataset.method === method) {
-        btn.style.background = '#00209F';
-        btn.style.color = 'white';
-        btn.style.borderColor = '#00209F';
-        btn.classList.remove('btn-outline-secondary');
-        btn.classList.add('active');
-      } else {
-        btn.style.background = 'white';
-        btn.style.color = '#4a5568';
-        btn.style.borderColor = '#cbd5e0';
-        btn.classList.add('btn-outline-secondary');
-        btn.classList.remove('active');
-      }
-    });
-
-    // Update hidden field
-    document.getElementById('selectedPaymentMethod').value = method;
-
-    // Toggle price display
-    document.querySelectorAll('.price-usd').forEach(el => {
-      el.classList.toggle('d-none', method === 'moncash');
-    });
-    document.querySelectorAll('.price-htg').forEach(el => {
-      el.classList.toggle('d-none', method !== 'moncash');
-    });
-  }
-
-  // When MonCash is selected, form opens in new tab; Stripe stays in same tab
-  document.getElementById('topUpForm').addEventListener('submit', function() {
-    const method = document.getElementById('selectedPaymentMethod').value;
-    this.target = (method === 'moncash') ? '_blank' : '_self';
-  });
-
-  // Add hover effects to package cards
-  document.querySelectorAll('.pkg-card').forEach(card => {
-    card.addEventListener('mouseenter', function() {
-      if (this.style.borderColor !== 'rgb(0, 32, 159)') {
-        this.style.borderColor = '#cbd5e0';
-        this.style.transform = 'translateY(-2px)';
-      }
-    });
-    card.addEventListener('mouseleave', function() {
-      if (this.style.borderColor !== 'rgb(0, 32, 159)') {
-        this.style.borderColor = '#e2e8f0';
-        this.style.transform = 'translateY(0)';
-      }
-    });
-  });
-</script>
-
 <style>
-  .pkg-card { transition: all 0.15s ease !important; }
-  .pkg-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08) !important; }
-  #topUpForm .form-control:focus { border-color: #00209F; box-shadow: 0 0 0 0.2rem rgba(0,32,159,0.15); }
+  .cb-page { padding: 24px 16px; max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .cb-title { font-family: 'Montserrat', sans-serif; font-size: 1.35rem; font-weight: 700; color: #0F172A; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  .cb-title i { color: #00209F; }
+  .cb-subtitle, .cb-muted { font-size: 0.8rem; color: #64748B; margin: 0; }
+  .cb-label { font-size: 0.7rem; font-weight: 600; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
+
+  .cb-notice { padding: 12px 16px; border-radius: 12px; font-size: 0.88rem; font-weight: 600; }
+  .cb-notice--added { background: #ECFDF5; color: #047857; }
+  .cb-notice--confirming { background: #FFFBEB; color: #92400E; }
+  .cb-wallet { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) auto; gap: 20px; align-items: center; background: #FFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px 24px; }
+  .cb-wallet.is-low { border-color: #FCA5A5; background: #FFFBFB; }
+  .cb-wallet-main { display: flex; flex-direction: column; gap: 4px; }
+  .cb-balance { font-family: 'Inter', 'Montserrat', sans-serif; font-size: 2.4rem; font-weight: 800; color: #0F172A; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .cb-warning { font-size: 0.8rem; font-weight: 600; color: #B91C1C; }
+  .cb-wallet-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cb-fact { display: flex; flex-direction: column; gap: 4px; border-left: 1px solid #E2E8F0; padding-left: 16px; }
+  .cb-fact-value { font-size: 1.1rem; font-weight: 700; color: #0F172A; }
+  .cb-fact-value--quiet { font-size: 0.9rem; font-weight: 600; color: #475569; }
+  .cb-wallet-cta { white-space: nowrap; }
+
+  .cb-card { background: #FFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 20px 24px; min-width: 0; scroll-margin-top: 90px; }
+  .cb-card-title { font-size: 1rem; font-weight: 700; color: #0F172A; margin: 0 0 14px; }
+
+  .cb-btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 18px; border-radius: 999px; border: 1px solid #CBD5E1; background: #FFF; color: #334155; font-size: 0.85rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .cb-btn:hover { background: #F1F5F9; color: #0F172A; text-decoration: none; }
+  .cb-btn--primary { background: #00209F; border-color: #00209F; color: #FFF; }
+  .cb-btn--primary:hover { background: #17409B; border-color: #17409B; color: #FFF; }
+  .cb-btn--primary:disabled { background: #CBD5E1; border-color: #CBD5E1; color: #FFF; cursor: not-allowed; }
+  .cb-btn--sm { padding: 6px 14px; font-size: 0.8rem; }
+
+  .cb-packages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .cb-package { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid #E2E8F0; border-radius: 12px; background: #FFF; cursor: pointer; text-align: left; }
+  .cb-package:hover { border-color: #94A3B8; }
+  .cb-package.is-selected { border-color: #00209F; box-shadow: 0 0 0 3px rgba(0,32,159,0.1); }
+  .cb-package-amount { font-size: 1.2rem; font-weight: 800; color: #0F172A; }
+  .cb-topup-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+  .cb-field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+  .cb-field--submit { align-self: end; }
+  .cb-input-wrap { display: flex; align-items: center; border: 1px solid #CBD5E1; border-radius: 10px; overflow: hidden; }
+  .cb-input-wrap:focus-within { border-color: #00209F; box-shadow: 0 0 0 3px rgba(0,32,159,0.1); }
+  .cb-input-prefix { padding: 0 10px; color: #64748B; font-weight: 600; }
+  .cb-input { padding: 9px 12px; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 0.9rem; background: #FFF; color: #0F172A; min-width: 0; }
+  .cb-input-wrap .cb-input { border: 0; border-radius: 0; flex: 1; }
+  .cb-input:focus { outline: none; }
+  .cb-htg { font-size: 0.85rem; font-weight: 600; color: #0F172A; }
+  .cb-methods { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cb-method { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid #CBD5E1; border-radius: 999px; font-size: 0.85rem; cursor: pointer; }
+  .cb-method:has(input:checked) { border-color: #00209F; color: #00209F; font-weight: 600; }
+  .cb-rate { margin-top: 12px; }
+
+  .cb-pending { margin-top: 20px; border-top: 1px solid #E2E8F0; padding-top: 16px; }
+  .cb-pending-title { font-size: 0.9rem; font-weight: 700; color: #92400E; margin: 0 0 4px; }
+  .cb-pending-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .cb-pending-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.82rem; }
+
+  .cb-table-wrap { overflow-x: auto; }
+  .cb-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  .cb-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
+  .cb-table td { padding: 10px 12px; border-bottom: 1px solid #F1F5F9; color: #0F172A; vertical-align: top; }
+  .cb-free-row td { background: #F0FDF4; }
+  .cb-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cb-nowrap { white-space: nowrap; }
+  .cb-plus { color: #047857; }
+  .cb-bonid { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; }
+  .cb-order { font-size: 0.75rem; word-break: break-all; }
+
+  .cb-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cb-history-totals { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.8rem; color: #64748B; }
+  .cb-history-totals strong { color: #0F172A; }
+  .cb-tabs { display: flex; gap: 4px; border-bottom: 1px solid #E2E8F0; margin-bottom: 12px; }
+  .cb-tab { padding: 8px 14px; font-size: 0.85rem; font-weight: 600; color: #64748B; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .cb-tab:hover { color: #0F172A; text-decoration: none; }
+  .cb-tab.is-active { color: #00209F; border-bottom-color: #00209F; }
+  .cb-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .cb-select { min-width: 160px; }
+  .cb-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+  .cb-badge--ok { background: #ECFDF5; color: #047857; }
+  .cb-badge--wait { background: #FFFBEB; color: #B45309; }
+  .cb-badge--bad { background: #FEF2F2; color: #B91C1C; }
+  .cb-badge--muted { background: #F1F5F9; color: #475569; }
+  .cb-empty { font-size: 0.85rem; color: #64748B; margin: 12px 0; }
+
+  @media (max-width: 991.98px) {
+    .cb-wallet { grid-template-columns: 1fr; }
+    .cb-fact:first-child { border-left: 0; padding-left: 0; }
+    .cb-topup-row { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 575.98px) {
+    .cb-packages { grid-template-columns: 1fr; }
+    .cb-wallet-facts { grid-template-columns: 1fr; }
+    .cb-fact { border-left: 0; padding-left: 0; }
+  }
 </style>
+
+<script>
+  (function () {
+    const form = document.getElementById("topUpForm");
+    if (!form) return;
+    const RATE = <%= @htg_rate.to_f.to_json %>;
+    const MIN = 10, MAX = 10000;
+    const credits = document.getElementById("selectedCredits");
+    const method = document.getElementById("selectedPaymentMethod");
+    const custom = document.getElementById("customCredits");
+    const htgHint = document.getElementById("htgHint");
+    const submit = document.getElementById("topUpSubmit");
+    const packages = form.querySelectorAll(".cb-package");
+    const labels = {
+      choose: <%= c.(:choose_amount).to_json.html_safe %>,
+      pay: <%= c.(:pay_amount, amount: "__AMOUNT__").to_json.html_safe %>,
+      htg: <%= c.(:htg_charge, htg: "__HTG__").to_json.html_safe %>
+    };
+
+    function amount() { return parseFloat(credits.value) || 0; }
+
+    function refresh() {
+      const usd = amount();
+      const ok = usd >= MIN && usd <= MAX;
+      submit.disabled = !ok;
+      submit.textContent = ok ? labels.pay.replace("__AMOUNT__", "$" + usd.toLocaleString("en-US")) : labels.choose;
+      // MonCash charges in HTG: show the exact Gourde amount before redirecting
+      if (ok && method.value === "moncash") {
+        const htg = Math.round(usd * RATE * 100) / 100;
+        htgHint.textContent = labels.htg.replace("__HTG__", htg.toLocaleString("en-US", { maximumFractionDigits: 2 }));
+        htgHint.classList.remove("d-none");
+      } else {
+        htgHint.classList.add("d-none");
+      }
+    }
+
+    packages.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        packages.forEach(function (b) { b.classList.remove("is-selected"); });
+        btn.classList.add("is-selected");
+        credits.value = btn.dataset.credits;
+        custom.value = "";
+        refresh();
+      });
+    });
+
+    custom.addEventListener("input", function () {
+      packages.forEach(function (b) { b.classList.remove("is-selected"); });
+      const v = parseInt(custom.value, 10);
+      credits.value = Number.isFinite(v) ? v : "";
+      refresh();
+    });
+
+    form.querySelectorAll("input[name='cb_method']").forEach(function (radio) {
+      radio.addEventListener("change", function () { method.value = radio.value; refresh(); });
+    });
+
+    form.addEventListener("submit", function (e) {
+      const usd = amount();
+      if (usd < MIN || usd > MAX) { e.preventDefault(); custom.focus(); return; }
+      submit.disabled = true;
+    });
+
+    refresh();
+  })();
+</script>

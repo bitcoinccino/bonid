@@ -1,37 +1,19 @@
 # frozen_string_literal: true
 
-# app/controllers/partner_portal/billing_controller.rb
+# Billing was merged into Credits & Billing (/partner_portal/credits, tab
+# "payments"). Kept as a permanent redirect: API 402 responses send
+# partners to top_up_url "/partner_portal/billing" (PlanEnforceable), and
+# old bookmarks and emails may too.
 class PartnerPortal::BillingController < PartnerPortal::BaseController
   # GET /partner_portal/billing
   def show
-    @partner = @current_partner
-    @payments = @partner&.partner_payments&.recent&.limit(50) || []
-
-    # Filter support
-    if params[:status].present? && %w[completed pending failed refunded].include?(params[:status])
-      @payments = @partner.partner_payments.where(status: params[:status]).order(created_at: :desc).limit(50)
-      @active_filter = params[:status]
-    end
-
-    if params[:method].present? && %w[moncash stripe].include?(params[:method])
-      @payments = @payments.is_a?(Array) ? @payments : @payments.where(payment_method: params[:method])
-      @active_method = params[:method]
-    end
-
-    # Stats
-    @stats = {
-      balance: @partner.credit_balance,
-      spent_this_month: @partner.credits_used_this_month,
-      added_this_month: @partner.credits_added_this_month,
-      total_payments: @partner.partner_payments.count,
-      successful_payments: @partner.partner_payments.where(status: "completed").count,
-      failed_payments: @partner.partner_payments.where(status: "failed").count
-    }
+    redirect_to partner_portal_credits_path(tab: "payments", **params.permit(:status, :method, :lang).to_h.symbolize_keys),
+                status: :moved_permanently
   end
 
   # GET /partner_portal/billing/history
   def history
-    @partner = @current_partner
-    @payments = @partner&.partner_payments&.recent || []
+    redirect_to partner_portal_credits_path(tab: "payments", **params.permit(:lang).to_h.symbolize_keys),
+                status: :moved_permanently
   end
 end

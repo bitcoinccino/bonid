@@ -14,7 +14,7 @@ module Ajan
     include PendingLookupGuard
     MAX_FAILED_LOOKUPS = 5
     REDIS_EXPIRY_TIME  = 10.minutes
-    PORTAL_LOOKUP_COST = BigDecimal("0.49")
+    PORTAL_LOOKUP_COST = CreditLedgerEntry::CREDIT_COSTS.fetch(CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT)
 
     # POST /ajan/bonid_lookups
     def create
@@ -108,7 +108,10 @@ module Ajan
                 metadata: {
                   via: token.present? ? "qr" : "manual",
                   partner_id: current_partner&.id,
-                  agent_id: current_agent&.id
+                  agent_id: current_agent&.id,
+                  staff_id: current_agent&.id,
+                  staff_name: current_agent&.full_name,
+                  credits: @lookup_credits
                 }
               )
               # Tell the citizen (bell + scan alert email)
@@ -190,7 +193,8 @@ module Ajan
               confirmed_at: Time.current.iso8601,
               agent_id: current_agent&.id,
               staff_id: current_agent&.id,
-              staff_name: current_agent&.full_name
+              staff_name: current_agent&.full_name,
+              credits: @lookup_credits
             }
           )
           # Tell the citizen (bell + scan alert email)
@@ -271,6 +275,7 @@ module Ajan
     def charge_portal_lookup!(bonid)
       if current_partner.within_free_portal_allowance?
         current_partner.log_free_portal_lookup!(bonid: bonid, ip_address: request.remote_ip)
+        @lookup_credits = 0
         true
       else
         current_partner.deduct_credits!(
@@ -280,6 +285,7 @@ module Ajan
           bonid: bonid,
           ip_address: request.remote_ip
         )
+        @lookup_credits = PORTAL_LOOKUP_COST
         true
       end
     rescue Partner::InsufficientCreditsError

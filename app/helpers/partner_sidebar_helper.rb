@@ -38,8 +38,9 @@ module PartnerSidebarHelper
     balance = partner&.credit_balance.to_d
     [
       { key: :credits, icon: "ri-coin-line", path: partner_portal_credits_path, match: "/credits",
-        badge: (balance.positive? ? "$#{number_with_precision(balance, precision: 2)}" : nil) },
-      { key: :billing, icon: "ri-money-dollar-circle-line", path: partner_portal_billing_path, match: "/billing" }
+        badge: (balance.positive? ? "$#{number_with_precision(balance, precision: 2)}" : nil),
+        # Billing was merged in (/billing redirects here)
+        active: request.path.include?("/credits") || request.path.include?("/billing") }
     ]
   end
 

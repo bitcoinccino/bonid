@@ -8,7 +8,7 @@ module PartnerPortal
 
     MAX_FAILED_LOOKUPS = 5
     REDIS_EXPIRY_TIME = 10.minutes
-    PORTAL_LOOKUP_COST = BigDecimal("0.49")
+    PORTAL_LOOKUP_COST = CreditLedgerEntry::CREDIT_COSTS.fetch(CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT)
 
     # POST /partner_portal/bonid_lookups
     def create
@@ -58,7 +58,7 @@ module PartnerPortal
       unless can_afford_lookup?
         return render_invalid(
           :insufficient_credits,
-          "Kredi ou pa ase. Ou bezwen #{PORTAL_LOOKUP_COST} kredi pou chak rechèch apre #{CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS} gratis pa jou. Rechaje kont ou.",
+          "Kredi ou pa ase. Chak rechèch koute $#{format('%.2f', PORTAL_LOOKUP_COST)} apre #{CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS} premye rechèch gratis yo. Rechaje kont ou.",
           bonid
         )
       end
@@ -113,7 +113,8 @@ module PartnerPortal
                   scanned_at: Time.current,
                   ip_address: request.remote_ip,
                   user_agent: request.user_agent,
-                  metadata: { via: token.present? ? "qr" : "manual", partner_id: @current_partner&.id, **staff_details }
+                  metadata: { via: token.present? ? "qr" : "manual", partner_id: @current_partner&.id,
+                              credits: @lookup_credits, **staff_details }
                 )
                 QrScanLogger.log_existing!(scan, source: "partner_scan")
 
@@ -216,7 +217,8 @@ module PartnerPortal
             scanned_at: Time.current,
             ip_address: request.remote_ip,
             user_agent: request.user_agent,
-            metadata: { via: "manual", suffix_lookup: true, confirmed_at: Time.current.iso8601, **staff_details }
+            metadata: { via: "manual", suffix_lookup: true, confirmed_at: Time.current.iso8601,
+                        credits: @lookup_credits, **staff_details }
           )
           QrScanLogger.log_existing!(scan, source: "partner_scan")
           audit_lookup!("identity_confirmed", submission, action_taken: "identity_confirmed", qr_scan_id: scan.id)
@@ -294,6 +296,7 @@ module PartnerPortal
           bonid: bonid,
           ip_address: request.remote_ip
         )
+        @lookup_credits = 0
         true
       else
         @current_partner.deduct_credits!(
@@ -303,6 +306,7 @@ module PartnerPortal
           bonid: bonid,
           ip_address: request.remote_ip
         )
+        @lookup_credits = PORTAL_LOOKUP_COST
         true
       end
     rescue Partner::InsufficientCreditsError
@@ -325,7 +329,7 @@ module PartnerPortal
             <div class="wallet-item-icon"><i class="ri-gift-2-line"></i></div>
             <div class="wallet-item-info">
               <span class="wallet-item-value">#{remaining}</span>
-              <span class="wallet-item-label">free today</span>
+              <span class="wallet-item-label">free trial left</span>
             </div>
           </div>
         HTML
@@ -334,8 +338,8 @@ module PartnerPortal
           <div class="wallet-item wallet-item--paid">
             <div class="wallet-item-icon"><i class="ri-copper-coin-line"></i></div>
             <div class="wallet-item-info">
-              <span class="wallet-item-value">5</span>
-              <span class="wallet-item-label">credits/lookup</span>
+              <span class="wallet-item-value">$#{format('%.2f', PORTAL_LOOKUP_COST)}</span>
+              <span class="wallet-item-label">per lookup</span>
             </div>
           </div>
         HTML
@@ -345,8 +349,8 @@ module PartnerPortal
         <div class="wallet-item wallet-item--balance">
           <div class="wallet-item-icon"><i class="ri-money-dollar-circle-line"></i></div>
           <div class="wallet-item-info">
-            <span class="wallet-item-value">#{helpers.number_with_delimiter(balance)}</span>
-            <span class="wallet-item-label">credits</span>
+            <span class="wallet-item-value">$#{helpers.number_with_precision(balance, precision: 2, delimiter: ",")}</span>
+            <span class="wallet-item-label">balance</span>
           </div>
         </div>
       HTML
