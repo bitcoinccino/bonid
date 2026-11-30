@@ -26,6 +26,15 @@ module Invoicing
 
   DEFAULT_EXEMPT_NOTICE = "TCA non applicable - article 193 du CGI"
 
+  # Dev-only stand-in NIF (in the local .env). TODO before production: set
+  # Verifyem's real NIF. Production treats the placeholder as missing, so no
+  # invoice with a fake NIF can ever be issued there.
+  PLACEHOLDER_NIF = "000-000-000-0"
+
+  def nif_usable?(nif)
+    nif.present? && !(Rails.env.production? && nif == PLACEHOLDER_NIF)
+  end
+
   def seller
     {
       "name" => ENV["INVOICE_SELLER_NAME"].to_s.strip.presence || DEFAULT_SELLER_NAME,
@@ -78,14 +87,14 @@ module Invoicing
   # Every value a DGI facture needs from the seller side is present
   def ready?
     s = seller
-    s["name"].present? && s["nif"].present? && seller_address_complete? && !tca_rate.nil?
+    s["name"].present? && nif_usable?(s["nif"]) && seller_address_complete? && !tca_rate.nil?
   end
 
   def missing
     s = seller
     {
       "INVOICE_SELLER_NAME" => s["name"].blank?,
-      "INVOICE_SELLER_NIF" => s["nif"].blank?,
+      "INVOICE_SELLER_NIF" => !nif_usable?(s["nif"]),
       "INVOICE_SELLER_STREET" => seller_address_value("INVOICE_SELLER_STREET").blank?,
       "INVOICE_SELLER_COMMUNE" => seller_address_value("INVOICE_SELLER_COMMUNE").blank?,
       "INVOICE_SELLER_DEPARTMENT" => seller_address_value("INVOICE_SELLER_DEPARTMENT").blank?,
