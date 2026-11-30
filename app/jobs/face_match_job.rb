@@ -48,8 +48,14 @@ class FaceMatchJob < ApplicationJob
     end
 
     # Skip if AWS Rekognition credentials not configured
+    # Never silently: the officer must see that no face check ran, rather
+    # than a "Pending" that never resolves.
     unless Rails.application.credentials.dig(:aws, :rekognition, :access_key_id).present?
-      Rails.logger.info "[FaceMatchJob] AWS Rekognition not configured, skipping face match."
+      log = Rails.env.production? ? :error : :info
+      Rails.logger.public_send(log, "[FaceMatchJob] AWS Rekognition not configured — face checks NOT run for submission ##{submission_id}.")
+      submission.update_column(:metadata, (submission.metadata || {}).merge(
+        "face_dedup" => { "skipped" => true, "reason" => "not_configured", "checked_at" => Time.current.iso8601 }
+      ))
       return
     end
 

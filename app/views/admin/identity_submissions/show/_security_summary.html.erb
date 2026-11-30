@@ -8,7 +8,8 @@
 
   # ── Layer 1: Face 1:N Dedup ──
   face_dedup    = submission.metadata&.dig("face_dedup")
-  dedup_checked = face_dedup.present?
+  dedup_skipped = face_dedup.present? && face_dedup["skipped"] == true
+  dedup_checked = face_dedup.present? && !dedup_skipped
   dedup_clear   = dedup_checked && face_dedup["duplicate"] != true
   dedup_flagged = dedup_checked && face_dedup["duplicate"] == true
   dedup_same_user = dedup_checked && face_dedup["same_user"] == true
@@ -33,7 +34,7 @@
   auto_rejected = submission.metadata&.dig("auto_rejection").present?
 
   # ── Overall threat level ──
-  has_any_flag = dedup_flagged || match_fail || liveness_gray || auto_rejected
+  has_any_flag = dedup_flagged || dedup_skipped || match_fail || liveness_gray || auto_rejected
 %>
 
 <% if submission.status_pending? || has_any_flag || auto_rejected %>
@@ -99,6 +100,14 @@
                 <strong class="text-danger" style="font-size: 0.85rem;">
                   Match <%= dedup_similarity %>%
                 </strong>
+              </div>
+            </div>
+          <% elsif dedup_skipped %>
+            <div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background: rgba(255,193,7,0.12);" title="Face checks are not configured on this server: duplicate faces were NOT searched. Check identity by hand.">
+              <i class="ri-error-warning-fill text-warning"></i>
+              <div>
+                <small class="text-muted d-block" style="font-size: 0.7rem; line-height: 1;">Face 1:N</small>
+                <strong class="text-warning" style="font-size: 0.85rem;">Not run</strong>
               </div>
             </div>
           <% elsif dedup_same_user %>
