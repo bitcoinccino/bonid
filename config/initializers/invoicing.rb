@@ -5,7 +5,7 @@
 # value is set, Invoicing.ready? is false and NO invoice is issued (so no
 # non-compliant facture ever goes out). Set:
 #
-#   INVOICE_SELLER_NAME     raison sociale, as registered
+#   INVOICE_SELLER_NAME     raison sociale, as registered (default: Verifyem)
 #   INVOICE_SELLER_NIF      NIF, 000-000-000-0
 #   Registered address in Haiti, printed in the standard Haitian address
 #   format (HaitianAddressFormat), like every other address in BonID:
@@ -28,18 +28,22 @@ module Invoicing
 
   def seller
     {
-      "name" => ENV["INVOICE_SELLER_NAME"].to_s.strip,
+      "name" => ENV["INVOICE_SELLER_NAME"].to_s.strip.presence || DEFAULT_SELLER_NAME,
       "nif" => ENV["INVOICE_SELLER_NIF"].to_s.strip,
       "address_lines" => seller_address_complete? ? seller_address_lines : [],
       "signatory" => ENV["INVOICE_SIGNATORY"].to_s.strip.presence
     }
   end
 
-  # BonID's address for now (given by the founder, 2026-11-29). The ENV
-  # values override it. No postal code / communal section known yet.
+  # Seller for now (given by the founder, 2026-11-29): Verifyem, at BonID's
+  # address. Commune, section and postal code as in the location data
+  # (Commune "Côtes de Fer" / CommunalSection #462, HT0220). ENV overrides.
+  DEFAULT_SELLER_NAME = "Verifyem"
   DEFAULT_SELLER_ADDRESS = {
     "INVOICE_SELLER_STREET" => "21 Gerard Martelly Blvd",
-    "INVOICE_SELLER_COMMUNE" => "Cotes-de-Fer",
+    "INVOICE_SELLER_COMMUNAL_SECTION" => "4e Section Cotes de Fer",
+    "INVOICE_SELLER_POSTAL_CODE" => "HT0220",
+    "INVOICE_SELLER_COMMUNE" => "Côtes de Fer",
     "INVOICE_SELLER_DEPARTMENT" => "Sud-Est"
   }.freeze
 

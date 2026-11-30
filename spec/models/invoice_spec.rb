@@ -34,7 +34,8 @@ RSpec.describe Invoice do
     %w[INVOICE_SELLER_NAME INVOICE_SELLER_NIF INVOICE_SELLER_STREET INVOICE_SELLER_COMMUNE INVOICE_SELLER_DEPARTMENT INVOICE_TCA].each { |k| ENV.delete(k) }
 
     expect(described_class.issue_for!(paid!)).to be_nil
-    expect(Invoicing.missing).to eq(%w[INVOICE_SELLER_NAME INVOICE_SELLER_NIF INVOICE_TCA]) # address has a default
+    expect(Invoicing.missing).to eq(%w[INVOICE_SELLER_NIF INVOICE_TCA]) # name + address have defaults
+    expect(Invoicing.seller["name"]).to eq("Verifyem")
   end
 
   it "numbers invoices in one unbroken series, once per payment" do
@@ -107,11 +108,11 @@ RSpec.describe Invoice do
     %w[INVOICE_SELLER_STREET INVOICE_SELLER_COMMUNAL_SECTION INVOICE_SELLER_POSTAL_CODE
        INVOICE_SELLER_COMMUNE INVOICE_SELLER_DEPARTMENT].each { |k| ENV.delete(k) }
 
-    expect(Invoicing.seller_address_lines).to eq([ "21 Gerard Martelly Blvd", "COTES-DE-FER, SUD-EST", "HAITI" ])
+    expect(Invoicing.seller_address_lines).to eq([ "21 Gerard Martelly Blvd", "4e Section Cotes de Fer", "HT0220 CÔTES DE FER, SUD-EST", "HAITI" ])
     expect(Invoicing.ready?).to be(true)
 
     ENV["INVOICE_SELLER_COMMUNE"] = "Jacmel"
-    expect(Invoicing.seller_address_lines).to include("JACMEL, SUD-EST")
+    expect(Invoicing.seller_address_lines).to include("HT0220 JACMEL, SUD-EST")
   end
 
   it "freezes the buyer and seller at issue" do
