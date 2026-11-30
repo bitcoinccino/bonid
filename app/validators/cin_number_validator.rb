@@ -3,9 +3,11 @@
 # Validates Haitian CIN (Carte d'Identification Nationale) numbers
 # and passport numbers.
 #
-# CIN: either the number printed on the CIN card (9 letters/digits,
-# e.g. T1K2N8697 — the format the profile form shows as its example) or
-# the 10-digit NINU (Numéro d'Identification National Unique).
+# CIN: the 10-digit NINU (Numéro d'Identification National Unique)
+# printed on the CIN card. It stays the same for life, across every new
+# card, so it is what ties one person to one BonID. The card's own
+# 9-character number (e.g. T1K2N8697) changes with each card and is NOT
+# accepted; it is only recognised so legacy profiles can be flagged.
 #
 # Passport: 6-9 alphanumeric characters
 #
@@ -14,12 +16,13 @@ class CinNumberValidator
   NINU_FORMAT = /\A\d{10}\z/
 
   # Number printed on the CIN card — 9 letters/digits (e.g. T1K2N8697).
+  # Not valid for registration; used only to recognise legacy entries.
   CIN_CARD_FORMAT = /\A[A-Z0-9]{9}\z/i
 
   # Haitian passport — alphanumeric, 6–9 characters
   PASSPORT_FORMAT = /\A[A-Z0-9]{6,9}\z/i
 
-  CIN_ERROR = "Nimewo CIN pa valid. Antre nimewo ki sou kat CIN ou (egz. T1K2N8697) oswa NINU 10 chif ou."
+  CIN_ERROR = "NINU pa valid. Antre NINU 10 chif ki sou kat CIN ou."
 
   # Validate a document number against the expected format for the given ID type.
   # Strips dashes and spaces before checking.
@@ -30,7 +33,7 @@ class CinNumberValidator
 
     case id_type.to_s
     when "cin"
-      cleaned.match?(NINU_FORMAT) || cleaned.match?(CIN_CARD_FORMAT)
+      cleaned.match?(NINU_FORMAT)
     when "passport"
       # Passports are now registered with the holder's NINU (DIE requires it);
       # older records carry the passport's own number.

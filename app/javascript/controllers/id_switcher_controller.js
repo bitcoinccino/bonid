@@ -54,7 +54,7 @@ export default class extends Controller {
     // Only on a real change, never on page load, so saved data is untouched.
     if (event && this.hasIdNumberTarget) {
       const v = this.idNumberTarget.value.replace(/[^A-Za-z0-9]/g, "")
-      const fits = type === "cin" ? (/^\d{10}$/.test(v) || /^[A-Za-z0-9]{9}$/.test(v))
+      const fits = type === "cin" ? /^\d{10}$/.test(v)
                  : type === "passport" ? /^[A-Za-z0-9]{6,9}$/.test(v) : true
       if (v && !fits) this.idNumberTarget.value = ""
     }
@@ -89,11 +89,13 @@ export default class extends Controller {
     }
   }
 
-  // Uppercase letters and digits only (CIN: T1K2N8697, passport: R10772334)
+  // CIN: the NINU, digits only, 10 max. Passport: letters + digits (R10772334)
   formatIdNumber() {
     if (!this.hasIdNumberTarget) return
     const el = this.idNumberTarget
-    const cleaned = el.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()
+    const cin = this.hasIdTypeTarget && this.idTypeTarget.value === "cin"
+    const cleaned = cin ? el.value.replace(/\D/g, "").slice(0, 10)
+                        : el.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()
     if (cleaned !== el.value) el.value = cleaned
   }
 
