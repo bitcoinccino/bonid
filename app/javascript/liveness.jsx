@@ -261,23 +261,14 @@ function ErrorScreen({ message, onRetry }) {
         <i className="ri-refresh-line me-1"></i> {lt("try_again")}
       </button>
       {/* Way out when the check can't run (e.g. service down): back to the
-          dashboard. In the verification wizard, warn that the ID photos
-          will need uploading again (browsers can't keep files). */}
-      {inVerificationWizard() && (
-        <p style={{
-          fontSize: "clamp(0.7rem, 2vw, 0.76rem)", color: "#94a3b8",
-          lineHeight: 1.45, margin: "1rem 0 0.4rem", maxWidth: "300px"
-        }}>
-          {lt("leave_note")}
-        </p>
-      )}
+          dashboard. Same look as "Réessayer", right under it. */}
       <a
         href="/citizens/dashboard"
-        className="btn btn-link btn-sm"
+        className="btn btn-outline-light btn-sm rounded-pill px-4"
         style={{
-          marginTop: inVerificationWizard() ? 0 : "0.75rem",
-          color: "#d0d4e0", textDecoration: "none",
-          fontSize: "clamp(0.78rem, 2.3vw, 0.85rem)",
+          marginTop: "0.6rem",
+          textDecoration: "none",
+          fontSize: "clamp(0.8rem, 2.5vw, 0.875rem)",
           fontFamily: "'Montserrat', sans-serif", fontWeight: 600
         }}
       >
@@ -285,10 +276,6 @@ function ErrorScreen({ message, onRetry }) {
       </a>
     </div>
   )
-}
-
-function inVerificationWizard() {
-  return window.location.pathname.includes("/identity_submissions")
 }
 
 // ── Low-Bandwidth Fallback Screen ──

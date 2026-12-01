@@ -29,7 +29,6 @@ const STRINGS = {
     failed_title: "Verifikasyon echwe",
     try_again: "Eseye ankò",
     back: "Retounen",
-    leave_note: "Si ou kite kounye a, w ap bezwen telechaje foto pyès idantite ou yo ankò.",
 
     fallback_camera_title: "Kamera bloke",
     fallback_network_title: "Koneksyon fèb",
@@ -83,7 +82,6 @@ const STRINGS = {
     failed_title: "Échec de la vérification",
     try_again: "Réessayer",
     back: "Retour",
-    leave_note: "Si vous partez maintenant, vous devrez téléverser à nouveau les photos de votre pièce d’identité.",
 
     fallback_camera_title: "Caméra bloquée",
     fallback_network_title: "Connexion faible",
@@ -137,7 +135,6 @@ const STRINGS = {
     failed_title: "Verification failed",
     try_again: "Try again",
     back: "Back",
-    leave_note: "If you leave now, you’ll need to upload your ID photos again.",
 
     fallback_camera_title: "Camera blocked",
     fallback_network_title: "Weak connection",
