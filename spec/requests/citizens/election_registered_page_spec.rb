@@ -18,13 +18,13 @@ RSpec.describe "Election registration page — registered state", type: :request
     get citizens_election_enrollment_path
   end
 
-  it "shows the hero: election, registered status and voter number with copy" do
+  it "shows the banner: election and registered status, with voter number and copy" do
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("voter-hero")
-    expect(response.body).to include(CGI.escapeHTML(election.title))
-    expect(response.body).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.registered_title", locale: :fr)))
+    banner = response.body[%r{<header class="voter-pass__banner">.*?</header>}m]
+    expect(banner).to include(CGI.escapeHTML(election.title))
+    expect(banner).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.registered_title", locale: :fr)))
     expect(response.body).to include(record.voter_reference)
-    expect(response.body).to include('class="voter-id-card__copy"')
+    expect(response.body).to include("voter-id-card__copy")
   end
 
   it "shows the election name only once and describes the page in the subtitle" do
@@ -32,15 +32,28 @@ RSpec.describe "Election registration page — registered state", type: :request
     expect(response.body).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.registered_subtitle", locale: :fr)))
   end
 
-  it "groups venue info under Where & when, with admin details collapsed" do
-    expect(response.body).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.where_when", locale: :fr)))
-    expect(response.body).to match(%r{<details class="voter-details">\s*<summary>#{Regexp.escape(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.admin_details", locale: :fr)))}})
+  it "keeps everything in one card, in four zones, with the accordions last" do
+    card = response.body[%r{<article class="voter-pass mb-3">.*?</article>}m]
+    zones = [
+      "voter-pass__banner",
+      record.voter_reference,
+      CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.where_when", locale: :fr)),
+      "voter-pass__accordions"
+    ]
+    expect(zones.map { |z| card.index(z) }).to all(be_present)
+    expect(zones.map { |z| card.index(z) }).to eq(zones.map { |z| card.index(z) }.sort)
+
+    summaries = card.scan(%r{<summary>([^<]+)</summary>}).flatten
+    expect(summaries).to eq(%w[admin_details security_title history].map { |k| CGI.unescapeHTML(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.#{k}", locale: :fr))) })
+    expect(response.body).not_to include(%(class="voter-verify-card mb-4"))
+    expect(response.body).not_to include("voter-action-bar")
   end
 
-  it "keeps receipt actions and moves channel/timestamp into the history" do
-    expect(response.body).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.download_receipt", locale: :fr)))
-    expect(response.body).to include("voter-details--history")
-    expect(response.body).to include("voter-timeline")
-    expect(response.body).not_to include("voter-status-header")
+  it "puts print, download and view QR, in that order, behind the ⋯ menu" do
+    menu = response.body[%r{<ul class="dropdown-menu dropdown-menu-end voter-pass__menu-list">.*?</ul>}m]
+    labels = %w[menu_print menu_download menu_qr].map { |k| CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.#{k}", locale: :fr)) }
+    expect(labels.map { |l| menu.index(l) }).to eq(labels.map { |l| menu.index(l) }.sort)
+    expect(menu).to include("ri-printer-line", "ri-download-2-line", "ri-qr-code-line")
+    expect(response.body).to include('id="voter-qr-modal"')
   end
 end

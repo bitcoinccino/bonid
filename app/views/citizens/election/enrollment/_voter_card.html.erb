@@ -1,0 +1,226 @@
+<%# Voter card — one mobile-first civic card, four zones, strict hierarchy:
+    1. Header banner   — election + "registered" status (navy, red accent)
+    2. Credential      — voter number, Vérifié, copy
+    3. Election day    — date callout, polling place, BV pill, map + call
+    4. Accordions      — admin details, security & verification, history
+    Locals: record, election, geo, qr_svg_b64 %>
+<% station = record.polling_station %>
+<% center  = station&.polling_center %>
+<%
+  if center
+    addr_lines = center.formatted_haiti_display.to_s.split("\n").map(&:strip).reject(&:blank?)
+    addr_lines -= [ center.communal_section&.name, "HAITI" ] unless center.diaspora?
+    maps_query = ([ center.name ] + addr_lines).join(", ")
+  end
+%>
+
+<article class="voter-pass mb-3">
+
+  <%# ── 1. Header banner ── %>
+  <header class="voter-pass__banner">
+    <div class="voter-pass__banner-text">
+      <div class="voter-pass__eyebrow"><%= election.title %></div>
+      <h2 class="voter-pass__title">
+        <i class="ri-checkbox-circle-fill" aria-hidden="true"></i><%= t("citizen_portal.election.enrollment.registered_title") %>
+      </h2>
+    </div>
+    <%# Receipt actions, most used first: print, download, view QR %>
+    <div class="dropdown">
+      <button type="button" class="voter-pass__menu" data-bs-toggle="dropdown" aria-expanded="false"
+              aria-label="<%= t("citizen_portal.election.enrollment.more_actions") %>">
+        <i class="ri-more-fill"></i>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end voter-pass__menu-list">
+        <li>
+          <%= link_to citizens_election_receipt_print_path(format: :pdf), class: "dropdown-item", target: "_blank", rel: "noopener" do %>
+            <i class="ri-printer-line"></i><%= t("citizen_portal.election.enrollment.menu_print") %>
+          <% end %>
+        </li>
+        <li>
+          <%= link_to citizens_election_receipt_download_path(format: :pdf), class: "dropdown-item" do %>
+            <i class="ri-download-2-line"></i><%= t("citizen_portal.election.enrollment.menu_download") %>
+          <% end %>
+        </li>
+        <li>
+          <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#voter-qr-modal">
+            <i class="ri-qr-code-line"></i><%= t("citizen_portal.election.enrollment.menu_qr") %>
+          </button>
+        </li>
+      </ul>
+    </div>
+  </header>
+
+  <%# ── 2. Voter credential ── %>
+  <section class="voter-pass__zone voter-pass__credential">
+    <div class="voter-pass__label-row">
+      <span class="voter-pass__label"><%= t("citizen_portal.election.enrollment.voter_number") %></span>
+      <span class="voter-pass__verified">
+        <i class="ri-verified-badge-fill" aria-hidden="true"></i><%= t("citizen_portal.election.enrollment.verified") %>
+      </span>
+    </div>
+    <div class="voter-pass__id-row">
+      <span class="voter-pass__id"><%= record.voter_reference %></span>
+      <button type="button" class="voter-pass__copy voter-id-card__copy"
+              data-copy="<%= record.voter_reference %>"
+              aria-label="<%= t("citizen_portal.election.enrollment.copy_number") %>"
+              title="<%= t("citizen_portal.election.enrollment.copy_number") %>">
+        <i class="ri-file-copy-line"></i>
+      </button>
+    </div>
+  </section>
+
+  <%# ── 3. Election day & polling place ── %>
+  <section class="voter-pass__zone">
+    <% if !election.open? && election.election_date %>
+      <div class="voter-pass__date">
+        <i class="ri-calendar-event-line" aria-hidden="true"></i>
+        <span>
+          <%= t("citizen_portal.election.enrollment.voting_starts") %>
+          <strong><%= l(election.election_date, format: :long) %></strong>
+        </span>
+      </div>
+    <% end %>
+
+    <div class="voter-pass__label-row">
+      <span class="voter-pass__label"><%= t("citizen_portal.election.enrollment.where_when") %></span>
+      <% if record.diaspora? %>
+        <span class="badge bg-info-subtle text-info"><%= t("citizen_portal.election.enrollment.diaspora") %></span>
+      <% end %>
+    </div>
+
+    <% if center %>
+      <div class="voter-pass__venue">
+        <i class="ri-school-line" aria-hidden="true"></i>
+        <span class="voter-pass__center"><%= center.name %></span>
+        <span class="voter-pass__bv">BV #<%= station.bv_number %></span>
+      </div>
+
+      <% if center.contact_hours.present? %>
+        <% hours_value = center.contact_hours.sub(/\A\s*Jou\s+eleksyon(?:\s+an)?\s*[:\-–—]?\s*/i, "").strip %>
+        <div class="voter-pass__line">
+          <i class="ri-time-line" aria-hidden="true"></i>
+          <span>
+            <strong><%= hours_value.presence || center.contact_hours %></strong>
+            · <%= t("citizen_portal.election.enrollment.election_day_only") %>
+          </span>
+        </div>
+      <% end %>
+
+      <% if addr_lines.any? %>
+        <div class="voter-pass__line">
+          <i class="ri-map-pin-line" aria-hidden="true"></i>
+          <span><%= addr_lines.join(", ") %></span>
+        </div>
+      <% end %>
+
+      <div class="voter-pass__actions">
+        <% if addr_lines.any? %>
+          <%= link_to "https://www.google.com/maps/search/?api=1&query=#{ERB::Util.url_encode(maps_query)}",
+                      class: "voter-pass__btn voter-pass__btn--primary", target: "_blank", rel: "noopener" do %>
+            <i class="ri-map-pin-2-line"></i><span><%= t("citizen_portal.election.enrollment.open_in_maps") %></span>
+          <% end %>
+        <% end %>
+        <% if center.contact_phone.present? %>
+          <%= link_to "tel:#{center.contact_phone.gsub(/[^\d+]/, "")}", class: "voter-pass__btn" do %>
+            <i class="ri-phone-line"></i><span><%= center.contact_phone %></span>
+          <% end %>
+        <% end %>
+      </div>
+
+      <% if record.preferred_channel == "online" && !election.allows_online_voting %>
+        <div class="voter-info-warn mt-3">
+          <i class="ri-alert-line"></i>
+          <%= t("citizen_portal.election.enrollment.online_unavailable") %>
+        </div>
+      <% end %>
+    <% else %>
+      <div class="voter-info-pending">
+        <i class="ri-time-line"></i>
+        <div>
+          <div class="voter-info-pending__title"><%= t("citizen_portal.election.enrollment.not_assigned") %></div>
+          <div class="voter-info-pending__desc"><%= t("citizen_portal.election.enrollment.assigning_soon") %></div>
+        </div>
+      </div>
+    <% end %>
+  </section>
+
+  <%# ── 4. Accordions ── %>
+  <div class="voter-pass__accordions">
+    <details class="voter-pass__acc">
+      <summary><%= t("citizen_portal.election.enrollment.admin_details") %></summary>
+      <div class="voter-pass__acc-body">
+        <div class="voter-info-row">
+          <span class="voter-info-row__key"><%= t("citizen_portal.election.enrollment.department") %></span>
+          <span class="voter-info-row__val"><%= geo[:department] %></span>
+        </div>
+        <% if geo[:arrondissement].present? %>
+          <div class="voter-info-row">
+            <span class="voter-info-row__key"><%= t("citizen_portal.election.enrollment.arrondissement") %></span>
+            <span class="voter-info-row__val"><%= geo[:arrondissement] %></span>
+          </div>
+        <% end %>
+        <% if geo[:commune].present? %>
+          <div class="voter-info-row">
+            <span class="voter-info-row__key"><%= t("citizen_portal.election.enrollment.commune") %></span>
+            <span class="voter-info-row__val"><%= geo[:commune] %></span>
+          </div>
+        <% end %>
+        <% if geo[:section].present? %>
+          <div class="voter-info-row">
+            <span class="voter-info-row__key"><%= t("citizen_portal.election.enrollment.section") %></span>
+            <span class="voter-info-row__val"><%= geo[:section] %></span>
+          </div>
+        <% end %>
+        <% if record.constituency_name.present? && record.constituency_name != record.department_code %>
+          <div class="voter-info-row">
+            <span class="voter-info-row__key"><%= t("citizen_portal.election.enrollment.constituency") %></span>
+            <span class="voter-info-row__val"><%= record.constituency_name %></span>
+          </div>
+        <% end %>
+      </div>
+    </details>
+
+    <details class="voter-pass__acc">
+      <summary><%= t("citizen_portal.election.enrollment.security_title") %></summary>
+      <div class="voter-pass__acc-body voter-pass__security">
+        <p class="mb-2"><%= t("citizen_portal.election.enrollment.scan_to_confirm") %></p>
+        <div class="voter-pass__security-actions">
+          <button type="button" class="voter-pass__link" data-bs-toggle="modal" data-bs-target="#voter-qr-modal">
+            <i class="ri-qr-code-line"></i><%= t("citizen_portal.election.enrollment.view_qr") %>
+          </button>
+        </div>
+      </div>
+    </details>
+
+    <details class="voter-pass__acc">
+      <summary><%= t("citizen_portal.election.enrollment.history") %></summary>
+      <div class="voter-pass__acc-body">
+        <ol class="voter-timeline">
+          <li>
+            <span class="voter-timeline__dot"></span>
+            <div>
+              <div class="voter-timeline__title">
+                <% if record.registered_by_partner_id.present? %>
+                  <%= t("citizen_portal.election.enrollment.registered_by", name: record.registered_by_partner&.name.presence || t("citizen_portal.election.enrollment.cep_consulate")) %>
+                <% else %>
+                  <%= t("citizen_portal.election.enrollment.registered_online") %>
+                <% end %>
+                · <%= t(record.preferred_channel == "online" ? "citizen_portal.election.enrollment.online" : "citizen_portal.election.enrollment.in_person") %>
+              </div>
+              <% if record.registered_at.present? %>
+                <div class="voter-timeline__time"><%= l(record.registered_at, format: "%d %B %Y, %H:%M") %></div>
+              <% end %>
+            </div>
+          </li>
+          <li>
+            <span class="voter-timeline__dot voter-timeline__dot--warn"></span>
+            <div>
+              <div class="voter-timeline__title"><%= t("citizen_portal.election.enrollment.postponed_badge") %></div>
+              <div class="voter-timeline__time"><%= t("citizen_portal.election.enrollment.postponed_tooltip") %></div>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </details>
+  </div>
+</article>
