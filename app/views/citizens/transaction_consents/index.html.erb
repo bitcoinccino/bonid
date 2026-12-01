@@ -4,7 +4,9 @@
 
 <div class="ballot-wrap px-0" style="padding-bottom: 0;" data-controller="consent-focus"
      data-consent-focus-expires-at-value="<%= @pending_consents.first&.expires_at&.iso8601 || '' %>"
-     data-consent-focus-sound-url-value="">
+     data-consent-focus-sound-url-value=""
+     data-consent-focus-live-label-value="<%= t("transaction_consents.connection_live") %>"
+     data-consent-focus-reconnecting-label-value="<%= t("transaction_consents.connection_reconnecting") %>">
 
   <%# Flash messages container for Turbo Stream %>
   <div id="flash-messages"></div>
@@ -27,10 +29,10 @@
     </div>
   </div>
 
+  <%# One centred column, the dashboard's width (44rem), tabs included %>
+  <div class="consent-page-col">
+    <div>
   <%= render "citizens/shared/consent_tabs" %>
-
-  <div class="row justify-content-center">
-    <div class="col-lg-9">
 
       <%# ── Turbo Stream subscription for real-time updates ── %>
       <%= turbo_stream_from "citizen_#{@citizen.id}_consents" %>
@@ -65,7 +67,7 @@
       <% if @transaction_consents.any? %>
         <div class="row g-3">
           <% @transaction_consents.each do |consent| %>
-            <div class="col-12 col-md-6" id="<%= dom_id(consent) %>">
+            <div class="col-12" id="<%= dom_id(consent) %>">
               <%= render "citizens/transaction_consents/consent_card", consent: consent %>
             </div>
           <% end %>
@@ -82,7 +84,7 @@
         <%# ── Empty State ── %>
         <div class="consent-empty-state">
           <% if current_filter == "pending" %>
-            <div class="mb-3" style="font-size: 2.5rem; color: var(--primary);">
+            <div class="consent-empty-icon mb-3">
               <i class="ri-checkbox-circle-line"></i>
             </div>
             <h5 class="fw-bold mb-2" style="font-family: 'Montserrat', sans-serif; color: #343A40;">
@@ -92,7 +94,7 @@
               <%= t("transaction_consents.empty.caught_up_body") %>
             </p>
           <% else %>
-            <div class="mb-3" style="font-size: 2.5rem; color: var(--primary);">
+            <div class="consent-empty-icon mb-3">
               <i class="ri-inbox-line"></i>
             </div>
             <h5 class="fw-bold mb-2" style="font-family: 'Montserrat', sans-serif; color: #343A40;">
@@ -102,8 +104,8 @@
               <%= t("transaction_consents.empty.no_#{current_filter}") rescue t("transaction_consents.empty.body") %>
             </p>
           <% end %>
-          <%= link_to citizens_dashboard_path, class: "citizen-link small" do %>
-            <i class="ri-arrow-left-line me-1"></i>Back to Dashboard
+          <%= link_to citizens_dashboard_path, class: "consent-back-link" do %>
+            <i class="ri-arrow-left-line" aria-hidden="true"></i><%= t("transaction_consents.back_to_dashboard") %>
           <% end %>
         </div>
       <% end %>
@@ -118,7 +120,7 @@
           </h6>
           <div class="row g-3">
             <% @recent_completed.each do |consent| %>
-              <div class="col-12 col-md-6">
+              <div class="col-12">
                 <%= render "citizens/transaction_consents/consent_card", consent: consent %>
               </div>
             <% end %>
