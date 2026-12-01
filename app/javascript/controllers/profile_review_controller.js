@@ -78,7 +78,8 @@ export default class extends Controller {
       const idType   = this._sel(el, "user[id_type]")
       const idNumber = this._val(el, "user[id_number]")
       const ninu     = this._val(el, "user[ninu]")
-      const issuer   = this._sel(el, "user[document_issuer]")
+      // Issuer is a read-only display filled from the type (no form field)
+      const issuer   = el.querySelector("#citizen_document_issuer_display")?.value || ""
       const issued   = this._date(el, "user[id_issued_on]")
       const expires  = this._date(el, "user[id_expires_on]")
       const birthDept    = this._sel(el, "user[birth_department_id]")

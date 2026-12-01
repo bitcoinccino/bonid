@@ -9,6 +9,18 @@ RSpec.describe IdentitySubmission, "NINU and document number rules", type: :mode
     expect(submission.errors[:ninu]).to include(I18n.t("alerts.validation.user.ninu_required"))
   end
 
+  it "accepts a passport submission without a NINU" do
+    submission = build(:identity_submission, id_type: :passport, document_number: "R10772334", ninu: nil)
+    submission.valid?
+    expect(submission.errors[:ninu]).to be_empty
+  end
+
+  it "still refuses a malformed NINU on a passport submission" do
+    submission = build(:identity_submission, id_type: :passport, document_number: "R10772334", ninu: "12345")
+    submission.valid?
+    expect(submission.errors[:ninu]).to include(I18n.t("alerts.validation.user.ninu_format"))
+  end
+
   it "stores the NINU encrypted with a keyed digest" do
     submission = create(:identity_submission, ninu: "012-345-6789")
     expect(submission.reload.ninu).to eq("0123456789")
@@ -45,5 +57,11 @@ RSpec.describe IdentitySubmission, "NINU and document number rules", type: :mode
     submission = create(:identity_submission, :approved)
     submission.update_columns(ninu: nil, ninu_digest: nil)
     expect(submission.reload.update(status: :revoked)).to be(true)
+  end
+end
+
+RSpec.describe IdentitySubmission, "issuer", type: :model do
+  it "fills the issuer from the type on a new submission" do
+    expect(create(:identity_submission, id_type: :cin).document_issuer).to eq(DocumentIssuers.for(:cin))
   end
 end

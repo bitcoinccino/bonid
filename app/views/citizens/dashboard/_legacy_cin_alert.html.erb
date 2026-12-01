@@ -2,12 +2,18 @@
     Shown to citizens whose CIN/passport profile is missing the 10-digit
     NINU or holds a document number in the wrong format. Both are printed
     on the card, so they only need to update their profile. Not shown once
-    approved: the ID details are locked then (a renewal changes them).
+    submitted (pending or approved): the ID details are locked then.
+    Says exactly what's missing, for the citizen's document type.
     Dismissible: a 7-day cookie hides it across page loads. Once the
     citizen fixes their CIN (legacy_cin? returns false) the banner
     stops rendering regardless of the cookie. %>
 <% return unless current_citizen.legacy_cin? %>
-<% return if current_citizen.identity_submissions.status_approved.exists? %>
+<% return if current_citizen.identity_submissions.where(status: %i[pending approved]).exists? %>
+<%
+  passport    = current_citizen.id_type.to_s == "passport"
+  needs_ninu  = current_citizen.ninu_needs_fixing?
+  needs_doc   = !CinNumberValidator.valid?(current_citizen.id_number, current_citizen.id_type)
+%>
 <% return if cookies[:legacy_cin_alert_dismissed] == "1" %>
 
 <div id="legacy-cin-alert"
@@ -19,9 +25,14 @@
 
   <div class="flex-grow-1" style="font-size: 0.85rem; line-height: 1.5;">
     <strong><%= t("citizen_portal.dashboard.legacy_cin.title") %></strong>
-    <div class="mt-1">
-      <%= t("citizen_portal.dashboard.legacy_cin.body_html") %>
-    </div>
+    <ul class="mt-1 mb-0 ps-3">
+      <% if needs_ninu %>
+        <li><%= t("citizen_portal.dashboard.legacy_cin.needs_ninu_html") %></li>
+      <% end %>
+      <% if needs_doc %>
+        <li><%= t("citizen_portal.dashboard.legacy_cin.#{passport ? 'needs_passport_html' : 'needs_card_html'}") %></li>
+      <% end %>
+    </ul>
 
     <div class="mt-3 d-flex flex-wrap gap-2">
       <%= link_to edit_citizens_profile_path,

@@ -126,6 +126,9 @@ class User < ApplicationRecord
   # unrelated updates (settings, cards).
   attr_accessor :enforce_ninu
   validate :ninu_required, if: :enforce_ninu
+  # Issuer follows the ID type (CIN → ONI, passport → DIE). Same flag: only
+  # on profile-wizard saves, which the controller skips once details lock.
+  before_validation :issuer_from_id_type, if: :enforce_ninu
 
   validates :partner, presence: true, if: :partner_admin?
   validate  :branch_belongs_to_partner, if: -> { partner_branch.present? && partner.present? }
@@ -446,14 +449,20 @@ alias name full_name
       .exists?
   end
 
-  # True when a CIN/passport profile is missing the 10-digit NINU or holds
-  # a document number in the wrong format (e.g. a NINU typed where the card
-  # number goes). Shows the update banner on the dashboard.
+  # True when a CIN/passport profile holds a document number in the wrong
+  # format, or a NINU that's missing (CIN only) or malformed. Shows the
+  # update banner on the dashboard.
   def legacy_cin?
     return false unless %w[cin passport].include?(id_type.to_s)
     return false if id_number.blank?
 
-    !CinNumberValidator.valid?(id_number, id_type) || !CinNumberValidator.valid_ninu?(ninu)
+    !CinNumberValidator.valid?(id_number, id_type) || ninu_needs_fixing?
+  end
+
+  def ninu_needs_fixing?
+    return !CinNumberValidator.valid_ninu?(ninu) if CinNumberValidator.ninu_required?(id_type)
+
+    ninu.present? && !CinNumberValidator.valid_ninu?(ninu)
   end
 
   # === Misc ===
@@ -514,12 +523,22 @@ alias name full_name
   # IdentitySubmission flow expects (10-digit NINU for CIN; 6–9 alphanumeric
   # for Passport). Skipped when the value is unchanged so legacy rows don't
   # break other profile updates.
+  def issuer_from_id_type
+    issuer = DocumentIssuers.for(id_type)
+    self.document_issuer = issuer if issuer
+  end
+
+  # CIN: NINU required. Passport: optional, but 10 digits when given.
   def ninu_required
     return unless %w[cin passport].include?(id_type.to_s)
 
     digits = ninu.to_s.gsub(/\D/, "")
     if digits.blank?
-      errors.add(:ninu, I18n.t("alerts.validation.user.ninu_required"))
+      if CinNumberValidator.ninu_required?(id_type)
+        errors.add(:ninu, I18n.t("alerts.validation.user.ninu_required"))
+      else
+        self.ninu = nil
+      end
     elsif digits.length != 10
       errors.add(:ninu, I18n.t("alerts.validation.user.ninu_format"))
     else

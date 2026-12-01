@@ -18,6 +18,9 @@ export default class extends Controller {
     "idNumberHint",
     "ninu",
     "ninuInput",
+    "ninuStar",
+    "ninuHint",
+    "issuer",
     "idNumberLabel",
     "idNumberField"
   ]
@@ -59,14 +62,29 @@ export default class extends Controller {
       if (v && !fits) this.idNumberTarget.value = ""
     }
 
-    // Both numbers for CIN and passport: the NINU (the person, for life)
-    // and the document's own number (this card / this passport). Never
-    // leave a hidden field required (the browser would block the submit).
+    // The document's own number (this card / this passport) is required for
+    // both. The NINU (the person, for life) is shown for both but required
+    // for a CIN only. Never leave a hidden field required (the browser
+    // would block the submit).
     const needsNinu = type === "cin" || type === "passport"
+    const ninuRequired = type === "cin"
+
+    // Issuer follows the type: CIN → ONI, passport → DIE (read-only)
+    if (this.hasIssuerTarget) {
+      const d = this.issuerTarget.dataset
+      this.issuerTarget.value = type === "cin" ? d.issuerCin : type === "passport" ? d.issuerPassport : ""
+    }
     if (this.hasNinuTarget)
       this.ninuTarget.style.display = needsNinu ? "" : "none"
     if (this.hasNinuInputTarget)
-      this.ninuInputTarget.required = needsNinu
+      this.ninuInputTarget.required = ninuRequired
+    if (this.hasNinuStarTarget)
+      this.ninuStarTarget.style.display = ninuRequired ? "" : "none"
+    if (this.hasNinuHintTarget) {
+      const d = this.ninuHintTarget.dataset
+      // Translated strings from our own locale files (may contain <strong>).
+      this.ninuHintTarget.innerHTML = type === "passport" ? d.hintOptional : d.hintRequired
+    }
     if (this.hasIdNumberTarget)
       this.idNumberTarget.required = needsNinu
 

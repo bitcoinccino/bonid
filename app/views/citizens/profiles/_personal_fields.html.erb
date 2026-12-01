@@ -68,7 +68,7 @@
       </div>
 
       <div class="col-12 col-md-6">
-        <label class="form-label" for="citizen_dob"><%= t("citizen_portal.profile.personal.dob") %></label>
+        <label class="form-label" for="citizen_dob"><%= t("citizen_portal.profile.personal.dob") %><% unless locked %> <abbr title="required">*</abbr><% end %></label>
         <% if locked %>
           <input type="text" id="citizen_dob" class="form-control"
                  value="<%= @citizen.dob&.strftime('%d / %m / %Y') %>"
@@ -80,13 +80,15 @@
                  class="form-control"
                  value="<%= @citizen.dob&.strftime('%Y-%m-%d') %>"
                  min="1920-01-01"
-                 max="<%= (Date.today - 18.years).strftime('%Y-%m-%d') %>" />
+                 max="<%= (Date.today - 18.years).strftime('%Y-%m-%d') %>"
+                 required />
           <small class="text-muted"><%= t("citizen_portal.profile.personal.dob_hint") %></small>
         <% end %>
       </div>
 
       <div class="col-12 col-md-6">
         <%= f.input :sex,
+          required: !locked,
           collection: User.sexes.keys.map { |k| [t("citizen_portal.profile.sexes.#{k}", default: k.titleize), k] },
           include_blank: t("citizen_portal.profile.personal.select_sex"),
           label: t("citizen_portal.profile.personal.sex"),
@@ -122,7 +124,7 @@
           render on Windows (they show "HT"). Locked once verified until a
           new number can be confirmed by SMS code; support changes it. %>
       <div class="col-12 col-md-6 <%= 'pf-locked' if locked %>">
-        <label class="form-label" for="citizen_phone"><%= t("citizen_portal.profile.personal.phone") %></label>
+        <label class="form-label" for="citizen_phone"><%= t("citizen_portal.profile.personal.phone") %><% unless locked %> <abbr title="required">*</abbr><% end %></label>
         <% local_phone = @citizen.phone.to_s.sub(/^\+?509\s*/, "") %>
         <div class="input-group">
           <span class="input-group-text pf-phone-prefix">
@@ -135,7 +137,7 @@
                  placeholder="37 12 3456"
                  autocomplete="tel"
                  value="<%= locked ? mask_tail(local_phone) : local_phone %>"
-                 <%= "disabled" if locked %>
+                 <%= locked ? "disabled" : "required" %>
                  data-country-code="+509" />
         </div>
         <% if locked %>

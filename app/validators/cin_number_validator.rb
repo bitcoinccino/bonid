@@ -3,9 +3,9 @@
 # Validates the two numbers a Haitian ID profile holds:
 #
 # - NINU (Numéro d'Identification National Unique): 10 digits, printed on
-#   the CIN, the same for life across every new card. Required for CIN and
-#   passport alike (DIE, January 2026). It ties one person to one BonID.
-#   Checked with .valid_ninu?.
+#   the CIN, the same for life across every new card. Required for a CIN,
+#   optional for a passport (.ninu_required?). It ties one person to one
+#   BonID. Checked with .valid_ninu?.
 # - The document's own number (.valid? with the id type), which identifies
 #   the physical document and changes with each new one:
 #     CIN card: 9 letters/digits (e.g. T1K2N8697)
@@ -58,6 +58,13 @@ class CinNumberValidator
     return :cin_card if cleaned.match?(CIN_CARD_FORMAT)
 
     nil
+  end
+
+  # NINU rule: required for a CIN, optional for a passport (minors and
+  # some diaspora holders have a passport but no CIN). When given, it must
+  # be 10 digits and is unique per person either way.
+  def self.ninu_required?(id_type)
+    id_type.to_s == "cin"
   end
 
   # The 10-digit NINU, with or without separators.

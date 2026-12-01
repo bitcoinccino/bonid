@@ -218,11 +218,12 @@ class IdentitySubmission < ApplicationRecord
 
   before_validation :normalize_document_number
   before_validation :normalize_ninu
+  before_validation -> { self.document_issuer ||= DocumentIssuers.for(id_type) }, on: :create
 
-  # NINU: required on every new CIN/passport submission (the person, for
-  # life), and one NINU belongs to one person. Same user may resubmit or
-  # renew with the same NINU and a new document. On create only, so older
-  # approved submissions without a NINU can still be revoked or expired.
+  # NINU: required on a new CIN submission, optional on a passport one
+  # (10 digits when given). One NINU belongs to one person; the same user
+  # may resubmit or renew with the same NINU and a new document. On create
+  # only, so older approved submissions can still be revoked or expired.
   validate :validate_ninu_present, on: :create, if: :needs_ninu?
   validate :validate_ninu_uniqueness, if: -> { ninu_digest.present? && will_save_change_to_ninu_digest? }
 
@@ -682,6 +683,8 @@ end
 
   def validate_ninu_present
     if ninu.blank?
+      return unless CinNumberValidator.ninu_required?(id_type)
+
       errors.add(:ninu, I18n.t("alerts.validation.user.ninu_required"))
     elsif !CinNumberValidator.valid_ninu?(ninu)
       errors.add(:ninu, I18n.t("alerts.validation.user.ninu_format"))

@@ -24,7 +24,8 @@ module Citizens
 
       was_incomplete = !@citizen.profile_complete?
 
-      @citizen.enforce_ninu = true
+      # NINU rules + issuer-from-type on wizard saves, until details lock
+      @citizen.enforce_ninu = !@identity_locked
       if @citizen.update(user_params)
         if @citizen.bonid.blank? && @citizen.profile_complete?
           @citizen.generate_bonid!
