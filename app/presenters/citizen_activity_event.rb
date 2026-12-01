@@ -29,14 +29,15 @@ class CitizenActivityEvent
     transaction:  :financial,
     consent:      :administrative,
     application:  :administrative,
-    oath:         :administrative
+    oath:         :administrative,
+    update:       :administrative
   }.freeze
 
   attr_reader :kind, :source_record, :timestamp
 
   def initialize(kind:, source_record:, timestamp:, icon:, title:, subtitle: nil,
                  status: nil, status_color: nil, deep_link: nil, event_data: nil, org_logo: nil,
-                 org_name: nil, title_key: nil, location: nil, deep_link_label: nil)
+                 org_name: nil, title_key: nil, location: nil, deep_link_label: nil, title_opts: {})
     @kind          = kind
     @source_record = source_record
     @timestamp     = timestamp
@@ -52,6 +53,7 @@ class CitizenActivityEvent
     @title_key     = title_key
     @location      = location
     @deep_link_label = deep_link_label
+    @title_opts    = title_opts || {}
   end
 
   # One-word call to action for the deep link ("Gérer", "Voir"), only on
@@ -68,7 +70,7 @@ class CitizenActivityEvent
     return h.content_tag(:span, title) unless @org_name && @title_key
 
     marker = "\u0000"
-    before, after = self.class.tr(@title_key, org: marker).split(marker, 2)
+    before, after = self.class.tr(@title_key, org: marker, **@title_opts).split(marker, 2)
     parts = [ before.to_s, h.content_tag(:strong, @org_name, class: "activity-org-name"), after.to_s ]
     parts << h.content_tag(:span, " · #{@location}", class: "activity-loc") if @location.present?
     h.safe_join(parts)
@@ -354,6 +356,15 @@ class CitizenActivityEvent
     ].find { |p| p.try(:name).present? }
   end
 
+  # One notification line: **who** + action (+ " · " grey suffix: place or
+  # amount, omitted when there is none). Returns the plain title and the
+  # parts title_html needs, to splat into new().
+  def self.line(key, bold, suffix = nil, **opts)
+    plain = tr("line.#{key}", org: bold, **opts)
+    plain = "#{plain} · #{suffix}" if suffix.present?
+    { title: plain, org_name: bold, title_key: "line.#{key}", location: suffix.presence, title_opts: opts }
+  end
+
   US_STATES = {
     "Alabama" => "AL", "Alaska" => "AK", "Arizona" => "AZ", "Arkansas" => "AR", "California" => "CA",
     "Colorado" => "CO", "Connecticut" => "CT", "Delaware" => "DE", "Florida" => "FL", "Georgia" => "GA",
@@ -461,15 +472,15 @@ class CitizenActivityEvent
       when "granted"
         scopes = Array(details["scopes"]).compact
         sub    = scope_summary(scopes)
-        [ tr("consent.granted", partner: partner_name), sub, tr("consent.action_granted") ]
+        [ line(:consent_granted, partner_name), sub, tr("consent.action_granted") ]
       when "revoked"
         reason = details["reason"].to_s
         sub    = (reason.present? && reason != "Citizen revoked from dashboard" && reason != "Citizen denied consent") ? reason : nil
-        [ tr("consent.revoked", partner: partner_name), sub, tr("consent.action_revoked") ]
+        [ line(:consent_revoked, partner_name), sub, tr("consent.action_revoked") ]
       when "status_change"
-        [ tr("consent.changed", partner: partner_name), nil, tr("consent.action_status_change") ]
+        [ line(:consent_changed, partner_name), nil, tr("consent.action_status_change") ]
       else
-        [ tr("consent.changed", partner: partner_name), nil, action.humanize.presence ]
+        [ line(:consent_changed, partner_name), nil, action.humanize.presence ]
       end
 
     new(
@@ -477,7 +488,7 @@ class CitizenActivityEvent
       source_record: cg,
       timestamp:     ts,
       icon:          consent_icon_for(status),
-      title:         title,
+      **title,
       subtitle:      subtitle,
       status:        nil,
       status_color:  consent_color_for(status),
@@ -490,11 +501,11 @@ class CitizenActivityEvent
   def self.build_consent_event_from_state(cg, partner_name)
     scopes = Array(cg.granted_scopes.presence || cg.requested_scopes)
     title = case cg.status
-    when "approved" then tr("consent.granted", partner: partner_name)
-    when "revoked"  then tr("consent.revoked", partner: partner_name)
-    when "pending"  then tr("consent.pending", partner: partner_name)
-    when "expired"  then tr("consent.expired", partner: partner_name)
-    else                 tr("consent.changed", partner: partner_name)
+    when "approved" then line(:consent_granted, partner_name)
+    when "revoked"  then line(:consent_revoked, partner_name)
+    when "pending"  then line(:consent_pending, partner_name)
+    when "expired"  then line(:consent_expired, partner_name)
+    else                 line(:consent_changed, partner_name)
     end
     subtitle = scope_summary(scopes)
 
@@ -503,7 +514,7 @@ class CitizenActivityEvent
       source_record: cg,
       timestamp:     cg.created_at,
       icon:          consent_icon_for(cg.status),
-      title:         title,
+      **title,
       subtitle:      subtitle,
       status:        nil,
       status_color:  cg.status_theme[:css],
@@ -527,14 +538,13 @@ class CitizenActivityEvent
     amount_str   = format_amount(tc)
     type_label   = tc.transaction_type&.humanize&.downcase
 
-    # One plain sentence per outcome; amount first when there is one.
-    for_amount = amount_str ? tr("transaction.for_amount", amount: amount_str) : ""
+    # Partner first, the amount as the grey suffix (every state, expired too)
     title = case tc.status
-    when "approved" then tr("transaction.approved", partner: partner_name, for_amount: for_amount)
-    when "denied"   then tr("transaction.denied", partner: partner_name, for_amount: for_amount)
-    when "pending"  then tr("transaction.pending", partner: partner_name, for_amount: for_amount)
-    when "expired"  then tr("transaction.expired", partner: partner_name)
-    else                 tr("transaction.changed", partner: partner_name)
+    when "approved" then line(:txn_approved, partner_name, amount_str)
+    when "denied"   then line(:txn_denied,   partner_name, amount_str)
+    when "pending"  then line(:txn_pending,  partner_name, amount_str)
+    when "expired"  then line(:txn_expired,  partner_name, amount_str)
+    else                 line(:txn_changed,  partner_name, amount_str)
     end
 
     # Subtitle: only add type if the title is amount-based (avoid redundancy)
@@ -547,7 +557,7 @@ class CitizenActivityEvent
       source_record: tc,
       timestamp:     tc.created_at,
       icon:          transaction_icon_for(tc.status),
-      title:         title,
+      **title,
       subtitle:      subtitle,
       status:        nil,
       status_color:  transaction_status_color(tc.status),
@@ -562,29 +572,23 @@ class CitizenActivityEvent
 
     title = case sa.status
     when "draft"
-              form_name ? tr("application.draft_for", form: form_name) : tr("application.draft")
-    when "submitted"
-              tr("application.submitted", partner: partner_name)
-    when "under_review"
-              tr("application.under_review", partner: partner_name)
-    when "approved"
-              tr("application.approved", partner: partner_name)
-    when "rejected"
-              tr("application.rejected", partner: partner_name)
-    when "cancelled"
-              tr("application.cancelled", partner: partner_name)
-    else
-              tr("application.updated", partner: partner_name)
+              { title: (form_name ? tr("application.draft_for", form: form_name) : tr("application.draft")) }
+    when "submitted"    then line(:app_submitted, partner_name)
+    when "under_review" then line(:app_under_review, partner_name)
+    when "approved"     then line(:app_approved, partner_name)
+    when "rejected"     then line(:app_rejected, partner_name)
+    when "cancelled"    then line(:app_cancelled, partner_name)
+    else                     line(:app_updated, partner_name)
     end
 
-    subtitle = [ form_name, sa.verification_code ].compact.uniq.reject { |s| title.include?(s.to_s) }.join(" · ").presence
+    subtitle = [ form_name, sa.verification_code ].compact.uniq.reject { |s| title[:title].include?(s.to_s) }.join(" · ").presence
 
     new(
       kind:          :application,
       source_record: sa,
       timestamp:     sa.updated_at,
       icon:          "ri-file-list-3-line",
-      title:         title,
+      **title,
       subtitle:      subtitle,
       status:        nil,
       status_color:  application_status_color(sa.status),
@@ -597,24 +601,26 @@ class CitizenActivityEvent
   # one batch query instead of re-hitting the DB per row.
   def self.from_session(cs, new_device: nil)
     new_device = cs.new_device? if new_device.nil?
-    device     = cs.device_type
-    location   = [ cs.city.presence, cs.country.presence ].compact.join(", ").presence
+    device     = cs.device_type.to_s.capitalize.presence
+    location   = device_location(cs.city, cs.country)
     source     = humanize_login_source(cs.login_source)
 
-    title = new_device ? tr("session.new_device") : tr("session.signed_in")
-
-    subtitle_parts = []
-    subtitle_parts << device.capitalize if device.present?
-    subtitle_parts << location          if location.present?
-    subtitle_parts << source            if source.present?
-    subtitle = subtitle_parts.uniq.join(" · ").presence
+    title =
+      if new_device
+        line(:new_device, device || tr("line.a_device"), location)
+      elsif device
+        line(:signed_in_on, tr("line.you"), location, device: device)
+      else
+        line(:signed_in, tr("line.you"), location)
+      end
+    subtitle = source
 
     new(
       kind:          :session,
       source_record: cs,
       timestamp:     cs.created_at,
       icon:          new_device ? "ri-alert-line" : "ri-login-circle-line",
-      title:         title,
+      **title,
       subtitle:      subtitle,
       status:        nil,
       status_color:  new_device ? "warning" : "secondary",
@@ -631,8 +637,8 @@ class CitizenActivityEvent
       source_record: kd,
       timestamp:     kd.created_at,
       icon:          "ri-alert-line",
-      title:         tr("session.new_device"),
-      subtitle:      [ kd.label, kd.location ].compact.join(" · ").presence,
+      **line(:new_device, device_label(kd), device_location(kd.city, kd.country)),
+      subtitle:      nil,
       status:        nil,
       status_color:  "warning",
       deep_link:     Rails.application.routes.url_helpers.citizens_settings_path(anchor: "settings-devices-panel"),
@@ -651,7 +657,7 @@ class CitizenActivityEvent
       source_record: oak,
       timestamp:     oak.accepted_at,
       icon:          "ri-quill-pen-line",
-      title:         tr("oath.title", election: election_label),
+      **line(:oath, tr("line.oath_label"), nil, election: election_label),
       subtitle:      tr("oath.subtitle", version: oak.oath_version),
       status:        nil,
       status_color:  "success",
@@ -662,6 +668,37 @@ class CitizenActivityEvent
   # ------------------------------------------------------------
   # Helpers
   # ------------------------------------------------------------
+
+  # "Chrome sur Windows" (KnownDevice#label is English: "Chrome on Windows")
+  def self.device_label(kd)
+    kd.label.to_s.sub(" on ", " #{tr("line.device_on")} ").presence || tr("line.a_device")
+  end
+
+  # Sign-in place: the city, plus the country when it isn't Haiti
+  # (only city and country are stored for sessions and devices).
+  def self.device_location(city, country)
+    code = country.to_s.upcase
+    [ city.presence, (code.presence unless code == "HT") ].compact.join(", ").presence
+  end
+
+  # Renewal / name change history for Activité: sent, then updated or
+  # refused. Plain lines, no partner, no place, no link.
+  def self.events_from_identity_update(sub)
+    kind = tr(sub.reason.to_s == "name_change" ? "line.kind_name_change" : "line.kind_renewal")
+    build = lambda do |label_key, ts, icon, color|
+      new(kind: :update, source_record: sub, timestamp: ts, icon: icon,
+          **line(:update, tr("line.#{label_key}"), nil, kind: kind),
+          status_color: color, deep_link: nil)
+    end
+
+    events = [ build.call(:update_sent, sub.created_at, "ri-refresh-line", "secondary") ]
+    if sub.status_approved?
+      events << build.call(:update_done, sub.verified_at || sub.updated_at, "ri-shield-check-line", "success")
+    elsif sub.status_rejected?
+      events << build.call(:update_refused, sub.updated_at, "ri-close-circle-line", "danger")
+    end
+    events
+  end
 
   def self.humanize_login_source(src)
     return nil if src.blank?

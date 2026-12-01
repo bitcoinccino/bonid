@@ -86,7 +86,7 @@ module Citizens
       when "scan"    then citizens_activity_path(tab: "scans")
       when "consent" then citizens_consents_path
       when "txn"     then citizens_transaction_consents_path
-      when "device"  then citizens_settings_path(anchor: "settings-security-title")
+      when "device"  then citizens_settings_path(anchor: "settings-devices-panel")
       when "app"
         app = CitizenServicesPausable.enabled? && current_citizen.service_applications.find_by(id: id)
         app ? citizens_service_application_path(app) : citizens_activity_path
@@ -268,6 +268,12 @@ module Citizens
         .order(accepted_at: :desc)
         .limit(TOP_N_PER_SOURCE_FOR_ALL_TAB)
         .each { |o| events << CitizenActivityEvent.from_oath_acknowledgement(o) }
+
+      # BonID updates (renewal / name change): sent, then updated or refused
+      within_window(current_citizen.identity_submissions.submission_type_reissue, :created_at)
+        .order(created_at: :desc)
+        .limit(TOP_N_PER_SOURCE_FOR_ALL_TAB)
+        .each { |sub| events.concat(CitizenActivityEvent.events_from_identity_update(sub)) }
 
       session_logs = within_window(sessions_scope, :created_at)
                        .order(created_at: :desc)

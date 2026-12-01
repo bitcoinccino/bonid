@@ -149,6 +149,25 @@ RSpec.describe CitizenActivityEvent do
   # ------------------------------------------------------------
   # from_qr_scan
   # ------------------------------------------------------------
+  describe ".events_from_identity_update" do
+    def update_sub(status:, reason: "name_change")
+      OpenStruct.new(reason: reason, created_at: now - 2.days, updated_at: now, verified_at: now,
+                     status_approved?: status == "approved", status_rejected?: status == "rejected")
+    end
+
+    it "logs sent, then updated, as plain lines with no link or trailing dot" do
+      events = described_class.events_from_identity_update(update_sub(status: "approved"))
+      expect(events.map(&:title)).to eq([ "Mizajou voye: chanjman non", "BonID mete ajou: chanjman non" ])
+      expect(events.map(&:deep_link)).to all(be_nil)
+      expect(events.first.title_html).not_to include("activity-loc")
+    end
+
+    it "logs a refused renewal" do
+      events = described_class.events_from_identity_update(update_sub(status: "rejected", reason: "expired"))
+      expect(events.last.title).to eq("Mizajou refize: renouvèlman")
+    end
+  end
+
   describe "deep links" do
     it "has none on lookups and scans (the row already shows everything)" do
       ev = described_class.from_qr_scan(scan_log)
@@ -247,15 +266,16 @@ RSpec.describe CitizenActivityEvent do
         expect(events.size).to eq(1)
         ev = events.first
         expect(ev.icon).to eq("ri-lock-unlock-line")
-        expect(ev.title).to include("Zellus")
-        expect(ev.title).to start_with("Ou kite")
+        expect(ev.title).to start_with("Zellus")
+        expect(ev.title).to include("gen aksè a enfòmasyon ou kounye a")
+        expect(ev.title_html).to include(%(<strong class="activity-org-name">Zellus</strong>))
       end
 
       it "switches title + icon per status" do
         {
-          "revoked" => { icon: "ri-lock-line",           phrase: "Ou retire aksè" },
-          "pending" => { icon: "ri-hourglass-line",      phrase: "mande pou l wè" },
-          "expired" => { icon: "ri-calendar-close-line", phrase: "fini" }
+          "revoked" => { icon: "ri-lock-line",           phrase: "pa gen aksè a enfòmasyon ou ankò" },
+          "pending" => { icon: "ri-hourglass-line",      phrase: "mande aksè a enfòmasyon ou" },
+          "expired" => { icon: "ri-calendar-close-line", phrase: "aksè a fini" }
         }.each do |status, expected|
           ev = described_class.events_from_consent_grant(consent_grant(status: status)).first
           expect(ev.icon).to eq(expected[:icon]), "wrong icon for #{status}"
@@ -306,9 +326,9 @@ RSpec.describe CitizenActivityEvent do
         expect(events.size).to eq(3)
         expect(events.map(&:timestamp).map(&:to_s)).to eq(events.map(&:timestamp).sort.map(&:to_s))
         expect(events.map(&:title)).to eq([
-          "Ou kite Zellus wè enfòmasyon ou",
-          "Ou retire aksè Zellus",
-          "Ou kite Zellus wè enfòmasyon ou"
+          "Zellus gen aksè a enfòmasyon ou kounye a",
+          "Zellus pa gen aksè a enfòmasyon ou ankò",
+          "Zellus gen aksè a enfòmasyon ou kounye a"
         ])
       end
 
@@ -341,13 +361,13 @@ RSpec.describe CitizenActivityEvent do
       expect(ev.icon).to eq("ri-checkbox-circle-line")
       expect(ev.title).to include("MonCash")
       expect(ev.title).to include("5,000 HTG")
-      expect(ev.title).to start_with("Ou di wi")
+      expect(ev.title).to start_with("MonCash: demann aksepte · ")
     end
 
     it "uses 'Ou refize' for denied and 'mande otorizasyon' for pending" do
       denied  = described_class.from_transaction_consent(transaction_consent(status: "denied"))
       pending = described_class.from_transaction_consent(transaction_consent(status: "pending"))
-      expect(denied.title).to start_with("Ou refize")
+      expect(denied.title).to include("demann refize")
       expect(pending.title).to include("mande otorizasyon ou")
     end
 
@@ -379,8 +399,8 @@ RSpec.describe CitizenActivityEvent do
     it "uses a status-appropriate title per state" do
       {
         "draft"        => "bouyon",
-        "submitted"    => "soumèt yon aplikasyon",
-        "under_review" => "ap revize",
+        "submitted"    => "demann voye",
+        "under_review" => "ap egzamine",
         "approved"     => "apwouve",
         "rejected"     => "rejte",
         "cancelled"    => "anile"
@@ -419,14 +439,14 @@ RSpec.describe CitizenActivityEvent do
     it "uses the regular login title + icon for familiar devices" do
       ev = described_class.from_session(citizen_session, new_device: false)
       expect(ev.icon).to eq("ri-login-circle-line")
-      expect(ev.title).to eq("Ou konekte sou BonID ou")
+      expect(ev.title).to eq("Ou konekte: Mobile · Pòtoprens")
       expect(ev.status_color).to eq("secondary")
     end
 
     it "uses an alert title + icon + warning color for a new device" do
       ev = described_class.from_session(citizen_session, new_device: true)
       expect(ev.icon).to eq("ri-alert-line")
-      expect(ev.title).to include("nouvo aparèy")
+      expect(ev.title).to start_with("Nouvo aparèy konekte: ")
       expect(ev.status_color).to eq("warning")
     end
 
@@ -449,7 +469,7 @@ RSpec.describe CitizenActivityEvent do
       cs = citizen_session
       allow(cs).to receive(:new_device?).and_return(true)
       ev = described_class.from_session(cs) # no keyword
-      expect(ev.title).to include("nouvo aparèy")
+      expect(ev.title).to start_with("Nouvo aparèy konekte: ")
     end
   end
 
