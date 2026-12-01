@@ -47,3 +47,30 @@ RSpec.describe "Locks from submission onward", type: :request do
     end
   end
 end
+
+RSpec.describe "Masked identifiers once locked", type: :request do
+  let!(:citizen) do
+    create(:user, :profile_complete, is_diaspora: false, preferred_locale: "fr",
+           id_number: "K7M3P2Q41", ninu: "0987654321", phone: "+50937123456")
+  end
+
+  before { sign_in citizen, scope: :citizen }
+
+  it "shows only the last 4 of the NINU, card number and phone after submission" do
+    create(:identity_submission, :pending, user: citizen)
+    get edit_citizens_profile_path
+
+    body = response.body
+    expect(body).not_to include("0987654321")
+    expect(body).not_to include("K7M3P2Q41")
+    expect(body).not_to include("37123456")
+    expect(body).to include("••••••4321")
+    expect(body).to include("•••••2Q41")
+  end
+
+  it "shows them in full while the profile is still editable" do
+    get edit_citizens_profile_path
+    expect(response.body).to include("0987654321")
+    expect(response.body).to include("K7M3P2Q41")
+  end
+end

@@ -47,7 +47,8 @@
       <%= review_item "sex", (@citizen.sex.present? ? t("citizen_portal.profile.sexes.#{@citizen.sex}", default: @citizen.sex.titleize) : nil), empty %>
       <%= review_item "dob", (@citizen.dob ? long_date(@citizen.dob) : nil), empty %>
       <%= review_item "nationality", @citizen.nationality, empty %>
-      <%= review_item "phone", @citizen.phone, empty,
+      <% shown = ->(v) { @identity_locked ? mask_tail(v) : v } %>
+      <%= review_item "phone", shown.(@citizen.phone), empty,
             extra: (carrier ? tag.span(carrier, class: "badge bg-light text-dark border ms-1") : nil) %>
       <%= review_item "marital_status", (@citizen.marital_status.present? ? t("citizen_portal.profile.marital_statuses.#{@citizen.marital_status}", default: @citizen.marital_status.titleize) : nil), empty %>
     </div>
@@ -66,8 +67,8 @@
       <% id_type_label = IdentitySubmission::ID_TYPES[@citizen.id_type&.to_sym] ? @citizen.id_type.upcase : @citizen.id_type&.titleize %>
       <% birth_place = [@citizen.birth_commune&.name, @citizen.birth_department&.name].compact_blank.join(", ") %>
       <%= review_item "id_type", id_type_label, empty %>
-      <%= review_item "ninu", @citizen.ninu, empty %>
-      <%= review_item "id_number", @citizen.id_number, empty %>
+      <%= review_item "ninu", shown.(@citizen.ninu), empty %>
+      <%= review_item "id_number", shown.(@citizen.id_number), empty %>
       <%= review_item "issued", (@citizen.id_issued_on ? long_date(@citizen.id_issued_on) : nil), empty %>
       <%= review_item "expires", (@citizen.id_expires_on ? long_date(@citizen.id_expires_on) : nil), empty %>
       <%= review_item "issuer", @citizen.document_issuer&.titleize, empty %>

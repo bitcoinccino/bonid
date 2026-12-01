@@ -400,6 +400,22 @@ module ApplicationHelper
     end
   end
 
+  # Hide all but the last few characters of an identifier, keeping its
+  # length and spaces: "0123456789" → "••••••6789", "37 12 3456" → "•• •• 3456".
+  # Used once identity details are locked: the full value has no reason to
+  # sit in the page (it's never sent back from a locked form anyway).
+  def mask_tail(value, visible: 4)
+    str = value.to_s
+    return str if str.blank?
+
+    shown = 0
+    str.reverse.each_char.map { |c|
+      next c if c.match?(/\s/)
+      shown += 1
+      shown <= visible ? c : "•"
+    }.join.reverse
+  end
+
   def citizen_masked_bonid(bonid)
     stripped = bonid.to_s.delete("-")
     return "****" if stripped.length < 8
