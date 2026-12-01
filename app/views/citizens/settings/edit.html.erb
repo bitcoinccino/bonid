@@ -49,6 +49,12 @@
     font-size: 0.8rem; font-weight: 600; color: var(--primary); text-decoration: none;
   }
   .settings-cross-link:hover { color: #001570; }
+  .settings-device-remove {
+    border: 1px solid #E2E8F0; background: #fff; color: #B91C1C;
+    border-radius: 999px; padding: 0.2rem 0.7rem;
+    font-size: 0.72rem; font-weight: 600; white-space: nowrap;
+  }
+  .settings-device-remove:hover { background: #FEF2F2; border-color: #FCA5A5; }
   .settings-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
   .settings-row-label {
     font-weight: 600; font-size: 0.9rem; color: #0F172A;
@@ -164,8 +170,9 @@
               <p class="ballot-section-desc small mb-2"><%= t("#{sk}devices.desc") %></p>
 
               <% if @known_devices.any? %>
+                <% shown, more = @known_devices.first(5), @known_devices.drop(5) %>
                 <ul class="list-unstyled mb-0" id="known-devices">
-                  <% @known_devices.each do |device| %>
+                  <% shown.each do |device| %>
                     <% this_device = device.token_digest == @current_device_digest %>
                     <li class="d-flex align-items-start gap-2 py-2"
                         style="border-top: 1px solid #E5E7EB;">
@@ -187,10 +194,66 @@
                                 .compact.join(" · ") %>
                         </div>
                       </div>
+                      <% unless this_device %>
+                        <%= button_to citizens_remove_known_device_path(device),
+                              method: :delete,
+                              form: { class: "ms-auto flex-shrink-0", data: { turbo_confirm: t("#{sk}devices.remove_confirm") } },
+                              class: "settings-device-remove",
+                              title: t("#{sk}devices.remove"),
+                              "aria-label": t("#{sk}devices.remove") do %>
+                          <%= t("#{sk}devices.remove") %>
+                        <% end %>
+                      <% end %>
                     </li>
                   <% end %>
                 </ul>
+                <% if more.any? %>
+                  <ul class="list-unstyled mb-0 collapse" id="known-devices-more">
+                    <% more.each do |device| %>
+                    <% this_device = device.token_digest == @current_device_digest %>
+                    <li class="d-flex align-items-start gap-2 py-2"
+                        style="border-top: 1px solid #E5E7EB;">
+                      <i class="<%= device.mobile? ? 'ri-smartphone-line' : 'ri-computer-line' %>"
+                         style="font-size: 1.1rem; color: #64748b;"></i>
+                      <div style="font-size: 0.82rem; min-width: 0;">
+                        <div class="fw-semibold" style="color: #0F172A;">
+                          <%= device.label %>
+                          <% if this_device %>
+                            <span class="badge rounded-pill ms-1"
+                                  style="background: #DCFCE7; color: #166534; font-size: 0.6rem; font-weight: 700;">
+                              <%= t("#{sk}devices.this_device") %>
+                            </span>
+                          <% end %>
+                        </div>
+                        <div class="text-muted" style="font-size: 0.75rem;">
+                          <%= [ device.location,
+                                this_device ? t("#{sk}devices.now") : t("#{sk}devices.last_seen", time: time_ago_in_words(device.last_seen_at)) ]
+                                .compact.join(" · ") %>
+                        </div>
+                      </div>
+                      <% unless this_device %>
+                        <%= button_to citizens_remove_known_device_path(device),
+                              method: :delete,
+                              form: { class: "ms-auto flex-shrink-0", data: { turbo_confirm: t("#{sk}devices.remove_confirm") } },
+                              class: "settings-device-remove",
+                              title: t("#{sk}devices.remove"),
+                              "aria-label": t("#{sk}devices.remove") do %>
+                          <%= t("#{sk}devices.remove") %>
+                        <% end %>
+                      <% end %>
+                    </li>
+                    <% end %>
+                  </ul>
+                  <button type="button" class="settings-cross-link border-0 bg-transparent p-0 mt-2"
+                          data-bs-toggle="collapse" data-bs-target="#known-devices-more"
+                          aria-expanded="false" aria-controls="known-devices-more"
+                          onclick="this.remove()">
+                    <%= t("#{sk}devices.show_all", count: @known_devices.size) %> <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+                  </button>
+                  <br>
+                <% end %>
               <% end %>
+              <p class="small text-muted mt-2 mb-1"><%= t("#{sk}devices.auto_forget") %></p>
 
               <%= link_to citizens_activity_path(tab: "sessions"), class: "settings-cross-link mt-2" do %>
                 <%= t("#{sk}devices.see_history") %> <i class="ri-arrow-right-line" aria-hidden="true"></i>

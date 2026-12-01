@@ -561,6 +561,9 @@ end
     # Sign out every other device (keeps the current one).
     delete "paramet/sesyon", to: "settings#sign_out_other_devices",
            as: :sign_out_other_devices
+    # Forget one device (and sign out the others: sessions aren't per device).
+    delete "paramet/aparey/:id", to: "settings#remove_device",
+           as: :remove_known_device
 
     # "This wasn't me" link from the new-device email — public, token is auth.
     get  "sesyon/revoke", to: "session_revocations#show",   as: :session_revocation

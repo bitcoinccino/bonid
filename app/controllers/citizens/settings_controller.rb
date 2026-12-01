@@ -45,6 +45,23 @@ module Citizens
       redirect_to citizens_settings_path, notice: t("citizen_portal.settings.flash.devices_signed_out")
     end
 
+    # DELETE /citizens/paramet/aparey/:id
+    # Forgets one device. Sessions aren't tied to a device, so to actually
+    # sign it out every other device is signed out too (this one stays),
+    # like the "This wasn't me" link. Not offered for the current device.
+    def remove_device
+      device = current_citizen.known_devices.find_by(id: params[:id])
+      if device.nil? || device.token_digest == current_device_digest
+        return redirect_to citizens_settings_path(anchor: "settings-devices-panel")
+      end
+
+      device.destroy!
+      version = current_citizen.revoke_all_citizen_sessions!
+      warden.session(:citizen)["session_version"] = version
+      redirect_to citizens_settings_path(anchor: "settings-devices-panel"),
+                  notice: t("citizen_portal.settings.flash.device_removed")
+    end
+
     def update
       @citizen = current_citizen
       # handle_email_change re-renders :edit, which lists known devices.
@@ -89,10 +106,19 @@ module Citizens
 
     # Browsers this citizen has signed in from (see Citizens::DeviceRecognition),
     # newest first, with the one making this request flagged.
+    # All devices, most recent first (the view shows 5, then "Voir tout").
+    # Stale ones are forgotten here too, never the one in use.
     def load_known_devices
-      @known_devices = @citizen.known_devices.order(last_seen_at: :desc).limit(20)
+      @current_device_digest = current_device_digest
+      stale = @citizen.known_devices.stale
+      stale = stale.where.not(token_digest: @current_device_digest) if @current_device_digest
+      stale.delete_all
+      @known_devices = @citizen.known_devices.order(last_seen_at: :desc).to_a
+    end
+
+    def current_device_digest
       token = cookies.encrypted[Citizens::DeviceRecognition::COOKIE]
-      @current_device_digest = token.present? ? KnownDevice.digest(token) : nil
+      token.present? ? KnownDevice.digest(token) : nil
     end
 
     def collect_simple_attrs
