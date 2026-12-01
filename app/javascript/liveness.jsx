@@ -249,9 +249,10 @@ function ErrorScreen({ message, onRetry }) {
       }}>
         {message}
       </p>
+      {/* Main action: retrying fixes most errors (light, movement, timeout) */}
       <button
         type="button"
-        className="btn btn-outline-light btn-sm rounded-pill px-4"
+        className="btn btn-light btn-sm rounded-pill px-4"
         onClick={onRetry}
         style={{
           fontSize: "clamp(0.8rem, 2.5vw, 0.875rem)",
