@@ -35,7 +35,8 @@ class CitizenActivityEvent
   attr_reader :kind, :source_record, :timestamp
 
   def initialize(kind:, source_record:, timestamp:, icon:, title:, subtitle: nil,
-                 status: nil, status_color: nil, deep_link: nil, event_data: nil)
+                 status: nil, status_color: nil, deep_link: nil, event_data: nil, org_logo: nil,
+                 org_name: nil, title_key: nil, location: nil, deep_link_label: nil)
     @kind          = kind
     @source_record = source_record
     @timestamp     = timestamp
@@ -46,7 +47,36 @@ class CitizenActivityEvent
     @status_color  = status_color
     @deep_link     = deep_link
     @event_data    = event_data
+    @org_logo      = org_logo
+    @org_name      = org_name
+    @title_key     = title_key
+    @location      = location
+    @deep_link_label = deep_link_label
   end
+
+  # One-word call to action for the deep link ("Gérer", "Voir"), only on
+  # entries the citizen can act on; nil hides the link.
+  def deep_link_label
+    @deep_link_label && self.class.tr("cta.#{@deep_link_label}")
+  end
+
+  # Display version of the title: partner name bold, action regular, place
+  # lighter ("**Zèllus** a consulté votre BonID · Pembroke Pines, FL").
+  # Events without those parts fall back to the plain title.
+  def title_html
+    h = ActionController::Base.helpers
+    return h.content_tag(:span, title) unless @org_name && @title_key
+
+    marker = "\u0000"
+    before, after = self.class.tr(@title_key, org: marker).split(marker, 2)
+    parts = [ before.to_s, h.content_tag(:strong, @org_name, class: "activity-org-name"), after.to_s ]
+    parts << h.content_tag(:span, " · #{@location}", class: "activity-loc") if @location.present?
+    h.safe_join(parts)
+  end
+
+  # The acting partner's logo (an attached ActiveStorage file), shown next to
+  # its name; nil when the partner has none.
+  def org_logo; @org_logo; end
 
   def icon;        @icon;        end
   def title;       @title.presence || self.class.tr("fallback_title"); end
@@ -146,7 +176,7 @@ class CitizenActivityEvent
     log = @source_record
     qr  = log.qr_scan
     [
-      [ tr("rows.partner"),    log.short_organization || log.partner&.name ],
+      [ tr("rows.partner"),    self.class.scan_org_name(log) ],
       [ tr("rows.sector"),     log.partner&.sector&.humanize ],
       [ tr("rows.method"),     qr&.manual ? tr("rows.method_manual") : tr("rows.method_qr") ],
       [ tr("rows.commune"),    qr&.city.presence || log.city.presence ],
@@ -306,12 +336,59 @@ class CitizenActivityEvent
   # Factories — one per source
   # ------------------------------------------------------------
 
+  # The organisation that made a scan / lookup, as the citizen should see
+  # it: the partner (on the log, the scan, or the officer's agency). Never
+  # log.organization — that's the internet provider of the scanner's IP from
+  # geolocation (e.g. "Comcast Cable Communications"). nil if unknown.
+  def self.scan_org_name(log)
+    scan_org(log).try(:name).presence
+  end
+
+  # The partner behind a scan / lookup (log, scan, or the officer's agency)
+  def self.scan_org(log)
+    [
+      log.try(:partner),
+      log.try(:qr_scan).try(:partner),
+      log.try(:officer).try(:partner),
+      log.try(:qr_scan).try(:officer).try(:partner)
+    ].find { |p| p.try(:name).present? }
+  end
+
+  US_STATES = {
+    "Alabama" => "AL", "Alaska" => "AK", "Arizona" => "AZ", "Arkansas" => "AR", "California" => "CA",
+    "Colorado" => "CO", "Connecticut" => "CT", "Delaware" => "DE", "Florida" => "FL", "Georgia" => "GA",
+    "Hawaii" => "HI", "Idaho" => "ID", "Illinois" => "IL", "Indiana" => "IN", "Iowa" => "IA",
+    "Kansas" => "KS", "Kentucky" => "KY", "Louisiana" => "LA", "Maine" => "ME", "Maryland" => "MD",
+    "Massachusetts" => "MA", "Michigan" => "MI", "Minnesota" => "MN", "Mississippi" => "MS", "Missouri" => "MO",
+    "Montana" => "MT", "Nebraska" => "NE", "Nevada" => "NV", "New Hampshire" => "NH", "New Jersey" => "NJ",
+    "New Mexico" => "NM", "New York" => "NY", "North Carolina" => "NC", "North Dakota" => "ND", "Ohio" => "OH",
+    "Oklahoma" => "OK", "Oregon" => "OR", "Pennsylvania" => "PA", "Rhode Island" => "RI", "South Carolina" => "SC",
+    "South Dakota" => "SD", "Tennessee" => "TN", "Texas" => "TX", "Utah" => "UT", "Vermont" => "VT",
+    "Virginia" => "VA", "Washington" => "WA", "West Virginia" => "WV", "Wisconsin" => "WI", "Wyoming" => "WY",
+    "District of Columbia" => "DC", "Puerto Rico" => "PR"
+  }.freeze
+
+  # "Pòtoprens, Ouest" in Haiti; abroad the region, US states as their
+  # code ("Pembroke Pines, FL"). nil when unknown.
+  def self.scan_location(log, qr_scan = log.try(:qr_scan))
+    commune = qr_scan.try(:city).presence || log.try(:city).presence
+    area    = qr_scan.try(:department).try(:name).presence || log.try(:region).presence
+    area    = US_STATES.fetch(area, area) if log.try(:country).to_s.upcase == "US" && area
+    area    = nil if area == commune
+    [ commune, area ].compact.join(", ").presence
+  end
+
+  def self.org_logo_for(partner)
+    logo = partner.try(:logo)
+    logo if logo.respond_to?(:attached?) && logo.attached?
+  end
+
   def self.from_qr_scan(log)
-    org        = log.short_organization || log.partner&.name.presence || tr("a_partner_capitalized")
+    # The partner's own name, never the scanner's internet provider
+    org        = scan_org_name(log) || tr("a_partner_capitalized")
     qr_scan    = log.qr_scan
     commune    = qr_scan&.city.presence || log.city.presence
-    department = qr_scan&.department&.name.presence
-    location   = [ commune, department ].compact.join(", ").presence
+    location   = scan_location(log, qr_scan)
 
     # Plain wording: "scanned your QR" vs "looked up your BonID number".
     title = qr_scan&.manual ? tr("scan.looked_up", org: org) : tr("scan.scanned", org: org)
@@ -326,7 +403,11 @@ class CitizenActivityEvent
       subtitle:      nil,
       status:        nil,
       status_color:  nil,
-      deep_link:     Rails.application.routes.url_helpers.citizens_activity_path(tab: "scans")
+      deep_link:     nil,
+      org_logo:      org_logo_for(scan_org(log)),
+      org_name:      scan_org_name(log) || tr("a_partner_capitalized"),
+      title_key:     (qr_scan&.manual ? "scan.looked_up" : "scan.scanned"),
+      location:      location
     )
   end
 
@@ -401,6 +482,7 @@ class CitizenActivityEvent
       status:        nil,
       status_color:  consent_color_for(status),
       deep_link:     Rails.application.routes.url_helpers.citizens_consents_path,
+      deep_link_label: "manage",
       event_data:    { action: action, action_label: action_label, status: status, details: details }
     )
   end
@@ -426,6 +508,7 @@ class CitizenActivityEvent
       status:        nil,
       status_color:  cg.status_theme[:css],
       deep_link:     Rails.application.routes.url_helpers.citizens_consents_path,
+      deep_link_label: "manage",
       event_data:    nil
     )
   end
@@ -468,7 +551,8 @@ class CitizenActivityEvent
       subtitle:      subtitle,
       status:        nil,
       status_color:  transaction_status_color(tc.status),
-      deep_link:     Rails.application.routes.url_helpers.citizens_transaction_consents_path
+      deep_link:     Rails.application.routes.url_helpers.citizens_transaction_consents_path,
+      deep_link_label: "view"
     )
   end
 
@@ -504,7 +588,7 @@ class CitizenActivityEvent
       subtitle:      subtitle,
       status:        nil,
       status_color:  application_status_color(sa.status),
-      deep_link:     Rails.application.routes.url_helpers.citizens_service_application_path(sa)
+      deep_link:     nil
     )
   end
 
@@ -551,7 +635,8 @@ class CitizenActivityEvent
       subtitle:      [ kd.label, kd.location ].compact.join(" · ").presence,
       status:        nil,
       status_color:  "warning",
-      deep_link:     Rails.application.routes.url_helpers.citizens_settings_path(anchor: "settings-security-title")
+      deep_link:     Rails.application.routes.url_helpers.citizens_settings_path(anchor: "settings-devices-panel"),
+      deep_link_label: "manage"
     )
   end
 
@@ -570,7 +655,7 @@ class CitizenActivityEvent
       subtitle:      tr("oath.subtitle", version: oak.oath_version),
       status:        nil,
       status_color:  "success",
-      deep_link:     Rails.application.routes.url_helpers.citizens_election_vote_oath_path
+      deep_link:     nil
     )
   end
 

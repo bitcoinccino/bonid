@@ -149,6 +149,19 @@ RSpec.describe CitizenActivityEvent do
   # ------------------------------------------------------------
   # from_qr_scan
   # ------------------------------------------------------------
+  describe "deep links" do
+    it "has none on lookups and scans (the row already shows everything)" do
+      ev = described_class.from_qr_scan(scan_log)
+      expect(ev.deep_link).to be_nil
+      expect(ev.deep_link_label).to be_nil
+    end
+
+    it "offers a one-word action where the citizen can act" do
+      expect(described_class.events_from_consent_grant(consent_grant).first.deep_link_label).to eq("Jere")
+      expect(described_class.from_transaction_consent(transaction_consent).deep_link_label).to eq("Wè")
+    end
+  end
+
   describe ".from_qr_scan" do
     it "uses the QR icon for camera scans and mentions the partner + location" do
       ev = described_class.from_qr_scan(scan_log)
@@ -162,14 +175,52 @@ RSpec.describe CitizenActivityEvent do
       log = scan_log(qr_scan: qr_scan_record(manual: true))
       ev = described_class.from_qr_scan(log)
       expect(ev.icon).to eq("ri-search-line")
-      expect(ev.title).to include("chèche BonID ou")
+      expect(ev.title).to include("tcheke BonID ou")
       expect(ev.title).not_to include("QR")
     end
 
-    it "falls back to partner.name when organization is blank" do
-      log = scan_log(organization: nil, partner: partner(name: "Digicel"))
+    it "names the partner, never the internet provider of the scanner's IP" do
+      log = scan_log(organization: "Comcast Cable Communications", partner: partner(name: "Digicel"))
       ev = described_class.from_qr_scan(log)
       expect(ev.title).to include("Digicel")
+      expect(ev.title).not_to include("Comcast")
+      expect(ev.details.to_h["Patnè"]).to eq("Digicel")
+    end
+
+    it "names the region abroad when there's no Haitian department" do
+      log = scan_log(qr_scan: qr_scan_record(city: "Pembroke Pines", department_name: nil),
+                     city: "Pembroke Pines", region: "Florida", country: "US")
+      expect(described_class.from_qr_scan(log).title).to include("Pembroke Pines, FL")
+    end
+
+    it "renders the partner name bold and the place lighter" do
+      log = scan_log(qr_scan: qr_scan_record(manual: true, city: "Pembroke Pines", department_name: nil),
+                     partner: partner(name: "Zèllus"), region: "Florida", country: "US")
+      html = described_class.from_qr_scan(log).title_html
+      expect(html).to include(%(<strong class="activity-org-name">Zèllus</strong> tcheke BonID ou))
+      expect(html).to include(%(<span class="activity-loc"> · Pembroke Pines, FL</span>))
+    end
+
+    it "carries the partner's logo when it has one" do
+      logo = OpenStruct.new(attached?: true)
+      with_logo = scan_log(partner: OpenStruct.new(name: "Digicel", logo: logo))
+      expect(described_class.from_qr_scan(with_logo).org_logo).to eq(logo)
+
+      without = scan_log(partner: OpenStruct.new(name: "Digicel", logo: OpenStruct.new(attached?: false)))
+      expect(described_class.from_qr_scan(without).org_logo).to be_nil
+    end
+
+    it "uses the officer's agency when the scan came from an officer" do
+      agency = partner(name: "PNH")
+      log = scan_log(organization: "Digicel Haiti", partner: nil, officer: OpenStruct.new(partner: agency))
+      expect(described_class.from_qr_scan(log).title).to include("PNH")
+    end
+
+    it "says 'a partner' when no partner is known, still not the provider" do
+      log = scan_log(organization: "Comcast Cable Communications", partner: nil)
+      ev = described_class.from_qr_scan(log)
+      expect(ev.title).not_to include("Comcast")
+      expect(ev.title).to start_with("Yon patnè")
     end
 
     it "populates scan detail rows with partner/sector/method/location/date" do
