@@ -11,7 +11,8 @@ FactoryBot.define do
 
     bonid { user.bonid }
     verification_token { SecureRandom.hex(16) }
-    sequence(:document_number) { |n| format("%010d", 1000000000 + n) } # Valid 10-digit NINU format
+    sequence(:document_number) { |n| format("C%08d", n) }              # CIN card number (9 characters)
+    sequence(:ninu) { |n| format("%010d", 1_000_000_000 + n) }         # 10-digit NINU
     country_of_residence { "HT" }
 
     # Bypass selfie attachment validation by marking liveness as reused

@@ -32,7 +32,7 @@ export default class extends Controller {
 
   // -----------------------------
   // PROFILE ID STEP
-  // Show NINU only for passports, and the number example/placeholder
+  // NINU for CIN and passport, and the number example/placeholder
   // for the selected type only.
   // -----------------------------
   toggleFields(event) {
@@ -54,26 +54,21 @@ export default class extends Controller {
     // Only on a real change, never on page load, so saved data is untouched.
     if (event && this.hasIdNumberTarget) {
       const v = this.idNumberTarget.value.replace(/[^A-Za-z0-9]/g, "")
-      const fits = type === "cin" ? /^\d{10}$/.test(v)
+      const fits = type === "cin" ? /^[A-Za-z0-9]{9}$/.test(v)
                  : type === "passport" ? /^[A-Za-z0-9]{6,9}$/.test(v) : true
       if (v && !fits) this.idNumberTarget.value = ""
     }
 
+    // Both numbers for CIN and passport: the NINU (the person, for life)
+    // and the document's own number (this card / this passport). Never
+    // leave a hidden field required (the browser would block the submit).
+    const needsNinu = type === "cin" || type === "passport"
     if (this.hasNinuTarget)
-      this.ninuTarget.style.display = type === "passport" ? "" : "none"
-
-    // Passports: NINU only. The ID number field is hidden (the server stores
-    // the NINU as the ID number) and must not stay required while hidden.
-    if (this.hasIdNumberFieldTarget)
-      this.idNumberFieldTarget.style.display = type === "passport" ? "none" : ""
+      this.ninuTarget.style.display = needsNinu ? "" : "none"
+    if (this.hasNinuInputTarget)
+      this.ninuInputTarget.required = needsNinu
     if (this.hasIdNumberTarget)
-      this.idNumberTarget.required = type === "cin"
-
-    // NINU is required only while Passport is selected; never leave a
-    // hidden field required (the browser would block the submit).
-    if (this.hasNinuInputTarget) {
-      this.ninuInputTarget.required = type === "passport"
-    }
+      this.idNumberTarget.required = needsNinu
 
     if (this.hasIdNumberTarget) {
       const ph = type === "cin" ? this.idNumberTarget.dataset.placeholderCin
@@ -89,13 +84,11 @@ export default class extends Controller {
     }
   }
 
-  // CIN: the NINU, digits only, 10 max. Passport: letters + digits (R10772334)
+  // Uppercase letters and digits only (CIN card: T1K2N8697, passport: R10772334)
   formatIdNumber() {
     if (!this.hasIdNumberTarget) return
     const el = this.idNumberTarget
-    const cin = this.hasIdTypeTarget && this.idTypeTarget.value === "cin"
-    const cleaned = cin ? el.value.replace(/\D/g, "").slice(0, 10)
-                        : el.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()
+    const cleaned = el.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()
     if (cleaned !== el.value) el.value = cleaned
   }
 

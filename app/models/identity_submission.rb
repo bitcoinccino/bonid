@@ -217,6 +217,14 @@ class IdentitySubmission < ApplicationRecord
   validate :validate_host_country_id_attached, if: :diaspora?
 
   before_validation :normalize_document_number
+  before_validation :normalize_ninu
+
+  # NINU: required on every new CIN/passport submission (the person, for
+  # life), and one NINU belongs to one person. Same user may resubmit or
+  # renew with the same NINU and a new document. On create only, so older
+  # approved submissions without a NINU can still be revoked or expired.
+  validate :validate_ninu_present, on: :create, if: :needs_ninu?
+  validate :validate_ninu_uniqueness, if: -> { ninu_digest.present? && will_save_change_to_ninu_digest? }
 
   # === PARTNER HELPERS ======================================================
   def partner_name = partner&.name
@@ -651,11 +659,52 @@ end
     end
   end
 
+  # Keyed digest of the 10-digit NINU: lets us find the same NINU across
+  # accounts without decrypting, and is useless without the app secret.
+  def self.ninu_digest_for(ninu)
+    digits = CinNumberValidator.normalize(ninu)
+    return nil unless digits.match?(CinNumberValidator::NINU_FORMAT)
+
+    key = Rails.application.key_generator.generate_key("identity_submission/ninu_digest", 32)
+    OpenSSL::HMAC.hexdigest("SHA256", key, digits)
+  end
+
+  def needs_ninu?
+    %w[cin passport].include?(id_type.to_s) && !submission_type_visitor?
+  end
+
+  def normalize_ninu
+    return unless will_save_change_to_ninu?
+
+    self.ninu = CinNumberValidator.normalize(ninu).presence
+    self.ninu_digest = self.class.ninu_digest_for(ninu)
+  end
+
+  def validate_ninu_present
+    if ninu.blank?
+      errors.add(:ninu, I18n.t("alerts.validation.user.ninu_required"))
+    elsif !CinNumberValidator.valid_ninu?(ninu)
+      errors.add(:ninu, I18n.t("alerts.validation.user.ninu_format"))
+    end
+  end
+
+  def validate_ninu_uniqueness
+    existing = IdentitySubmission
+      .where(ninu_digest: ninu_digest)
+      .where(status: [ :approved, :pending ])
+      .where.not(user_id: user_id)
+    existing = existing.where.not(id: id) if persisted?
+
+    errors.add(:ninu, I18n.t("alerts.validation.identity.ninu_taken")) if existing.exists?
+  end
+
   def validate_document_number_uniqueness
     # Check approved AND pending submissions — prevents two concurrent signups
-    # with the same CIN from both getting through the gate.
+    # with the same card or passport from both getting through the gate.
+    # Per document type: a card number and a passport number are different
+    # namespaces.
     existing = IdentitySubmission
-      .where(document_number: document_number)
+      .where(id_type: id_type, document_number: document_number)
       .where(status: [ :approved, :pending ])
       .where.not(user_id: user_id)
     existing = existing.where.not(id: id) if persisted?

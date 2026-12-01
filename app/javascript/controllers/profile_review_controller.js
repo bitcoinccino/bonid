@@ -87,14 +87,10 @@ export default class extends Controller {
 
       if (idType || idNumber) {
         const t = this.reviewIdentificationTarget
-        const isPassport = this._val(el, "user[id_type]") === "passport"
         let html = this._row(t, "id_type", "ID Type", idType)
-        // Passports are registered with the NINU only.
-        if (isPassport) html += this._row(t, "ninu", "NINU", ninu)
-        else {
-          html += this._row(t, "id_number", "ID Number", idNumber)
-          if (ninu) html += this._row(t, "ninu", "NINU", ninu)
-        }
+        // NINU + the document's own number, for CIN and passport alike.
+        html += this._row(t, "ninu", "NINU", ninu)
+        html += this._row(t, "id_number", "ID Number", idNumber)
         html += [
           this._row(t, "birth_place", "Place of Birth", birthPlace),
           this._row(t, "issued", "Issued", issued),

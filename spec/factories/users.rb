@@ -39,7 +39,8 @@ FactoryBot.define do
     trait :profile_complete do
       with_address
       id_type { :cin }
-      sequence(:id_number) { |n| format("%010d", 2_000_000_000 + n) }
+      sequence(:id_number) { |n| format("D%08d", n) }
+      sequence(:ninu) { |n| format("%010d", 2_000_000_000 + n) }
       after(:create) do |user|
         png = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
         user.photo.attach(io: StringIO.new(png), filename: "photo.png", content_type: "image/png")

@@ -45,10 +45,8 @@
       <%# Number — example + placeholder follow the selected type only
           (id_switcher#toggleFields swaps them). %>
       <% id_kind = f.object.id_type.to_s.presence_in(%w[cin passport]) %>
-      <% examples = { "cin" => "0123456789", "passport" => "R10772334" } %>
-      <%# Passports use the NINU only, so this field is hidden for them. %>
-      <div class="col-12 col-md-6" data-id-switcher-target="idNumberField"
-           style="<%= 'display:none;' if id_kind == 'passport' %>">
+      <% examples = { "cin" => "T1K2N8697", "passport" => "R10772334" } %>
+      <div class="col-12 col-md-6" data-id-switcher-target="idNumberField">
         <%= f.input :id_number,
           label: (id_kind ? t("citizen_portal.profile.id.number_#{id_kind}") : t("citizen_portal.profile.id.number")),
           input_html: {
@@ -78,20 +76,21 @@
         </small>
       </div>
 
-      <%# NINU — passports only; takes the slot of the hidden Numéro field %>
+      <%# NINU — required for CIN and passport, next to the document's own number %>
+      <% needs_ninu = %w[cin passport].include?(f.object.id_type.to_s) %>
       <div class="col-12 col-md-6"
            data-id-switcher-target="ninu"
-           style="<%= f.object.id_type == 'passport' ? '' : 'display:none;' %>">
+           style="<%= needs_ninu ? '' : 'display:none;' %>">
         <%= f.input :ninu,
           label: t("citizen_portal.profile.id.ninu"),
-          required: f.object.id_type == "passport",
+          required: needs_ninu,
           input_html: {
             class: "form-control",
             placeholder: "0123456789",
             maxlength: 10,
             inputmode: "numeric",
             pattern: "[0-9]{10}",
-            required: f.object.id_type == "passport",
+            required: needs_ninu,
             data: { action: "input->id-switcher#formatNinu", id_switcher_target: "ninuInput" }
           },
           label_html: { class: "form-label" } %>

@@ -165,6 +165,10 @@ module Citizens
       if @identity_submission.document_issue_date.blank? && current_citizen.id_issued_on.present?
         @identity_submission.document_issue_date = current_citizen.id_issued_on
       end
+      # NINU from the profile (the form asks for it only when the profile has none)
+      if @identity_submission.ninu.blank? && CinNumberValidator.valid_ninu?(current_citizen.ninu)
+        @identity_submission.ninu = current_citizen.ninu
+      end
       if @identity_submission.document_expiry_date.blank? && current_citizen.id_expires_on.present?
         @identity_submission.document_expiry_date = current_citizen.id_expires_on
       end
@@ -180,9 +184,9 @@ module Citizens
           id_expires_on: @identity_submission.document_expiry_date,
           id_issued_on: @identity_submission.document_issue_date
         }
-        # If 10-digit NINU, also store in the dedicated ninu field
-        if CinNumberValidator.generation(@identity_submission.document_number) == :ninu
-          doc_attrs[:ninu] = @identity_submission.document_number
+        # A NINU typed in the wizard fills a profile that had none
+        if current_citizen.ninu.blank? && CinNumberValidator.valid_ninu?(@identity_submission.ninu)
+          doc_attrs[:ninu] = CinNumberValidator.normalize(@identity_submission.ninu)
         end
         current_citizen.update!(doc_attrs)
       end
@@ -1005,6 +1009,7 @@ end
         :first_name, :middle_name, :last_name, :dob, :sex, :marital_status,  # Allowed for user sync
         :cin_front, :cin_back, :passport,
         :document_number, :document_expiry_date, :document_issue_date,        # CIN/Passport number & dates
+        :ninu,                                                                 # only when the profile has none
         :country_of_residence, :host_country_id_type, :host_country_id,        # Diaspora fields
         :diaspora_proof_type, :diaspora_proof_of_address,                     # Diaspora proof of address
         :selfie, :proof_of_address, :signature, :signature_drawn,

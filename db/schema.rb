@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_29_200000) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_30_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1014,16 +1014,17 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_200000) do
     t.integer "reviewer_id"
     t.integer "reviewed_by_admin_id"
     t.string "hmac_signature_value"
-    t.string "ninu", limit: 10
+    t.text "ninu"
     t.string "document_number"
     t.date "document_expiry_date"
     t.date "document_issue_date"
     t.string "country_of_residence", default: "HT"
     t.string "host_country_id_type"
     t.string "diaspora_proof_type"
+    t.string "ninu_digest"
     t.index ["created_at"], name: "index_identity_submissions_on_created_at"
     t.index ["document_number"], name: "index_identity_submissions_on_document_number"
-    t.index ["ninu"], name: "index_identity_submissions_on_ninu"
+    t.index ["ninu_digest"], name: "index_identity_submissions_on_ninu_digest"
     t.index ["partner_id"], name: "index_identity_submissions_on_partner_id"
     t.index ["public_token"], name: "index_identity_submissions_on_public_token", unique: true
     t.index ["signature_hash"], name: "index_identity_submissions_on_signature_hash"

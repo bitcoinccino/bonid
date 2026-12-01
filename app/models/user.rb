@@ -120,12 +120,12 @@ class User < ApplicationRecord
   # match the validator that the IdentitySubmission flow already enforces.
   validate :id_number_format_when_changed
 
-  # Profile wizard only (the controller sets this flag): a passport needs a
-  # 10-digit NINU. Kept out of other saves so existing passport holders
-  # without a NINU aren't blocked from unrelated updates (settings, cards).
-  attr_accessor :enforce_passport_ninu
-  before_validation :use_ninu_as_passport_number, if: :enforce_passport_ninu
-  validate :ninu_required_for_passport, if: :enforce_passport_ninu
+  # Profile wizard only (the controller sets this flag): CIN and passport
+  # both need the 10-digit NINU, next to the document's own number. Kept out
+  # of other saves so older profiles without a NINU aren't blocked from
+  # unrelated updates (settings, cards).
+  attr_accessor :enforce_ninu
+  validate :ninu_required, if: :enforce_ninu
 
   validates :partner, presence: true, if: :partner_admin?
   validate  :branch_belongs_to_partner, if: -> { partner_branch.present? && partner.present? }
@@ -391,7 +391,9 @@ alias name full_name
     initials   = [ first_name&.first, last_name&.first ].compact.join.upcase.presence || "XX"
     year       = dob.present? ? dob.year.to_s : Time.current.year.to_s
     sex_code   = (sex.presence || "U").to_s[0].upcase
-    id_suffix  = id_number.to_s.gsub(/\D/, "")[-4..] || "0000"
+    # P#### = last 4 of the NINU (lifelong, so a new card never changes it);
+    # the document number only for older profiles without one.
+    id_suffix  = (ninu.presence || id_number).to_s.gsub(/\D/, "")[-4..] || "0000"
 
     # Location code: ISO country code for diaspora, department code for domestic
     latest_submission = identity_submissions.order(created_at: :desc).first
@@ -444,15 +446,14 @@ alias name full_name
       .exists?
   end
 
-  # Returns true when the citizen's profile holds a CIN that doesn't match
-  # ONI's January 2026 NINU mandate (10 digits). Used to surface the
-  # migrate-to-NINU banner on the dashboard and the profile edit page —
-  # they can't submit through BonID until they request a NINU from ONI.
+  # True when a CIN/passport profile is missing the 10-digit NINU or holds
+  # a document number in the wrong format (e.g. a NINU typed where the card
+  # number goes). Shows the update banner on the dashboard.
   def legacy_cin?
-    return false unless id_type.to_s == "cin"
+    return false unless %w[cin passport].include?(id_type.to_s)
     return false if id_number.blank?
-    return false unless defined?(CinNumberValidator)
-    !CinNumberValidator.valid?(id_number, id_type)
+
+    !CinNumberValidator.valid?(id_number, id_type) || !CinNumberValidator.valid_ninu?(ninu)
   end
 
   # === Misc ===
@@ -513,18 +514,8 @@ alias name full_name
   # IdentitySubmission flow expects (10-digit NINU for CIN; 6–9 alphanumeric
   # for Passport). Skipped when the value is unchanged so legacy rows don't
   # break other profile updates.
-  # Passport holders give only their NINU on the profile wizard; store it as
-  # the ID number too so BonID generation (last 4 digits), profile_complete?
-  # and the presence checks keep working.
-  def use_ninu_as_passport_number
-    return unless id_type.to_s == "passport"
-
-    digits = ninu.to_s.gsub(/\D/, "")
-    self.id_number = digits if digits.length == 10
-  end
-
-  def ninu_required_for_passport
-    return unless id_type.to_s == "passport"
+  def ninu_required
+    return unless %w[cin passport].include?(id_type.to_s)
 
     digits = ninu.to_s.gsub(/\D/, "")
     if digits.blank?

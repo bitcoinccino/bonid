@@ -237,7 +237,7 @@
       <%= f.input :document_number,
             required: true,
             label: t("citizen_portal.submission.id_upload.document_number"),
-            placeholder: "Ex: 1234567890",
+            placeholder: "Ex: T1K2N8697",
             input_html: {
               class: "form-control form-control-lg",
               id: "document_number_input",
@@ -267,6 +267,28 @@
 </div>
 <% end %>
 
+<%# NINU — taken from the profile. Asked here only when the profile has no
+    valid one, so the submission is never blocked by a field it can't show. %>
+<% unless CinNumberValidator.valid_ninu?(current_citizen.ninu) %>
+<div class="mb-3">
+  <div class="row g-3">
+    <div class="col-12 col-md-4">
+      <%= f.input :ninu,
+            required: true,
+            label: t("citizen_portal.submission.id_upload.ninu_label"),
+            placeholder: "0123456789",
+            input_html: {
+              class: "form-control form-control-lg",
+              maxlength: 10, inputmode: "numeric", pattern: "[0-9]{10}",
+              autocomplete: "off", required: true
+            },
+            hint: t("citizen_portal.submission.id_upload.ninu_hint"),
+            label_html: { class: "form-label fw-semibold" } %>
+    </div>
+  </div>
+</div>
+<% end %>
+
 <script>
   document.addEventListener("DOMContentLoaded", function () {
     var idSelect = document.getElementById("id_type_select");
@@ -281,7 +303,7 @@
 
       if (val === "cin") {
         if (label) label.textContent = "<%= j t("citizen_portal.submission.id_upload.cin_number_label") %> *";
-        if (input) { input.placeholder = "Ex: 1234567890"; input.inputMode = "numeric"; input.maxLength = 10; input.style.textTransform = ""; }
+        if (input) { input.placeholder = "Ex: T1K2N8697"; input.inputMode = "text"; input.maxLength = 9; input.style.textTransform = "uppercase"; }
         if (hint) hint.textContent = "<%= j t("citizen_portal.submission.id_upload.cin_number_hint") %>";
       } else if (val === "passport") {
         if (label) label.textContent = "<%= j t("citizen_portal.submission.id_upload.passport_number_label") %> *";
