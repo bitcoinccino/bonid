@@ -1,7 +1,7 @@
 # app/controllers/citizens/name_change_requests_controller.rb
 module Citizens
   class NameChangeRequestsController < BaseController
-    before_action :ensure_verified
+    before_action :ensure_verified, except: :withdraw
 
     # New values start as the current ones, so fixing one letter is one edit.
     def new
@@ -25,6 +25,17 @@ module Citizens
       else
         render :new, status: :unprocessable_entity
       end
+    end
+
+    # Changed their mind before re-verifying: withdraw the approved name
+    # change. The current BonID was never touched, so nothing else changes.
+    def withdraw
+      request = current_citizen.name_change_requests.awaiting_application.find_by(id: params[:id])
+      if request && !current_citizen.pending_identity_update
+        request.update_columns(status: NameChangeRequest.statuses[:withdrawn], updated_at: Time.current)
+        flash[:notice] = t("citizen_portal.name_change.flash.withdrawn")
+      end
+      redirect_to citizens_dashboard_path
     end
 
     private

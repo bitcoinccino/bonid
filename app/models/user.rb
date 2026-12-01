@@ -201,7 +201,9 @@ SUFFIXES = [
 
   # === BonID Profile Snapshot ===
   def bonid_profile
-    submission = identity_submissions.order(verified_at: :desc).first
+    # The approved BonID first: a pending update (verified_at NULL, which
+    # Postgres sorts first in DESC) must not hide it.
+    submission = verified_identity_submission || identity_submissions.order(created_at: :desc).first
     url = Rails.application.routes.url_helpers
 
     {
@@ -472,6 +474,17 @@ alias name full_name
 
   def verified_identity_submission
     identity_submissions.find_by(status: :approved)
+  end
+
+  # A renewal or name change under review while the current BonID stays
+  # valid. nil when there's none. type: "name_change" or "renewal".
+  def pending_identity_update
+    return nil unless identity_submissions.status_approved.exists?
+
+    update = identity_submissions.status_pending.submission_type_reissue.order(created_at: :desc).first
+    return nil unless update
+
+    { type: update.reason.to_s == "name_change" ? "name_change" : "renewal", since: update.created_at }
   end
 
   # Lenient "minimum viable profile" check — what the citizen can actually

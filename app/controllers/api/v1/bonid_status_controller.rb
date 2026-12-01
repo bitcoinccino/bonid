@@ -41,7 +41,10 @@ module Api
           verification: {
             verified_on: safe_time(submission.updated_at),
             expires_at:  safe_time(submission.expires_at),
-            reference:   submission.uuid # dispute reference; never the reviewer
+            reference:   submission.uuid, # dispute reference; never the reviewer
+            # Still valid; a renewal / name change is under review
+            update_pending: user.pending_identity_update.present?,
+            pending_update_type: user.pending_identity_update&.dig(:type)
           },
           access_level: "verification_only",
           hint:      "Identity details require citizen consent: use GET /api/v1/identity/:bonid?consent_token=...",

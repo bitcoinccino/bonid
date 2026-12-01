@@ -31,25 +31,33 @@ module Citizens
     def new
       @suppress_submission_alert = true
 
-      # Guard: don't show upload form if citizen already has an approved BonID
-      if current_citizen.identity_submissions.exists?(status: :approved) &&
-         params[:resubmission_from].blank?
+      # A verified citizen only gets the form to update their BonID (renewal
+      # or name change, which keeps the current BonID valid until replaced),
+      # and only one update can be under review at a time.
+      has_approved = current_citizen.identity_submissions.exists?(status: :approved)
+      update_flow  = params[:resubmission_from].present? || params[:submission_type] == "reissue"
+      if has_approved && !update_flow
         redirect_to citizens_dashboard_path,
                     notice: t("citizen_portal.submission.flash.already_verified")
+        return
+      end
+      if has_approved && current_citizen.pending_identity_update
+        redirect_to citizens_dashboard_path,
+                    notice: t("citizen_portal.submission.flash.update_in_progress")
         return
       end
 
       if params[:resubmission_from].present?
         previous = current_citizen.identity_submissions.find_by(public_token: params[:resubmission_from])
 
-        if previous&.status_rejected? || previous&.status_revoked?
-          sub_type = previous.status_revoked? ? :reissue : :resubmission
+        if previous&.status_rejected? || previous&.status_revoked? || previous&.status_approved?
+          sub_type = previous.status_rejected? ? :resubmission : :reissue
           @identity_submission = current_citizen.identity_submissions.build(
             submission_type: sub_type,
             partner_id: previous.partner_id,
             id_type: previous.id_type,
             status: :pending,
-            reason: previous.reason,
+            reason: (previous.status_approved? ? update_reason : previous.reason),
             other_reason: previous.other_reason
           )
 
@@ -86,6 +94,7 @@ module Citizens
 
         @identity_submission = current_citizen.identity_submissions.build(
           submission_type: resolved_type,
+          reason: (update_reason if resolved_type == "reissue"),
           partner: @partner,
           id_type: current_citizen.id_type,
           document_number: current_citizen.id_number,
@@ -367,30 +376,50 @@ module Citizens
       return redirect_back fallback_location: citizens_dashboard_path,
                            alert: t("citizen_portal.submission.flash.missing_partner") if partner_id.blank?
 
-      # Name change → citizen must re-upload updated ID documents via full form
+      if current_citizen.pending_identity_update
+        return redirect_to citizens_dashboard_path,
+                           notice: t("citizen_portal.submission.flash.update_in_progress")
+      end
+
+      # Name change → citizen re-uploads updated ID documents via the full
+      # form. Nothing is revoked: the current BonID stays valid until the
+      # update is approved (IdentitySubmission#supersede_previous_bonid), so
+      # leaving the form half-way changes nothing.
       if reason == "name_change"
-        previous&.update!(status: :revoked)
-        redirect_to new_citizens_identity_submission_path(resubmission_from: previous&.public_token),
+        redirect_to new_citizens_identity_submission_path(resubmission_from: previous&.public_token, reason: "name_change"),
                     notice: t("citizen_portal.submission.flash.resubmit_name_change")
         return
       end
 
-      # Expired → fast-track reissue (no new documents needed)
-      previous&.update!(status: :revoked)
+      # Expired → fast-track reissue (no new documents needed). The previous
+      # BonID is only retired (superseded) when this one is approved.
 
+      # The ID card itself has expired: a renewal needs the new card, so go
+      # through the full form (the current BonID still stays valid).
+      if previous.nil? || (previous.document_expiry_date.present? && previous.document_expiry_date < Date.current)
+        redirect_to new_citizens_identity_submission_path(resubmission_from: previous&.public_token, reason: "expired"),
+                    notice: t("citizen_portal.submission.flash.renewal_needs_new_card")
+        return
+      end
+
+      # Same person, same still-valid card and verified face: carry the
+      # verified document details and files forward; an officer reviews it.
       new_submission = current_citizen.identity_submissions.build(
         submission_type: :reissue,
         status: :pending,
         reason: reason,
-        id_type: current_citizen.id_type.presence || "cin",
-        partner_id: partner_id,
-        skip_document_validations: true
+        id_type: previous.id_type.presence || current_citizen.id_type.presence || "cin",
+        document_number: previous.document_number,
+        ninu: previous.ninu,
+        document_issue_date: previous.document_issue_date,
+        document_expiry_date: previous.document_expiry_date,
+        document_issuer: previous.document_issuer,
+        country_of_residence: previous.country_of_residence,
+        partner_id: partner_id
       )
-      new_submission.build_address(current_citizen.address.attributes) if current_citizen.address
-      # Same person, same verified face: carry the selfie forward so the
-      # renewal can be approved (approval requires one, and it stays the
-      # citizen's only photo).
-      new_submission.selfie.attach(previous.selfie.blob) if previous&.selfie&.attached?
+      %i[selfie signature cin_front cin_back passport proof_of_address host_country_id diaspora_proof_of_address].each do |doc|
+        new_submission.public_send(doc).attach(previous.public_send(doc).blob) if previous.public_send(doc).attached?
+      end
 
       if new_submission.save
         redirect_to citizens_dashboard_path, notice: t("citizen_portal.submission.flash.request_submitted")
@@ -1003,6 +1032,14 @@ end
       unless @submission.status_rejected?
         redirect_to citizens_identity_submission_path(public_token: @submission.public_token), alert: t("citizen_portal.submission.flash.cannot_edit")
       end
+    end
+
+    # Why a verified citizen is updating: an approved name change waiting for
+    # its re-verification, an explicit ?reason=, or a renewal.
+    def update_reason
+      return "name_change" if current_citizen.name_change_requests.awaiting_application.exists?
+
+      params[:reason].to_s.presence_in(%w[name_change expired]) || "expired"
     end
 
     # Params: Exclude personal (handled via delegation/user update)

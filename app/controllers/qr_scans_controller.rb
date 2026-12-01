@@ -217,7 +217,8 @@ class QrScansController < ApplicationController
       return render_error("Invalid QR signature", :unauthorized)
     end
 
-    submission = IdentitySubmission.find_by(bonid: bonid)
+    submission = IdentitySubmission.find_by(bonid: bonid, status: :approved) ||
+                 IdentitySubmission.where(bonid: bonid).order(created_at: :desc).first
     return render_error("BonID not found", :not_found) unless submission
     return render_error("BonID not verified", :not_found) unless submission.verified?
 

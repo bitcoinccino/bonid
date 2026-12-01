@@ -5,7 +5,7 @@ class NameChangeRequest < ApplicationRecord
 
   has_one_attached :supporting_document
 
-  enum :status, { pending: 0, approved: 1, rejected: 2 }
+  enum :status, { pending: 0, approved: 1, rejected: 2, withdrawn: 3 }
 
   REASONS = {
     "marriage"    => "Marriage / Union",
@@ -111,24 +111,17 @@ class NameChangeRequest < ApplicationRecord
   # Instead, it marks the request as pre-approved and requires
   # the citizen to reverify with a new CIN/passport showing the new name.
   def require_reverification
-    Rails.logger.info "[NameChangeRequest] Pre-approved for user ##{user.id}. Suspending BonID until reverification."
+    # "Valid until replaced": the current BonID stays active. The new name is
+    # applied (and the old BonID superseded, partners told "bonid.updated")
+    # only when the re-verification with the new document is approved — see
+    # IdentitySubmission#supersede_previous_bonid. Suspension is kept for
+    # fraud / officer revocation, never for a citizen's own update.
+    Rails.logger.info "[NameChangeRequest] Pre-approved for user ##{user.id}. BonID stays valid until the update is approved."
 
-    # 1. Suspend the active submission — BonID is no longer valid until reverified
-    submission = user.identity_submissions.where(status: :approved).order(verified_at: :desc).first
-    if submission
-      submission.update_columns(status: IdentitySubmission.statuses[:revoked])
-      Rails.logger.info "[NameChangeRequest] Submission ##{submission.id} suspended (revoked) pending reverification"
-    end
-
-    # 2. Invalidate cached API responses
+    # Partners asking now see update_pending (User#pending_identity_update)
     Rails.cache.delete("api:identity:#{user.bonid}") if user.bonid.present?
 
-    # 3. Notify partners with active consents
-    user.consent_grants.where(status: :approved).find_each do |grant|
-      ConsentWebhookJob.perform_later(grant.id, "bonid.suspended") rescue nil
-    end
-
-    # 4. Notify citizen: name change approved, BonID suspended, please reverify
+    # Notify citizen: name change approved, please re-verify
     Citizens::NameChangeMailer.with(
       user: user,
       name_change_request: self

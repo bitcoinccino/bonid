@@ -123,11 +123,40 @@ class IdentitySubmission < ApplicationRecord
   # transaction, so saved_change_to_status? is already false by after_commit.
   after_save   :flag_pending_correction
   after_commit :apply_pending_correction, if: -> { @apply_correction }
+  # "Valid until replaced": the BonID being updated stays approved while the
+  # update is reviewed; it is superseded only when the update is approved.
+  after_commit :supersede_previous_bonid, if: -> { @supersede_previous }
 
   # A reviewer-approved correction (name / date of birth) is written to the
   # user once their re-verification (reissue) is approved.
   def flag_pending_correction
     @apply_correction ||= saved_change_to_status? && status_approved? && submission_type_reissue?
+    @supersede_previous ||= saved_change_to_status? && status_approved? && submission_type_reissue?
+  end
+
+  # The update is approved: retire the BonID it replaces (not a suspension —
+  # partners are told it was updated) and refresh cached API answers.
+  def supersede_previous_bonid
+    @supersede_previous = false
+    return unless user
+
+    previous = user.identity_submissions.status_approved.where.not(id: id)
+    return unless previous.exists?
+
+    previous.find_each do |old|
+      old.update_columns(
+        status: IdentitySubmission.statuses[:revoked],
+        metadata: (old.metadata || {}).merge(
+          "superseded" => { "by" => id, "at" => Time.current.iso8601, "reason" => reason }
+        )
+      )
+    end
+    Rails.cache.delete("api:identity:#{user.bonid}") if user.bonid.present?
+    user.consent_grants.where(status: :approved).find_each do |grant|
+      ConsentWebhookJob.perform_later(grant.id, "bonid.updated") rescue nil
+    end
+  rescue => e
+    Rails.logger.error "[IdentitySubmission] Superseding previous BonID failed for user ##{user_id}: #{e.message}"
   end
 
   def apply_pending_correction
@@ -740,8 +769,19 @@ end
     Rails.logger.error "❌ ensure_user_bonid_and_qr_if_approved failed: #{e.message}"
   end
 
+  # One BonID at a time. A renewal / name-change update (reissue) may be
+  # filed next to the approved one — "valid until replaced" — but only one
+  # update can be under review at once.
   def single_active_submission
     return unless user
+
+    if submission_type_reissue?
+      if user.identity_submissions.status_pending.submission_type_reissue.where.not(id: id).exists?
+        errors.add(:base, I18n.t("alerts.validation.identity.update_in_progress"))
+      end
+      return
+    end
+
     if user.identity_submissions.status_approved.exists?
       errors.add(:base, I18n.t("alerts.validation.identity.active_exists"))
     end

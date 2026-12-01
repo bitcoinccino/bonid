@@ -2,7 +2,7 @@
 <%# Urgent alerts shown at the top of the dashboard %>
 
 <%# ── Name Change Reverification Alert (highest priority) ── %>
-<% pending_name_change = current_citizen.name_change_requests.where(status: :approved).order(updated_at: :desc).first %>
+<% pending_name_change = current_citizen.name_change_requests.awaiting_application.order(updated_at: :desc).first %>
 <% has_pending_name_change = false %>
 <% if pending_name_change.present? %>
   <% has_reissue = current_citizen.identity_submissions.where(submission_type: :reissue).where("created_at > ?", pending_name_change.updated_at).exists? %>
@@ -15,16 +15,21 @@
           <i class="ri-edit-line"></i>
         </div>
         <div class="flex-grow-1">
-          <div class="fw-bold small">Chanjman Non Apwouve — Reverifikasyon Obligatwa</div>
+          <div class="fw-bold small"><%= t("citizen_portal.update.name_change_title") %></div>
           <div class="small opacity-75">
-            Chanjman non ou pou <strong><%= pending_name_change.new_full_name %></strong> apwouve.
-            Upload nouvo CIN/Paspò ou ak nouvo non an epi fè verifikasyon figi pou aplike chanjman an.
+            <%= t("citizen_portal.update.name_change_body_html", name: ERB::Util.h(pending_name_change.new_full_name)) %>
           </div>
         </div>
-        <div class="flex-shrink-0">
+        <div class="flex-shrink-0 d-flex flex-column gap-1">
           <%= link_to new_citizens_identity_submission_path(submission_type: "reissue"),
-                      class: "btn btn-sm btn-outline-light rounded-pill px-3" do %>
-            <i class="ri-upload-2-line me-1"></i>Reverifye
+                      class: "btn btn-sm btn-light rounded-pill px-3" do %>
+            <%= t("citizen_portal.update.reverify") %>
+          <% end %>
+          <%= button_to withdraw_citizens_name_change_request_path(pending_name_change),
+                        method: :post,
+                        class: "btn btn-sm btn-outline-light rounded-pill px-3 w-100",
+                        form: { data: { turbo_confirm: t("citizen_portal.update.withdraw_confirm") } } do %>
+            <%= t("citizen_portal.update.withdraw") %>
           <% end %>
         </div>
       </div>
@@ -34,7 +39,20 @@
 
 <%# ── BonID Status Alerts (skip if name change reverification is pending) ── %>
 <% unless has_pending_name_change %>
-  <% if @last_submission&.status_pending? %>
+  <% if (pending_update = current_citizen.pending_identity_update) %>
+    <%# Renewal / name change under review: the current BonID stays valid %>
+    <div class="dashboard-alert dashboard-alert--info mb-3">
+      <div class="d-flex align-items-center gap-3">
+        <div class="dashboard-alert-icon">
+          <i class="ri-refresh-line"></i>
+        </div>
+        <div class="flex-grow-1">
+          <div class="fw-bold small"><%= t("citizen_portal.update.in_progress_title") %></div>
+          <div class="small opacity-75"><%= t("citizen_portal.update.in_progress_#{pending_update[:type]}") %></div>
+        </div>
+      </div>
+    </div>
+  <% elsif @last_submission&.status_pending? %>
     <div class="dashboard-alert dashboard-alert--info mb-3">
       <div class="d-flex align-items-center gap-3">
         <div class="dashboard-alert-icon">

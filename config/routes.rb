@@ -611,7 +611,9 @@ end
       end
     end
 
-    resources :name_change_requests, only: [ :new, :create ]
+    resources :name_change_requests, only: [ :new, :create ] do
+      post :withdraw, on: :member
+    end
 
     # Officer Complaints (Plaintes contre un policier — IGPNH)
     # URLs use :uuid (SecureRandom.uuid, 2^122) instead of the short tracking_number

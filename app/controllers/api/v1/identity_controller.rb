@@ -525,7 +525,10 @@ module Api
               document_type: submission.id_type,
               # Dispute reference for this verification only (submission UUID).
               # Never the reviewer: BonID support maps it to the reviewer internally.
-              reference: submission.uuid
+              reference: submission.uuid,
+              # Still valid; a renewal / name change is under review
+              update_pending: submission.user&.pending_identity_update.present?,
+              pending_update_type: submission.user&.pending_identity_update&.dig(:type)
             },
             biometric_verification: build_biometric_verification(submission),
             biometrics: build_biometrics_block(submission),

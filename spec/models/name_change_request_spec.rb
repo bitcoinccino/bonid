@@ -9,7 +9,7 @@ RSpec.describe NameChangeRequest, type: :model do
   end
 
   describe "enums" do
-    it { is_expected.to define_enum_for(:status).with_values(pending: 0, approved: 1, rejected: 2) }
+    it { is_expected.to define_enum_for(:status).with_values(pending: 0, approved: 1, rejected: 2, withdrawn: 3) }
   end
 
   describe "validations" do
@@ -61,7 +61,7 @@ RSpec.describe NameChangeRequest, type: :model do
     end
 
     describe "on approval" do
-      it "keeps the current name and revokes the active BonID until reverification" do
+      it "keeps the current name and the BonID valid until the re-verification is approved" do
         user = create(:user, :verified, first_name: "Jean", middle_name: nil, last_name: "Louis")
         request = create(:name_change_request,
                          user: user,
@@ -78,7 +78,7 @@ RSpec.describe NameChangeRequest, type: :model do
         user.reload
         expect(user.first_name).to eq("Jean")
         expect(user.last_name).to eq("Louis")
-        expect(user.identity_submissions.where(status: :approved)).to be_empty
+        expect(user.identity_submissions.where(status: :approved)).to exist
       end
 
       it "does not update the user's name when rejected" do

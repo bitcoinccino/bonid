@@ -33,7 +33,8 @@ RSpec.describe "Api::V1::BonidStatus", type: :request, real_auth: true do
         json = JSON.parse(response.body)
         expect(json).not_to have_key("citizen")
         expect(json["access_level"]).to eq("verification_only")
-        expect(json["verification"].keys).to contain_exactly("verified_on", "expires_at", "reference")
+        expect(json["verification"].keys).to contain_exactly("verified_on", "expires_at", "reference", "update_pending", "pending_update_type")
+        expect(json["verification"]["update_pending"]).to be(false)
       end
     end
 
