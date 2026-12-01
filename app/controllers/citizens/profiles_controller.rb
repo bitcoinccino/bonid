@@ -3,7 +3,7 @@ module Citizens
   class ProfilesController < BaseController
     before_action :authenticate_citizen!
     before_action :set_citizen
-    before_action :set_identity_verified
+    before_action :set_identity_locked
     before_action :build_nested_associations, only: [ :edit ]
     before_action :preload_departments, only: [ :edit, :update ]
 
@@ -67,11 +67,14 @@ module Citizens
                   alert: t("citizen_portal.profile.flash.session_expired")
     end
 
-    def set_identity_verified
-      @identity_verified = @citizen&.identity_submissions&.exists?(status: :approved) || false
+    # Locked from the moment a verification is submitted (pending), and for
+    # good once approved: an officer never reviews data that changes under
+    # them. A rejected submission unlocks it again for a correction.
+    def set_identity_locked
+      @identity_locked = @citizen&.identity_submissions&.where(status: %i[pending approved])&.exists? || false
     end
 
-    # After approval only these can change here (an allowlist, so a new
+    # Once submitted (and after approval) only these can change here (an allowlist, so a new
     # identity field is locked by default). Everything else was checked
     # against the government ID or is what partners rely on:
     #   * photo        — never set here at all (not permitted below): the
@@ -169,8 +172,8 @@ module Citizens
         ]
       )
 
-      # Server-side protection: once verified, keep only the allowlist
-      @identity_verified ? permitted.slice(*POST_APPROVAL_EDITABLE) : permitted
+      # Server-side protection: once submitted, keep only the allowlist
+      @identity_locked ? permitted.slice(*POST_APPROVAL_EDITABLE) : permitted
     end
 
     def log_validation_failure

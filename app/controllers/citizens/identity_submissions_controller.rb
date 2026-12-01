@@ -135,9 +135,10 @@ module Citizens
     # GET /citizens/identity_submissions/:id/edit
     # Edit existing submission (e.g., pending/rejected)
     # ------------------------------------------------------------
+    # A rejected submission is corrected through a new one built from it
+    # (the resubmission flow in #new), never edited in place.
     def edit
-      @suppress_submission_alert = true
-      # @submission set by before_action; delegation handles personal fields
+      redirect_to new_citizens_identity_submission_path(resubmission_from: @submission.public_token)
     end
 
     # ------------------------------------------------------------
@@ -996,8 +997,10 @@ end
     end
 
     # Authorize edits (e.g., only pending/rejected)
+    # Submitted = locked: a pending submission is under review and can't be
+    # changed; only a rejected one can be corrected and sent again.
     def authorize_submission_edit
-      unless @submission.status_pending? || @submission.status_rejected?
+      unless @submission.status_rejected?
         redirect_to citizens_identity_submission_path(public_token: @submission.public_token), alert: t("citizen_portal.submission.flash.cannot_edit")
       end
     end
