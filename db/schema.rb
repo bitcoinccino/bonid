@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_01_200000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1024,6 +1024,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_01_200000) do
     t.string "ninu_digest"
     t.string "previous_verification_token"
     t.datetime "previous_verification_token_expires_at"
+    t.index ["bonid", "status"], name: "index_identity_submissions_on_bonid_and_status"
+    t.index ["bonid"], name: "index_identity_submissions_on_bonid_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["created_at"], name: "index_identity_submissions_on_created_at"
     t.index ["document_number"], name: "index_identity_submissions_on_document_number"
     t.index ["ninu_digest"], name: "index_identity_submissions_on_ninu_digest"
@@ -2439,6 +2441,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_01_200000) do
     t.date "entry_date"
     t.date "arrival_date"
     t.index ["bonid"], name: "index_visitor_submissions_on_bonid", unique: true
+    t.index ["bonid"], name: "index_visitor_submissions_on_bonid_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["country_code"], name: "index_visitor_submissions_on_country_code"
     t.index ["email"], name: "index_visitor_submissions_on_email"
     t.index ["email_otp"], name: "index_visitor_submissions_on_email_otp"
