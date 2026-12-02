@@ -119,6 +119,8 @@ class FaceMatchService
     end
   rescue Aws::Rekognition::Errors::InvalidParameterException => e
     handle_aws_error(e, target_name)
+  rescue *RekognitionErrors::THROTTLED
+    raise # FaceMatchJob waits and retries
   rescue Aws::Rekognition::Errors::ServiceError => e
     handle_aws_error(e, target_name)
   rescue StandardError => e

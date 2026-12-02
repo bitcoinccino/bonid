@@ -409,7 +409,12 @@ class Admin::IdentitySubmissionsController < Admin::ApplicationController
     @submission.update_column(:metadata, current_metadata)
 
     # Call the service directly (bypasses FaceMatchJob's status_pending? guard)
-    result = FaceMatchService.call(@submission)
+    begin
+      result = FaceMatchService.call(@submission)
+    rescue *RekognitionErrors::THROTTLED
+      return redirect_to admin_identity_submission_path(@submission.uuid),
+                         alert: "Face match service is busy (AWS throttling). Try again in a minute."
+    end
 
     if result[:status] == "error"
       redirect_to admin_identity_submission_path(@submission.uuid),
