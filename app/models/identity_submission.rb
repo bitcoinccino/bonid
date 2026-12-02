@@ -274,6 +274,24 @@ class IdentitySubmission < ApplicationRecord
   end
 
   # === QR HELPERS ===========================================================
+  # How long a rotated-out wallet QR token still verifies.
+  QR_TOKEN_GRACE = 60.seconds
+
+  # 16 base58 chars ≈ 93 bits — plenty for a token that rotates every
+  # 60s, and short enough to keep the QR grid small.
+  def self.new_qr_token = SecureRandom.base58(16)
+
+  # Wallet QR lookup: the current token, or the one it just replaced
+  # while that is still inside its grace period.
+  def self.find_by_qr_token(token)
+    return nil if token.blank?
+
+    find_by(verification_token: token) ||
+      where(previous_verification_token: token)
+        .where("previous_verification_token_expires_at > ?", Time.current)
+        .first
+  end
+
   def qr_for(role = :citizen)
     if role.to_sym.in?([ :officer, :admin ])
       secure_qr_png_base64
@@ -288,15 +306,17 @@ class IdentitySubmission < ApplicationRecord
     url = public_verify_url
     return if url.blank?
 
-    qr = RQRCode::QRCode.new(url)
+    # Short URL + level H keeps the grid small while the photo badge in
+    # the middle stays inside H's 30% recovery budget. No `size:` — it
+    # resamples to a fixed width and makes modules uneven (3px/4px);
+    # module_px_size alone gives exact 8x8 blocks.
+    qr = RQRCode::QRCode.new(url, level: :h)
     png = qr.as_png(
-      bit_depth: 1,
       border_modules: 4,
       color_mode: :rgb,
       color: "#00209F",    # Haitian Blue
       fill: "#FFFFFF",
-      module_px_size: 6,
-      size: 240
+      module_px_size: 8
     )
 
     encoded = Base64.strict_encode64(png.to_s)
@@ -330,8 +350,9 @@ class IdentitySubmission < ApplicationRecord
 
     protocol = (raw_host.start_with?("https://") || is_ngrok) ? "https" : "http"
 
-    helpers.verify_citizens_identity_submissions_url(
-      verification_token: verification_token,
+    # Short path (/q/:token) — every character saved shrinks the QR grid.
+    helpers.short_verify_url(
+      token: verification_token,
       host: host,
       protocol: protocol
     )
@@ -364,7 +385,13 @@ class IdentitySubmission < ApplicationRecord
   # - Does NOT touch expires_at (keeps 1-year validity from approval)
   def rotate_qr_for_citizen!
     transaction do
-      self.verification_token = SecureRandom.hex(20)
+      # The token being replaced keeps working for QR_TOKEN_GRACE, so a
+      # scan taken right as the QR refreshes still resolves.
+      if verification_token.present?
+        self.previous_verification_token = verification_token
+        self.previous_verification_token_expires_at = QR_TOKEN_GRACE.from_now
+      end
+      self.verification_token = self.class.new_qr_token
       generate_public_qr!
       save!(validate: false)
     end
@@ -494,7 +521,7 @@ end
     @regenerating_qr = true
 
     transaction do
-      self.verification_token ||= SecureRandom.hex(20)
+      self.verification_token ||= self.class.new_qr_token
       # Preserve existing expiry if already set; otherwise calculate from id_type
       self.expires_at = expires_at.presence || calculated_expires_at
       generate_public_qr!
@@ -800,7 +827,7 @@ end
   end
 
   def generate_verification_token
-    self.verification_token ||= SecureRandom.hex(16)
+    self.verification_token ||= self.class.new_qr_token
   end
 
   def set_reset_requested_at

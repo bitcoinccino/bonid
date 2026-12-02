@@ -35,3 +35,33 @@ RSpec.describe "Scanning a QR for a BonID that's no longer valid", type: :reques
     expect(response).to have_http_status(:not_found)
   end
 end
+
+# The wallet QR rotates every 60s; it must stay small enough to scan, and
+# a scan taken right as it refreshes must still resolve.
+RSpec.describe "Wallet QR rotation", type: :request do
+  include ActiveSupport::Testing::TimeHelpers
+
+  let(:citizen) { create(:user, :with_address, first_name: "Davidson", bonid: "DL-1990-M-OU-P4821-TST") }
+  let!(:submission) { create(:identity_submission, :approved, user: citizen) }
+
+  it "encodes a short /q/ link with a 16-character token" do
+    submission.rotate_qr_for_citizen!
+    expect(URI(submission.reload.public_verify_url).path).to match(%r{\A/q/[1-9A-HJ-NP-Za-km-z]{16}\z})
+  end
+
+  it "keeps the replaced token valid during the grace period, then drops it" do
+    old_token = submission.verification_token
+    submission.rotate_qr_for_citizen!
+
+    get "/q/#{old_token}"
+    expect(response).to have_http_status(:redirect)
+
+    travel(IdentitySubmission::QR_TOKEN_GRACE + 1.second) do
+      get "/q/#{old_token}"
+      expect(response).to have_http_status(:not_found)
+
+      get "/q/#{submission.reload.verification_token}"
+      expect(response).to have_http_status(:redirect)
+    end
+  end
+end

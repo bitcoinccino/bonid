@@ -24,6 +24,13 @@ export function parseBonidQr(decodedText) {
     throw new Error("Unrecognized JSON QR format.");
   }
 
+  // Citizen wallet QR (dashboard "Voir QRcode"): a link carrying the
+  // 60-second rotating token — /q/<token>, or the older
+  // ?verification_token=<token>. The server resolves it to the BonID.
+  const walletMatch = text.match(/\/q\/([1-9A-HJ-NP-Za-km-z]{16,})\/?(?:[?#]|$)/) ||
+                      text.match(/[?&]verification_token=([A-Za-z0-9]+)/);
+  if (walletMatch) return { bonid: "", wallet_token: walletMatch[1] };
+
   // BonTouris verification URL: ...?payload=<base64url JSON>
   const urlMatch = text.match(/[?&]payload=([A-Za-z0-9_-]+)/);
   if (urlMatch) {

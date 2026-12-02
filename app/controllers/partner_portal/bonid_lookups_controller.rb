@@ -17,7 +17,7 @@ module PartnerPortal
       elsif params[:bonid_lookup].present?
                   params.require(:bonid_lookup)
                         .permit(:bonid, :timestamp, :signature, :partner,
-                                :verification_token, :authenticity_token, :qr_payload, :birth_year)
+                                :verification_token, :authenticity_token, :qr_payload, :wallet_token, :birth_year)
                         .to_h
                         .symbolize_keys
       else
@@ -40,7 +40,7 @@ module PartnerPortal
       end
 
       bonid     = (payload[:bonid] || payload["sub"])&.strip
-      token     = payload[:timestamp] || payload[:verification_token]
+      token     = payload[:timestamp] || payload[:verification_token] || payload[:wallet_token]
       signature = payload[:signature]
       payload[:partner] ||= @current_partner&.slug
       payload["partner"] ||= @current_partner&.slug
@@ -49,7 +49,9 @@ module PartnerPortal
         return render_invalid(:too_many_failures, "Too many failed attempts. Please try again later.", bonid)
       end
 
-      unless bonid.present?
+      # A wallet QR carries a token, not a BonID — the lookup service resolves it.
+
+      unless bonid.present? || payload[:wallet_token].present?
         increment_failure_count
         return render_invalid(:invalid_format, "Missing BonID", bonid)
       end
@@ -270,9 +272,13 @@ module PartnerPortal
     # Auto-register and check voter eligibility if there's an active election.
     # Returns nil if no election is active or on any error (non-blocking).
     def auto_check_voter_eligibility(user)
+      # Voter status is civic data: only the CEP (election authority) sees
+      # it, and only while an election is active. Banks, hotels, telecoms
+      # etc. get identity only — and their scans never touch voter records.
+      return nil unless @current_partner&.election_authority?
       return nil unless user&.bonid.present?
 
-      election = BonvoteElection.where(status: "active").order(created_at: :desc).first
+      election = BonvoteElection.active.order(created_at: :desc).first
       return nil unless election
 
       VoterEligibilityRecord.register_voter!(election: election, user: user)

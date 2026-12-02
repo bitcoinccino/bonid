@@ -11,6 +11,10 @@ Rails.application.routes.draw do
   # No auth required — public cryptographic verification.
   get "/v/:token", to: "bongouv/verification#show", as: :bongouv_verify
 
+  # BonID wallet QR — short so the code stays small and scans easily.
+  # (/v/:token is taken by BonGouv receipts above.)
+  get "/q/:token", to: "citizens/identity_submissions#verify", as: :short_verify
+
   # config/routes.rb
 
 

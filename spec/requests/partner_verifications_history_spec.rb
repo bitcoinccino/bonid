@@ -50,7 +50,7 @@ RSpec.describe "Partner verification history", type: :request do
     body = response.body
     expect(response).to have_http_status(:ok)
     expect(body).to include("Davidson Louis", "Marie Teller", "Automated", "$0.49", "4 checks")
-    expect(body).to include("Portal · QR scan", "Portal · 6 characters", "API")
+    expect(body).to include("Scanned", "Manual", "API")
     expect(body).to include("Verified", "Confirmed", "Not a match")
     expect(body).not_to include("DL-1988-M-OU-P8697XDS") # BonID is masked
     keys = body.scan(/data-row="([a-z]+)-\d+"/).flatten
@@ -189,7 +189,7 @@ RSpec.describe "Partner verification history", type: :request do
       api_call!(at: 1.hour.ago)
       @filters = { channel: "portal" }
 
-      expect(csv_rows.map { |r| r["Channel"] }).to eq([ "Portal · QR scan" ])
+      expect(csv_rows.map { |r| r["Channel"] }).to eq([ "Scanned" ])
     end
 
     it "neutralises spreadsheet formulas in names" do

@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import { Html5Qrcode } from "html5-qrcode";
 import * as Turbo from "@hotwired/turbo";
 import { parseBonidQr } from "../lib/bonid_qr_payload";
+import { scanMessages, scanOutcome, isVoterEligible } from "../lib/scan_status";
 
 /**
  * Partner BonID Scanner Controller
@@ -428,7 +429,7 @@ export default class extends Controller {
       return;
     }
 
-    this.setOutput("Processing image...", "info");
+    this.setOutput(this.msg.reading, "info");
     this.showSpinner();
     this.imageInputTarget.disabled = true;
 
@@ -440,13 +441,13 @@ export default class extends Controller {
       if (result) {
         await this.handleScan(result);
       } else {
-        this.setOutput("No QR code found in the image.", "danger");
+        this.setOutput(this.msg.not_bonid_qr, "danger");
         this.playSound("beep-sound-error");
         this.showResult();
       }
     } catch (err) {
       console.error("Image scan error:", err);
-      this.setOutput(`Image processing failed: ${err.message}`, "danger");
+      this.setOutput(this.msg.not_bonid_qr, "danger");
       this.playSound("beep-sound-error");
       this.showResult();
     } finally {
@@ -463,16 +464,22 @@ export default class extends Controller {
     this.wasScanned = true;
     this.scanErrorCount = 0;
     this.hideScanToast();
-    this.setGuidance("QR code detected!");
-    this.setOutput("Verifying ID…", "info");
+    this.setGuidance(this.msg.reading);
+    this.setOutput(this.msg.verifying, "info");
     this.showSpinner();
 
     try {
-      const payload = parseBonidQr(decodedText);
+      let payload;
+      try {
+        payload = parseBonidQr(decodedText);
+      } catch (_) {
+        throw Object.assign(new Error("Not a BonID QR"), { scanKey: "not_bonid_qr" });
+      }
 
       const formData = new FormData();
       formData.append("bonid_lookup[bonid]", payload.bonid);
       if (payload.qr_payload) formData.append("bonid_lookup[qr_payload]", payload.qr_payload);
+      if (payload.wallet_token) formData.append("bonid_lookup[wallet_token]", payload.wallet_token);
       if (payload.timestamp) formData.append("bonid_lookup[timestamp]", payload.timestamp);
       if (payload.signature) formData.append("bonid_lookup[signature]", payload.signature);
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -493,11 +500,9 @@ export default class extends Controller {
       const html = await response.text();
       if (html.includes("turbo-stream")) {
         Turbo.renderStreamMessage(html);
-        const isBonTouris = html.includes("visitor_valid") || html.includes("BonTouris");
-        this.setOutput(isBonTouris ? "BonTouris verified." : "BonID verified.", "success");
-        this.playSound("beep-sound-success");
+        this.showOutcome(html);
       } else {
-        this.setOutput("Unexpected server response. Please try again.", "danger");
+        this.setOutput(this.msg.error, "danger");
         this.playSound("beep-sound-error");
       }
 
@@ -505,7 +510,7 @@ export default class extends Controller {
       await this.stopCamera();
     } catch (err) {
       console.error("Scan verification error:", err);
-      this.setOutput(`Verification failed: ${err.message}`, "danger");
+      this.setOutput(this.msg[err.scanKey || "error"], "danger");
       this.playSound("beep-sound-error");
       this.showResult();
     } finally {
@@ -607,7 +612,7 @@ export default class extends Controller {
                     fullBonTourisRegex.test(bonid);
 
     if (bonid && !isValid) {
-      this.setOutput("Enter last 6 characters (e.g. 697XDS)", "warning");
+      this.setOutput(this.msg.wrong_format, "warning");
     } else {
       this.clearOutput();
     }
@@ -622,7 +627,7 @@ export default class extends Controller {
     const fullBonTourisRegex = /^T-[A-Z]{2,3}-\d{4}-[A-Z]-[A-Z]{2,3}-P-\d{6}$/i;
 
     if (!bonid) {
-      this.setOutput("Please enter the last 6 characters of the BonID.", "danger");
+      this.setOutput(this.msg.wrong_format, "danger");
       this.playSound("beep-sound-error");
       return;
     }
@@ -633,16 +638,12 @@ export default class extends Controller {
                     fullBonTourisRegex.test(bonid);
 
     if (!isValid) {
-      this.setOutput("Enter last 6 characters of the BonID", "danger");
+      this.setOutput(this.msg.wrong_format, "danger");
       this.playSound("beep-sound-error");
       return;
     }
 
-    if (visitorSuffixRegex.test(bonid)) {
-      this.setOutput("Searching tourist...", "info");
-    } else {
-      this.setOutput("Searching BonID...", "info");
-    }
+    this.setOutput(this.msg.verifying, "info");
 
     this.showSpinner();
     this.submitButtonTarget.disabled = true;
@@ -654,7 +655,8 @@ export default class extends Controller {
     if (csrfToken) {
       formData.append("bonid_lookup[authenticity_token]", csrfToken);
     } else {
-      this.setOutput("Submission failed: CSRF token missing.", "danger");
+      console.error("CSRF token missing");
+      this.setOutput(this.msg.error, "danger");
       this.hideSpinner();
       this.submitButtonTarget.disabled = false;
       this.showSubmitSpinner(false);
@@ -677,12 +679,10 @@ export default class extends Controller {
       .then(html => {
         if (html.includes("turbo-stream")) {
           // Progressive status: found → (eligible if voter card present) → reveal
-          this.setOutput("BonID found and verified ✓", "success");
-          this.playSound("beep-sound-success");
-          // If the response contains a voter eligibility card, surface that
-          // as the next intermediate step before injecting the result.
-          const showsVoterEligibility =
-            /voter[-_]?eligible|voter-eligibility|eligibility-card|Eligibility|Eligib/i.test(html);
+          this.showOutcome(html);
+          // An "eligible" voter sub-card shows as the next step before the
+          // result is injected.
+          const showsVoterEligibility = isVoterEligible(html);
           const finalize = () => {
             Turbo.renderStreamMessage(html);
             this.clearOutput();
@@ -690,7 +690,7 @@ export default class extends Controller {
           };
           if (showsVoterEligibility) {
             setTimeout(() => {
-              this.setOutput("BonID is eligible to vote ✓", "success");
+              this.setOutput(this.msg.eligible, "success");
               setTimeout(finalize, 600);
             }, 500);
           } else {
@@ -702,7 +702,7 @@ export default class extends Controller {
       })
       .catch(err => {
         console.error("Submit error:", err);
-        this.setOutput(`Submit failed: ${err.message}`, "danger");
+        this.setOutput(this.msg.error, "danger");
         this.playSound("beep-sound-error");
         this.showResult();
       })
@@ -864,6 +864,21 @@ export default class extends Controller {
         this.tipsSidebarTarget.classList.remove("tips-hidden");
       }
     }
+  }
+
+  // ── Shared status messages (lib/scan_status.js) ─────────────
+
+  get msg() {
+    if (!this._msg) this._msg = scanMessages(this.element);
+    return this._msg;
+  }
+
+  // Status line + beep from the result card the server sent back.
+  showOutcome(html) {
+    const outcome = scanOutcome(html);
+    this.setOutput(this.msg[outcome.key], outcome.tone);
+    this.playSound(outcome.ok ? "beep-sound-success" : "beep-sound-error");
+    return outcome;
   }
 
   setOutput(message, status = "info") {

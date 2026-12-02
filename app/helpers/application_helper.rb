@@ -1,6 +1,12 @@
 module ApplicationHelper
   # Short date for cards with a capitalized month in every language:
   # "Nov 11, 2026" / "11 Nov. 2026" / "11 Nov 2026".
+  # Translated scanner status messages for app/javascript/lib/scan_status.js
+  # (put on the scanner element as data-scan-messages).
+  def scan_status_messages_json
+    t("scan_status").to_json
+  end
+
   def card_date(date)
     l(date.to_date, format: :card).gsub(/\p{L}+/) { |word| word.capitalize }
   end

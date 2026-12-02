@@ -1,6 +1,8 @@
 import { Controller } from "@hotwired/stimulus";
 import { Html5Qrcode } from "html5-qrcode";
 import * as Turbo from "@hotwired/turbo";
+import { parseBonidQr } from "../lib/bonid_qr_payload";
+import { scanMessages, scanOutcome } from "../lib/scan_status";
 
 export default class extends Controller {
   static values = {
@@ -511,7 +513,7 @@ export default class extends Controller {
       return;
     }
 
-    this.setOutput("Processing image...", "info");
+    this.setOutput(this.msg.reading, "info");
     this.showSpinner();
     this.imageInputTarget.disabled = true;
 
@@ -525,13 +527,13 @@ export default class extends Controller {
         await this.handleScan(result);
       } else {
         console.log("No QR code found in image");
-        this.setOutput("No QR code found in the image.", "danger");
+        this.setOutput(this.msg.not_bonid_qr, "danger");
         this.playSound("beep-sound-error");
         this.showResult();
       }
     } catch (err) {
       console.error("Image scan error:", err);
-      this.setOutput(`Image processing failed: ${err.message}`, "danger");
+      this.setOutput(this.msg.not_bonid_qr, "danger");
       this.playSound("beep-sound-error");
       this.showResult();
     } finally {
@@ -544,66 +546,23 @@ export default class extends Controller {
   async handleScan(decodedText) {
     if (this.wasScanned) return;
     this.wasScanned = true;
-    this.setOutput("Verifying ID…", "info");
+    this.setOutput(this.msg.verifying, "info");
     this.showSpinner();
 
     try {
+      // Same parser as the partner scanner and lookup modal (signed JSON,
+      // wallet link, BonTouris link, typed BonID).
       let payload;
-
-      // Try to parse as JSON first (BonID QR format)
       try {
-        const parsed = JSON.parse(decodedText);
-
-        if (parsed.v === 2 && parsed.sub && parsed.sig) {
-          // Ed25519 v2 QR payload: { v, iss, typ, sub, ts, exp, sig }
-          // Send the full raw JSON so the server can verify the Ed25519 signature
-          payload = { bonid: parsed.sub, qr_payload: decodedText };
-        } else if (parsed.bonid && parsed.timestamp && parsed.signature) {
-          // Legacy HMAC QR payload: { bonid, timestamp, signature }
-          payload = parsed;
-        } else if (parsed.sub) {
-          // Minimal payload with subject
-          payload = { bonid: parsed.sub, timestamp: "", signature: "" };
-        } else {
-          throw new Error("Unrecognized JSON QR format.");
-        }
-      } catch (jsonErr) {
-        // Not JSON - check other formats
-
-        // Check if it's a BonTouris verification URL: /v?payload=...
-        const bonTourisUrlRegex = /[?&]payload=([A-Za-z0-9_-]+)/;
-        const urlMatch = decodedText.match(bonTourisUrlRegex);
-
-        if (urlMatch) {
-          try {
-            const payloadStr = atob(urlMatch[1].replace(/-/g, '+').replace(/_/g, '/'));
-            const payloadData = JSON.parse(payloadStr);
-            if (payloadData.sub) {
-              payload = { bonid: payloadData.sub, timestamp: "", signature: "" };
-            } else {
-              throw new Error("Missing 'sub' in BonTouris payload");
-            }
-          } catch (decodeErr) {
-            throw new Error("Invalid BonTouris QR code format.");
-          }
-        } else {
-          // Check if it's a raw BonID or BonTouris ID string
-          // Citizen BonID: DV-1989-M-SE-P8697XDS
-          const bonidRegex = /^[A-Z]{2}-\d{4}-[A-Z]-[A-Z]+-[A-Z]\d{4}[A-Z0-9]{3}$/i;
-          // BonTouris (tourist): T-JM-1990-M-US-P-123456
-          const bonTourisRegex = /^T-[A-Z]{2,3}-\d{4}-[A-Z]-[A-Z]{2,3}-P-\d{6}$/i;
-
-          if (bonidRegex.test(decodedText) || bonTourisRegex.test(decodedText)) {
-            payload = { bonid: decodedText, timestamp: "", signature: "" };
-          } else {
-            throw new Error("Invalid QR code format.");
-          }
-        }
+        payload = parseBonidQr(decodedText);
+      } catch (_) {
+        throw Object.assign(new Error("Not a BonID QR"), { scanKey: "not_bonid_qr" });
       }
 
       const formData = new FormData();
       formData.append("bonid_lookup[bonid]", payload.bonid);
       if (payload.qr_payload) formData.append("bonid_lookup[qr_payload]", payload.qr_payload);
+      if (payload.wallet_token) formData.append("bonid_lookup[wallet_token]", payload.wallet_token);
       if (payload.timestamp) formData.append("bonid_lookup[timestamp]", payload.timestamp);
       if (payload.signature) formData.append("bonid_lookup[signature]", payload.signature);
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -626,13 +585,10 @@ export default class extends Controller {
       if (html.includes("turbo-stream")) {
         // Process Turbo Stream response properly
         Turbo.renderStreamMessage(html);
-        // Check if this is a BonTouris (visitor) or BonID (citizen) verification
-        const isBonTouris = html.includes("visitor_valid") || html.includes("BonTouris");
-        this.setOutput(isBonTouris ? "BonTouris verified." : "BonID verified.", "success");
-        this.playSound("beep-sound-success");
+        this.showOutcome(html);
       } else {
         console.warn("Non-Turbo response received:", html);
-        this.setOutput("Unexpected server response. Please try again.", "danger");
+        this.setOutput(this.msg.error, "danger");
         this.playSound("beep-sound-error");
       }
 
@@ -640,7 +596,7 @@ export default class extends Controller {
       await this.stopCamera();
     } catch (err) {
       console.error("Scan verification error:", err);
-      this.setOutput(`Verification failed: ${err.message}`, "danger");
+      this.setOutput(this.msg[err.scanKey || "error"], "danger");
       this.playSound("beep-sound-error");
       this.showResult();
     } finally {
@@ -670,7 +626,7 @@ export default class extends Controller {
                     fullBonTourisRegex.test(bonid);
 
     if (bonid && !isValid) {
-      this.setOutput("Enter last 6 characters (e.g. 697XDS)", "warning");
+      this.setOutput(this.msg.wrong_format, "warning");
     } else {
       this.clearOutput();
     }
@@ -704,7 +660,7 @@ export default class extends Controller {
     const fullBonTourisRegex = /^T-[A-Z]{2,3}-\d{4}-[A-Z]-[A-Z]{2,3}-P-\d{6}$/i;
 
     if (!bonid) {
-      this.setOutput("Please enter last 6 characters.", "danger");
+      this.setOutput(this.msg.wrong_format, "danger");
       this.playSound("beep-sound-error");
       return;
     }
@@ -716,21 +672,12 @@ export default class extends Controller {
 
     if (!isValid) {
       console.log("Invalid format:", bonid);
-      this.setOutput("Enter 6-7 digits (Citizens: 7, Tourists: 6)", "danger");
+      this.setOutput(this.msg.wrong_format, "danger");
       this.playSound("beep-sound-error");
       return;
     }
 
-    // Inform user based on lookup type
-    if (this.isDigitOnlyFormat(bonid)) {
-      this.setOutput("Searching for citizen or tourist...", "info");
-    } else if (this.isCitizenSuffixFormat(bonid)) {
-      this.setOutput("Looking up citizen (requires visual verification)...", "info");
-    } else if (this.isVisitorSuffixFormat(bonid)) {
-      this.setOutput("Looking up tourist...", "info");
-    } else {
-      this.setOutput("Looking up ID…", "info");
-    }
+    this.setOutput(this.msg.verifying, "info");
     this.showSpinner();
     this.submitButtonTarget.disabled = true;
 
@@ -744,7 +691,7 @@ export default class extends Controller {
       formData.append("bonid_lookup[authenticity_token]", csrfToken);
     } else {
       console.error("CSRF token missing");
-      this.setOutput("Submission failed: CSRF token missing.", "danger");
+      this.setOutput(this.msg.error, "danger");
       this.hideSpinner();
       this.submitButtonTarget.disabled = false;
       return;
@@ -768,8 +715,7 @@ export default class extends Controller {
         if (html.includes("turbo-stream")) {
           // Let Turbo handle the stream response
           Turbo.renderStreamMessage(html);
-          this.clearOutput();
-          this.playSound("beep-sound-success");
+          this.showOutcome(html);
           this.showResult();
         } else {
           throw new Error("Unexpected server response.");
@@ -777,7 +723,7 @@ export default class extends Controller {
       })
       .catch(err => {
         console.error("Submit error:", err);
-        this.setOutput(`Submit failed: ${err.message}`, "danger");
+        this.setOutput(this.msg.error, "danger");
         this.playSound("beep-sound-error");
         this.showResult();
       })
@@ -944,6 +890,21 @@ export default class extends Controller {
     if (this.hasFooterTarget) {
       this.footerTarget.classList.toggle("d-none", resultType === "valid");
     }
+  }
+
+  // ── Shared status messages (lib/scan_status.js) ─────────────
+
+  get msg() {
+    if (!this._msg) this._msg = scanMessages(this.element);
+    return this._msg;
+  }
+
+  // Status line + beep from the result card the server sent back.
+  showOutcome(html) {
+    const outcome = scanOutcome(html);
+    this.setOutput(this.msg[outcome.key], outcome.tone);
+    this.playSound(outcome.ok ? "beep-sound-success" : "beep-sound-error");
+    return outcome;
   }
 
   setOutput(message, status = "info") {

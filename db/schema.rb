@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_30_180000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_01_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1022,10 +1022,13 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_30_180000) do
     t.string "host_country_id_type"
     t.string "diaspora_proof_type"
     t.string "ninu_digest"
+    t.string "previous_verification_token"
+    t.datetime "previous_verification_token_expires_at"
     t.index ["created_at"], name: "index_identity_submissions_on_created_at"
     t.index ["document_number"], name: "index_identity_submissions_on_document_number"
     t.index ["ninu_digest"], name: "index_identity_submissions_on_ninu_digest"
     t.index ["partner_id"], name: "index_identity_submissions_on_partner_id"
+    t.index ["previous_verification_token"], name: "index_identity_submissions_on_previous_verification_token"
     t.index ["public_token"], name: "index_identity_submissions_on_public_token", unique: true
     t.index ["signature_hash"], name: "index_identity_submissions_on_signature_hash"
     t.index ["signature_verified_at"], name: "index_identity_submissions_on_signature_verified_at"
@@ -1034,6 +1037,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_30_180000) do
     t.index ["user_id", "status", "created_at"], name: "idx_submissions_user_status_recent"
     t.index ["user_id", "status"], name: "idx_identity_submissions_user_status"
     t.index ["user_id"], name: "index_identity_submissions_on_user_id"
+    t.index ["verification_token"], name: "index_identity_submissions_on_verification_token"
   end
 
   create_table "incident_links", force: :cascade do |t|

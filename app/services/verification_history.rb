@@ -4,8 +4,8 @@
 # the partner portal's Verifications page. Built as a single UNION ALL in
 # PostgreSQL (filtered, sorted and paginated there, never in Ruby):
 #
-#   Portal · QR scan / typed + Confirm  qr_scans            -> verified / confirmed
-#   Portal · typed + Not a Match        partner_audit_logs  -> mismatch
+#   Scanned (QR) / Manual + Confirm    qr_scans            -> verified / confirmed
+#   Manual + Not a Match                partner_audit_logs  -> mismatch
 #   API                                 partner_api_logs    -> verified (2xx) / failed
 #
 # Every row has: occurred_at, channel (portal|api), method (qr|typed|api),

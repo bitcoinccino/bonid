@@ -20,6 +20,10 @@ class BonidLookupService
 
     Rails.logger.info("[BonidLookupService#perform] bonid=#{bonid}, timestamp=#{timestamp}, signature=#{signature}, partner_slug=#{partner_slug}")
 
+    # Citizen wallet QR: a live 60-second token from the citizen's screen.
+    wallet_token = (@params[:wallet_token] || @params["wallet_token"]).presence
+    return wallet_token_lookup(wallet_token, partner_slug) if wallet_token
+
     return fail_with("Missing BonID", bonid: bonid, status: :invalid_format) if bonid.blank?
 
     # Security check: Prevent officers from looking up their own BonID
@@ -362,6 +366,37 @@ class BonidLookupService
     user = submission.user
     ensure_user_address(user)
     log_scan(submission, partner_slug)
+
+    Result.new(
+      success?: true,
+      submission: submission,
+      user: user,
+      visitor: nil,
+      redirect_to: officer_redirect_path(submission),
+      status: :success
+    )
+  end
+
+  # Wallet QR lookup. The token rotates every 60s (the one it replaced
+  # still works for IdentitySubmission::QR_TOKEN_GRACE), so holding it
+  # means the citizen is showing the live QR right now.
+  def wallet_token_lookup(token, partner_slug)
+    submission = IdentitySubmission.find_by_qr_token(token)
+    unless submission
+      return fail_with("QR code expired — ask the citizen to refresh it", bonid: nil, status: :expired_or_not_found)
+    end
+
+    bonid_value = submission.bonid
+    if self_lookup?(bonid_value)
+      return fail_with("You cannot verify your own BonID", bonid: bonid_value, status: :self_lookup_prohibited)
+    end
+    return fail_with("BonID not found", bonid: bonid_value, status: :not_found) unless submission.status_approved?
+    return fail_with("BonID has expired", bonid: bonid_value, status: :expired) if submission.expires_at&.past?
+
+    # No log_scan here: the partner, agent and officer controllers record
+    # the scan (and alert the citizen) themselves on this path.
+    user = submission.user
+    ensure_user_address(user)
 
     Result.new(
       success?: true,

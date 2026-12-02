@@ -123,6 +123,13 @@ class Partner < ApplicationRecord
     "crime:full" => "Full access to detailed crime records (requires citizen consent)"
   }.freeze
 
+  # The CEP — the only partner allowed to see a citizen's voter status
+  # (eligibility, polling station) when it scans a BonID. Commercial
+  # partners (banks, hotels, telecoms…) get identity verification only.
+  def election_authority?
+    sector.to_s.downcase == "cep" || department_sector.to_s.downcase == "cep"
+  end
+
   # ============================================================
   # VALIDATIONS — CLEAN & SAFE
   # ============================================================

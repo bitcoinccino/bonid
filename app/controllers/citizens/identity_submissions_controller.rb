@@ -482,7 +482,9 @@ def verify
   # ?verification_token=…; accept the older ?token=… too. Reading only
   # :token made every wallet QR scan fail with "Invalid … QR code".
   token = (params[:verification_token].presence || params[:token]).to_s
-  submission = token.present? && IdentitySubmission.find_by(verification_token: token)
+  # /q/:token (short wallet QR) also lands here via params[:token]. A token
+  # rotated out in the last QR_TOKEN_GRACE still resolves.
+  submission = IdentitySubmission.find_by_qr_token(token)
 
   # Unknown code → error. Known but expired/suspended/unverified → still go
   # to the public page, which tells the person scanning exactly why.

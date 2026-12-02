@@ -12,6 +12,7 @@ import { Controller } from "@hotwired/stimulus";
 import * as Turbo from "@hotwired/turbo";
 import { Html5Qrcode } from "html5-qrcode";
 import { parseBonidQr } from "../lib/bonid_qr_payload";
+import { scanMessages, scanOutcome, isVoterEligible } from "../lib/scan_status";
 
 export default class extends Controller {
   static values = { url: String };
@@ -92,7 +93,7 @@ export default class extends Controller {
       this.resultTarget.classList.add("d-none");
     }
     if (this.hasStatusTarget) this.statusTarget.classList.remove("d-none");
-    if (this.hasStatusTextTarget) this.statusTextTarget.textContent = "Searching BonID...";
+    if (this.hasStatusTextTarget) this.statusTextTarget.textContent = this.msg.verifying;
     // Loading layout: fullscreen + dark gradient + no header + floating close
     if (this.hasDialogTarget) {
       this.dialogTarget.classList.add("modal-fullscreen");
@@ -114,6 +115,11 @@ export default class extends Controller {
       this.modalTarget.setAttribute("data-bs-backdrop", "static");
       this.modalTarget.setAttribute("data-bs-keyboard", "false");
     }
+  }
+
+  get msg() {
+    if (!this._msg) this._msg = scanMessages(this.element);
+    return this._msg;
   }
 
   setStatus(text) {
@@ -307,7 +313,7 @@ export default class extends Controller {
       fields = parseBonidQr(text);
     } catch (_) {
       // Not a BonID QR: keep the camera open and say so
-      this._setCameraMessage("Sa a pa yon kòd QR BonID. Eseye ankò.");
+      this._setCameraMessage(this.msg.not_bonid_qr);
       setTimeout(() => { this._scanned = false; }, 1500);
       return;
     }
@@ -351,6 +357,7 @@ export default class extends Controller {
     const formData = new FormData();
     formData.append("bonid_lookup[bonid]", fields.bonid);
     if (fields.qr_payload) formData.append("bonid_lookup[qr_payload]", fields.qr_payload);
+    if (fields.wallet_token) formData.append("bonid_lookup[wallet_token]", fields.wallet_token);
     if (fields.timestamp) formData.append("bonid_lookup[timestamp]", fields.timestamp);
     if (fields.signature) formData.append("bonid_lookup[signature]", fields.signature);
     if (fields.birth_year) formData.append("bonid_lookup[birth_year]", fields.birth_year);
@@ -377,37 +384,26 @@ export default class extends Controller {
         throw new Error("Unexpected response");
       }
 
-      // Typed code belongs to more than one person: ask for the birth year
-      if (/data-result-type=["']multiple_matches["']/.test(html)) {
-        this.setStatus("Plis pase yon BonID koresponn...");
+      // What the result card says (verified / photo check / several
+      // matches / not found / expired QR), then the card itself.
+      const outcome = scanOutcome(html);
+      this.setStatus(this.msg[outcome.key]);
+
+      if (outcome.key === "multiple") {
         await this._sleep(1200);
-        this.showResult(html);
-        return;
-      }
-
-      // Detect failure: invalid partial sets data-result-type="invalid"
-      const isInvalid = /data-result-type=["']invalid["']|Verification Failed|Not Found|Pa Jwenn/i.test(html);
-
-      if (isInvalid) {
-        // Failure path — short pause then render the error card
-        this.setStatus("BonID not found...");
+      } else if (!outcome.ok) {
         await this._sleep(2200);
-        this.showResult(html);
-        return;
-      }
-
-      // Success path — progressive messages
-      this.setStatus("BonID found...");
-      const isEligible = /Eligibility|eligibility|eligible|Voter/i.test(html);
-      await this._sleep(2800);
-      if (isEligible) {
-        this.setStatus("BonID is eligible to vote...");
+      } else {
         await this._sleep(2800);
+        if (isVoterEligible(html)) {
+          this.setStatus(this.msg.eligible);
+          await this._sleep(2800);
+        }
       }
       this.showResult(html);
     } catch (err) {
       console.error("[lookup-modal] lookup failed:", err);
-      this.setStatus(`Error: ${err.message}`);
+      this.setStatus(this.msg.error);
     }
   }
 

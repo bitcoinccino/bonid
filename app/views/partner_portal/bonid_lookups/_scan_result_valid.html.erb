@@ -3,7 +3,7 @@
 
 <% display_name = user.full_name %>
 <% age_display = user.respond_to?(:age) ? user.age : nil %>
-<% is_cep = partner&.department_sector.to_s.downcase == "cep" || partner&.sector.to_s.downcase == "cep" %>
+<% is_cep = partner&.election_authority? %>
 
 <div class="verified-profile-card" data-result-type="valid">
 
@@ -410,7 +410,8 @@
     <% end %>
 
     <%# ── 8. Voter Eligibility Card (auto-checked) ── %>
-    <% if local_assigns[:voter_record] && voter_record.present? %>
+    <%# CEP only — voter status is never shown to commercial partners %>
+    <% if is_cep && local_assigns[:voter_record] && voter_record.present? %>
       <div class="voter-eligibility-subcard voter-eligibility--<%= voter_record.eligible? ? 'eligible' : 'ineligible' %>">
         <div class="voter-eligibility-header">
           <div class="d-flex align-items-center gap-2">

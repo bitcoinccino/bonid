@@ -18,6 +18,13 @@ RSpec.describe "partner_portal/dashboard/_scan_card", type: :view do
     expect(rendered).not_to include("/partner_portal/scans")
   end
 
+  it "hands the scanner its status messages in the staff member's language" do
+    I18n.with_locale(:ht) { render partial: "partner_portal/dashboard/scan_card" }
+
+    expect(rendered).to include("data-scan-messages=")
+    expect(CGI.unescapeHTML(rendered)).to include("N ap verifye idantite a…")
+  end
+
   it "keeps typed lookup on the same card" do
     render partial: "partner_portal/dashboard/scan_card"
 
