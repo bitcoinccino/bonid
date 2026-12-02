@@ -1,5 +1,5 @@
 <%# app/views/ajan/dashboard/show.html.erb %>
-<% content_for(:title, "Pòtay Ajan — Tablo") %>
+<% content_for(:title, t("ajan.portal.dash_title")) %>
 
 <%# Shared scan-center CSS (.dgi-scan-*, .dgi-alerts, .dgi-metric-*) lives as a partial, not global SCSS. %>
 <%= render "partner_portal/dashboard/scan_center_styles" %>
@@ -20,13 +20,13 @@
 
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
   <div>
-    <h1 class="h3 fw-bold mb-1">Byenveni, <%= current_agent.first_name.presence || current_agent.full_name %></h1>
+    <h1 class="h3 fw-bold mb-1"><%= t("ajan.portal.dash_greeting", name: current_agent.first_name.presence || current_agent.full_name) %></h1>
     <p class="text-muted mb-0">
       <% if current_partner %>
         <%= current_partner.name %>
       <% end %>
       <% if current_sector != "default" %>
-        · Sektè <%= current_sector.upcase %>
+        · <%= t("ajan.portal.sector", sector: current_sector.upcase) %>
       <% end %>
     </p>
   </div>
@@ -38,7 +38,7 @@
     <div class="dgi-alert-item dgi-alert-item--danger">
       <div class="dgi-alert-icon"><i class="ri-alarm-warning-line"></i></div>
       <div class="dgi-alert-body">
-        <strong><%= mismatch_today %> idantite pa matche</strong> jodi a
+        <%= t("ajan.portal.mismatch_today_html", count: mismatch_today) %>
       </div>
     </div>
   </div>
@@ -57,25 +57,25 @@
             <i class="ri-qr-scan-2-line"></i>
           </div>
         </div>
-        <h2 class="dgi-scan-title">Verifye Sitwayen</h2>
-        <p class="dgi-scan-desc">Eskane kòd QR BonID oswa antre 6 dènye karaktè a</p>
+        <h2 class="dgi-scan-title"><%= t("ajan.portal.verify_citizen") %></h2>
+        <p class="dgi-scan-desc"><%= t("ajan.portal.verify_citizen_sub") %></p>
 
         <form class="dgi-scan-form"
               data-action="submit->lookup-modal#submitManual">
           <div class="dgi-scan-input-wrap">
             <input type="text" name="bonid" class="dgi-scan-input"
                    placeholder="Ex: 697XDS" maxlength="6" pattern="[A-Za-z0-9]{6}"
-                   autocomplete="off" autofocus>
-            <button type="submit" class="dgi-scan-submit">
+                   aria-label="<%= t("ajan.portal.bonid_last6") %>" autocomplete="off" autofocus>
+            <button type="submit" class="dgi-scan-submit" aria-label="<%= t("ajan.portal.search") %>">
               <i class="ri-search-line"></i>
             </button>
           </div>
         </form>
 
-        <div class="dgi-scan-divider"><span>oswa</span></div>
+        <div class="dgi-scan-divider"><span><%= t("ajan.portal.or_") %></span></div>
 
         <%= link_to ajan_scans_path, class: "dgi-scan-qr-btn" do %>
-          <i class="ri-qr-scan-2-line me-2"></i>Eskane BonID
+          <i class="ri-qr-scan-2-line me-2"></i><%= t("ajan.portal.scan_bonid") %>
         <% end %>
       </div>
     </div>
@@ -91,12 +91,12 @@
         <div class="modal-header d-none" data-lookup-modal-target="header"
              style="background:#fff;border-bottom:1px solid #e5e7eb;">
           <h5 class="modal-title" id="bonidLookupModalLabel" style="color:#0F172A;">
-            <i class="ri-shield-check-line me-2" style="color:#00209F;"></i>Verifikasyon BonID
+            <i class="ri-shield-check-line me-2" style="color:#525D70;"></i><%= t("ajan.portal.bonid_check") %>
           </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fèmen"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= t("ajan.portal.close") %>"></button>
         </div>
         <button type="button" class="btn-close btn-close-white"
-                data-bs-dismiss="modal" aria-label="Fèmen"
+                data-bs-dismiss="modal" aria-label="<%= t("ajan.portal.close") %>"
                 data-lookup-modal-target="floatingClose"
                 style="position:absolute;top:1rem;right:1.25rem;z-index:10;"></button>
         <div class="modal-body p-0" style="display:flex;flex-direction:column;">
@@ -107,7 +107,7 @@
                  style="width:3.5rem;height:3.5rem;color:#fff;border-width:.35rem;"></div>
             <div data-lookup-modal-target="statusText"
                  style="font-family:var(--font-heading);font-weight:400;font-size:1.5rem;color:#fff;letter-spacing:.01em;">
-              Searching BonID...
+              <%= t("ajan.portal.searching") %>
             </div>
           </div>
           <div id="scan_result_frame" data-lookup-modal-target="result"
@@ -125,28 +125,28 @@
       <div class="dgi-metric-icon dgi-metric-icon--blue"><i class="ri-qr-scan-line"></i></div>
       <div class="dgi-metric-data">
         <span class="dgi-metric-num"><%= today_scans %></span>
-        <span class="dgi-metric-label">Eskanaj Jodi a</span>
+        <span class="dgi-metric-label"><%= t("ajan.portal.scans_today") %></span>
       </div>
     </div>
     <div class="dgi-metric-card">
       <div class="dgi-metric-icon dgi-metric-icon--green"><i class="ri-user-voice-line"></i></div>
       <div class="dgi-metric-data">
         <span class="dgi-metric-num"><%= cep_voters %></span>
-        <span class="dgi-metric-label">Votè Enskri</span>
+        <span class="dgi-metric-label"><%= t("ajan.portal.voters_registered") %></span>
       </div>
     </div>
     <div class="dgi-metric-card">
       <div class="dgi-metric-icon dgi-metric-icon--amber"><i class="ri-user-star-line"></i></div>
       <div class="dgi-metric-data">
         <span class="dgi-metric-num"><%= cep_candidates %></span>
-        <span class="dgi-metric-label">Kandida Annatant</span>
+        <span class="dgi-metric-label"><%= t("ajan.portal.candidates_pending") %></span>
       </div>
     </div>
     <div class="dgi-metric-card">
       <div class="dgi-metric-icon dgi-metric-icon--purple"><i class="ri-alarm-warning-line"></i></div>
       <div class="dgi-metric-data">
         <span class="dgi-metric-num"><%= cep_disputes %></span>
-        <span class="dgi-metric-label">Konfli Ouvè</span>
+        <span class="dgi-metric-label"><%= t("ajan.portal.disputes_open") %></span>
       </div>
     </div>
   <% else %>
@@ -154,7 +154,7 @@
       <div class="dgi-metric-icon dgi-metric-icon--blue"><i class="ri-qr-scan-line"></i></div>
       <div class="dgi-metric-data">
         <span class="dgi-metric-num"><%= today_scans %></span>
-        <span class="dgi-metric-label">Eskanaj Jodi a</span>
+        <span class="dgi-metric-label"><%= t("ajan.portal.scans_today") %></span>
       </div>
     </div>
   <% end %>

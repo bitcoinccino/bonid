@@ -1,36 +1,56 @@
 <%# app/views/ajan/settings/edit.html.erb %>
-<% content_for(:title, "Pòtay Ajan — Paramèt") %>
+<% content_for(:title, t("ajan.portal.settings_title")) %>
 
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
   <div>
-    <h1 class="h3 fw-bold mb-1">Paramèt</h1>
-    <p class="text-muted mb-0">Jere kont ou</p>
+    <h1 class="h3 fw-bold mb-1"><%= t("ajan.portal.settings_title") %></h1>
+    <p class="text-muted mb-0"><%= t("ajan.portal.settings_sub") %></p>
   </div>
 </div>
 
 <div class="card border-0 shadow-sm" style="max-width: 560px;">
   <div class="card-body p-4">
     <h5 class="fw-bold mb-1">
-      <i class="ri-mail-line me-2 text-primary"></i>Chanje Imel
+      <i class="ri-mail-line me-2" style="color:#525D70"></i><%= t("ajan.portal.change_email") %>
     </h5>
     <p class="text-muted small mb-4">
-      Imel sa a se kote w ap resevwa kòd yon fwa pou konekte nan pòtay la.
+      <%= t("ajan.portal.change_email_sub") %>
     </p>
 
     <%= form_with url: ajan_settings_path, method: :patch, local: true, scope: :user do |f| %>
       <div class="mb-3">
-        <label class="form-label small fw-semibold text-uppercase text-muted">Imel Aktyèl</label>
+        <label class="form-label small fw-semibold text-uppercase text-muted"><%= t("ajan.portal.current_email") %></label>
         <input type="email" class="form-control" value="<%= @agent.email %>" disabled>
       </div>
 
       <div class="mb-4">
-        <label for="user_email" class="form-label small fw-semibold text-uppercase text-muted">Nouvo Imel</label>
-        <%= f.email_field :email, class: "form-control", required: true, autocomplete: "email", placeholder: "nouvo.imel@egzanp.ht" %>
+        <label for="user_email" class="form-label small fw-semibold text-uppercase text-muted"><%= t("ajan.portal.new_email") %></label>
+        <%= f.email_field :email, class: "form-control", required: true, autocomplete: "email", placeholder: t("ajan.portal.new_email_ph") %>
       </div>
 
       <div class="d-flex justify-content-end gap-2">
-        <%= link_to "Anile", ajan_tablo_path, class: "btn btn-outline-secondary" %>
-        <%= f.submit "Chanje Imel", class: "btn btn-primary" %>
+        <%= link_to t("ajan.portal.cancel"), ajan_tablo_path, class: "btn btn-outline-secondary" %>
+        <%= f.submit t("ajan.portal.change_email"), class: "btn btn-primary" %>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<%# Language: same preferred_locale as the navbar switch and the citizen account %>
+<div class="card border-0 shadow-sm mt-4" style="max-width: 560px;">
+  <div class="card-body p-4">
+    <h5 class="fw-bold mb-1">
+      <i class="ri-global-line me-2" style="color:#525D70"></i><%= t("ajan.portal.language") %>
+    </h5>
+    <p class="text-muted small mb-4"><%= t("ajan.portal.language_sub") %></p>
+    <%= form_with url: ajan_settings_path, method: :patch, local: true, scope: :user do |f| %>
+      <div class="mb-4">
+        <%= f.label :preferred_locale, t("ajan.portal.language"), class: "form-label small fw-semibold text-uppercase text-muted" %>
+        <%= f.select :preferred_locale, [ [ "Kreyòl Ayisyen", "ht" ], [ "Français", "fr" ], [ "English", "en" ] ],
+                     { selected: @agent.portal_locale }, class: "form-select" %>
+      </div>
+      <div class="d-flex justify-content-end">
+        <%= f.submit t("ajan.portal.save"), class: "btn btn-primary" %>
       </div>
     <% end %>
   </div>

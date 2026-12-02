@@ -16,10 +16,10 @@ module Ajan
       @otp  = params[:otp]
       @email_product = "bonid"
 
-      mail(
-        to: @user.email,
-        subject: "Pòtay Ajan: Kòd Koneksyon Ou"
-      )
+      # In the agent's saved language (same preferred_locale as the portal)
+      I18n.with_locale(@user.portal_locale) do
+        mail(to: @user.email, subject: t("ajan.portal.mail_subject"))
+      end
     end
   end
 end

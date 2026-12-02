@@ -3,7 +3,7 @@
     and partner_portal/guidelines_acceptance so the review-and-acknowledge
     UX is identical across every BonID surface that gates access behind a
     signed oath. %>
-<% content_for(:title) { "Sèman Ajan — BonID" } %>
+<% content_for(:title) { t("ajan.portal.oath_page_title") } %>
 
 <div class="ajan-oath-page">
   <nav class="ajan-oath-topbar">
@@ -11,9 +11,10 @@
       <div class="ajan-oath-brand">
         <div class="ajan-oath-monogram">B</div>
         <span class="ajan-oath-brand-sep"></span>
-        <span class="ajan-oath-brand-text">Pòtay Ajan</span>
+        <span class="ajan-oath-brand-text"><%= t("ajan.portal.portal_name") %></span>
       </div>
       <div class="ajan-oath-user">
+        <%= render "partner_portal/shared/navbars/language_switch" %>
         <% has_photo = @agent&.photo&.attached? rescue false %>
         <% if has_photo %>
           <%= image_tag url_for(@agent.photo), class: "ajan-oath-user-avatar" %>
@@ -33,10 +34,10 @@
 
     <div class="ballot-head text-center">
       <h1 class="ballot-title">
-        <i class="ri-quill-pen-line me-2"></i>Sèman Ajan BonID
+        <i class="ri-quill-pen-line me-2"></i><%= t("ajan.portal.oath_title") %>
       </h1>
       <p class="ballot-subtitle mb-0">
-        Anvan w ka itilize Pòtay Ajan an, li atansyon e siyen.
+        <%= t("ajan.portal.oath_sub") %>
       </p>
     </div>
 
@@ -71,7 +72,7 @@
               <div>
                 <strong class="ajan-oath-partner-name"><%= @partner.name %></strong>
                 <span class="ajan-oath-partner-meta">
-                  Sektè <%= (@partner.department_sector || @partner.sector).to_s.upcase.presence || "N/A" %>
+                  <%= t("ajan.portal.sector", sector: (@partner.department_sector || @partner.sector).to_s.upcase.presence || "N/A") %>
                   &middot;
                   <%= @agent&.full_name || @agent&.email %>
                 </span>
@@ -117,7 +118,7 @@
                 </div>
               </div>
               <div class="oath-gl-read-indicator d-none" id="oath-gl-read-<%= key %>">
-                <i class="ri-check-line"></i> Li
+                <i class="ri-check-line"></i> <%= t("ajan.portal.oath_read") %>
               </div>
             </div>
           <% end %>
@@ -127,7 +128,7 @@
         <div class="text-center mt-3 mb-4">
           <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" id="oathGlExpandAll">
             <i class="ri-expand-up-down-line me-1"></i>
-            Louvri tout seksyon
+            <%= t("ajan.portal.oath_expand_all") %>
           </button>
         </div>
 
@@ -141,24 +142,20 @@
           <div class="oath-signature">
 
             <label class="form-check-label oath-signature__label" for="oath_accepted">
-              Mwen, <strong><%= @agent&.full_name || @agent&.email %></strong>, deklare
-              solanèlman ke mwen li epi mwen aksepte sèman Ajan BonID la.
-              Mwen angaje m pou m respekte li nan tout travay mwen kòm ajan
-              <strong><%= @partner&.name %></strong>.
-              <strong>Mwen siyen sèman sa a ak siyati BonID mwen an.</strong>
+              <%= t("ajan.portal.oath_declaration_html", name: @agent&.full_name || @agent&.email, partner: @partner&.name) %>
             </label>
 
             <div class="oath-bonid-card mt-3">
               <div class="oath-bonid-card__source">
                 <i class="ri-verified-badge-fill"></i>
-                Siyati sa a soti nan <strong>BonID</strong> ou
+                <%= t("ajan.portal.oath_sig_source_html") %>
               </div>
               <div class="d-flex align-items-end gap-3 flex-wrap">
                 <div class="oath-bonid-card__signature">
                   <% if @bonid_submission&.signature&.attached? %>
                     <%= image_tag @bonid_submission.signature.variant(resize_to_limit: [ 420, 160 ]),
                                   class: "oath-bonid-card__signature-img",
-                                  alt: "Siyati #{@agent&.full_name}" %>
+                                  alt: t("ajan.portal.oath_sig_alt", name: @agent&.full_name) %>
                   <% else %>
                     <div class="oath-bonid-card__script"><%= @agent&.full_name %></div>
                   <% end %>
@@ -175,9 +172,9 @@
                   <div class="text-center">
                     <img src="data:image/png;base64,<%= @bonid_submission.secure_qr_png_base64 %>"
                          style="width: 72px; height: 72px;"
-                         alt="QR Verifikasyon">
+                         alt="<%= t("ajan.portal.oath_qr_alt") %>">
                     <br>
-                    <small class="oath-bonid-card__qr-label">Verifye</small>
+                    <small class="oath-bonid-card__qr-label"><%= t("ajan.portal.oath_verify") %></small>
                   </div>
                 <% end %>
               </div>
@@ -188,7 +185,7 @@
                      class="form-check-input" required
                      onchange="document.getElementById('oath_submit').disabled = !this.checked;">
               <label class="form-check-label oath-signature__confirm-label" for="oath_accepted">
-                Mwen konfime siyati BonID mwen an anwo a e mwen aksepte sèman an
+                <%= t("ajan.portal.oath_confirm") %>
                 <span class="text-danger">*</span>
               </label>
             </div>
@@ -199,14 +196,14 @@
               which browsers silently unwrap and would break this submit. %>
           <div class="ajan-oath-actions ajan-oath-actions--submit">
             <button type="submit" id="oath_submit" class="ajan-oath-btn ajan-oath-btn--primary" disabled>
-              <i class="ri-quill-pen-line me-1"></i> Siyen ak kontinye
+              <i class="ri-quill-pen-line me-1"></i> <%= t("ajan.portal.oath_sign") %>
             </button>
           </div>
         <% end %>
 
         <div class="ajan-oath-actions ajan-oath-actions--logout">
           <%= button_to destroy_agent_session_path, method: :delete, class: "ajan-oath-btn ajan-oath-btn--secondary", form: { style: "display:inline;" } do %>
-            <i class="ri-logout-box-r-line me-1"></i> Refize ak dekonekte
+            <i class="ri-logout-box-r-line me-1"></i> <%= t("ajan.portal.oath_refuse") %>
           <% end %>
         </div>
 
@@ -565,8 +562,8 @@
             if (allOpen) { bsCollapse.hide(); } else { bsCollapse.show(); }
           });
           this.innerHTML = allOpen
-            ? '<i class="ri-expand-up-down-line me-1"></i> Louvri tout seksyon'
-            : '<i class="ri-contract-up-down-line me-1"></i> Fèmen tout seksyon';
+            ? '<i class="ri-expand-up-down-line me-1"></i> ' + <%= raw t("ajan.portal.oath_expand_all").to_json %>
+            : '<i class="ri-contract-up-down-line me-1"></i> ' + <%= raw t("ajan.portal.oath_collapse_all").to_json %>;
         });
       }
     }

@@ -10,7 +10,7 @@
       <button class="btn d-lg-none text-white sidebar-toggle-btn"
               type="button"
               onclick="document.dispatchEvent(new CustomEvent('partner-sidebar:toggle'))"
-              aria-label="Toggle sidebar">
+              aria-label="<%= t("ajan.portal.toggle_sidebar") %>">
         <i class="ri-menu-line ri-xl"></i>
       </button>
 
@@ -44,17 +44,18 @@
               <%= abbr_match ? partner_name.sub(abbr_match[0], "").strip : partner_name %>
             </span>
             <span style="color: rgba(255,255,255,0.5); font-size: 11px; font-weight: 600; letter-spacing: 0.05em;">
-              <%= abbr_match ? "#{abbr_match[1]} · AJAN" : "AJAN" %>
+              <%= abbr_match ? "#{abbr_match[1]} · #{t("ajan.portal.agent_badge")}" : t("ajan.portal.agent_badge") %>
             </span>
           </div>
         </div>
       <% end %>
     </div>
 
-    <%# Right side: greeting + dropdown %>
+    <%# Right side: language, greeting + dropdown %>
     <div class="d-flex align-items-center gap-3">
+      <%= render "partner_portal/shared/navbars/language_switch" %>
       <span class="d-none d-md-inline" style="font-size: 0.82rem; color: rgba(255,255,255,0.7);">
-        Byenveni, <strong style="color: #fff;"><%= ajan_user&.first_name.presence || ajan_user&.full_name || "Ajan" %></strong>
+        <%= t("ajan.portal.welcome") %> <strong style="color: #fff;"><%= ajan_user&.first_name.presence || ajan_user&.full_name || t("ajan.portal.agent") %></strong>
       </span>
 
       <div class="dropdown partner-admin-dropdown">
@@ -80,8 +81,8 @@
         </a>
         <ul class="dropdown-menu dropdown-menu-end mt-2 shadow-sm partner-admin-menu" aria-labelledby="ajanDropdown">
           <li class="px-3 py-2 border-bottom">
-            <div class="fw-semibold"><%= ajan_user&.full_name.presence || "Ajan" %></div>
-            <small class="text-muted"><%= current_partner&.name || "Ajan" %></small>
+            <div class="fw-semibold"><%= ajan_user&.full_name.presence || t("ajan.portal.agent") %></div>
+            <small class="text-muted"><%= current_partner&.name || t("ajan.portal.agent") %></small>
             <% if ajan_user&.bonid.present? %>
               <div class="mt-1" style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #64748B;">
                 <%= mask_bonid(ajan_user.bonid) %>
@@ -90,13 +91,13 @@
           </li>
           <li>
             <%= link_to ajan_tablo_path, class: "dropdown-item" do %>
-              <i class="ri-dashboard-line me-2"></i> Tablo
+              <i class="ri-dashboard-line me-2"></i> <%= t("ajan.portal.nav_dashboard") %>
             <% end %>
           </li>
           <li><hr class="dropdown-divider"></li>
           <li>
             <%= button_to destroy_agent_session_path, method: :delete, class: "dropdown-item text-danger" do %>
-              <i class="ri-logout-box-r-line me-2"></i> Dekonekte
+              <i class="ri-logout-box-r-line me-2"></i> <%= t("ajan.portal.log_out") %>
             <% end %>
           </li>
         </ul>

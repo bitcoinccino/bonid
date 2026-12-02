@@ -1,0 +1,86 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Agent Portal pages after sign-in, in Kreyòl, French and English, plus the
+# navbar language switch (saved as the agent's preferred_locale).
+RSpec.describe "Agent Portal languages", type: :request do
+  let(:partner) do
+    create(:partner, name: "Zelltest", sector: "fintech", department_sector: "fintech", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Fintech", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let!(:agent) { create(:user, :verified, partner: partner, preferred_locale: "ht").tap { |u| u.add_role(:partner_agent) } }
+
+  def sign_in_agent
+    code = nil
+    allow_any_instance_of(CitizenOtpService).to receive(:generate!).and_wrap_original { |m, *a, **k| code = m.call(*a, **k) }
+    post ajan_otp_sign_in_path, params: { agent: { email: agent.email } }
+    post ajan_verify_otp_path, params: { otp: code }
+  end
+
+  def body = CGI.unescapeHTML(response.body)
+
+  it "shows the oath in the agent's language, with the language switch" do
+    sign_in_agent
+    get ajan_oath_path(lang: "fr")
+    expect(body).to include("Serment de l'agent BonID", "Intégrité et honnêteté", "Signer et continuer", "pp-lang-toggle")
+    expect(body).not_to include("translation missing", "Siyen ak kontinye")
+
+    get ajan_oath_path(lang: "en")
+    expect(body).to include("BonID agent oath", "Data privacy", "Refuse and sign out")
+  end
+
+  {
+    "fr" => [ "Vérifier un citoyen", "Scans aujourd'hui", "Statistiques", "Changer d'e-mail", "Saisie manuelle" ],
+    "en" => [ "Verify a citizen", "Scans today", "Stats", "Change email", "Manual entry" ],
+    "ht" => [ "Verifye Sitwayen", "Eskanaj Jodi a", "Analitik", "Chanje Imel", "Antre alamen" ]
+  }.each do |lang, (scan_card, metric, stats_nav, settings_card, manual)|
+    it "renders every page in #{lang}" do
+      sign_in_agent
+      post ajan_oath_accept_path, params: { confirmed: "1" }
+
+      get ajan_tablo_path(lang: lang)
+      expect(response).to have_http_status(:ok)
+      expect(body).to include(scan_card, metric, stats_nav, "Powered by")
+
+      get ajan_analytics_path(lang: lang)
+      expect(response).to have_http_status(:ok)
+      get ajan_settings_path(lang: lang)
+      expect(body).to include(settings_card, "Kreyòl Ayisyen")
+      get ajan_scans_path(lang: lang)
+      expect(body).to include(manual)
+
+      [ ajan_tablo_path(lang: lang), ajan_analytics_path(lang: lang), ajan_settings_path(lang: lang), ajan_scans_path(lang: lang) ].each do |path|
+        get path
+        expect(response.body).not_to include("translation missing"), path
+      end
+    end
+  end
+
+  it "saves the language from the navbar switch and from Settings" do
+    sign_in_agent
+    post ajan_oath_accept_path, params: { confirmed: "1" }
+
+    get ajan_tablo_path(lang: "en")
+    expect(agent.reload.preferred_locale).to eq("ht") # a plain ?lang= link doesn't save
+
+    get ajan_tablo_path(lang: "fr", remember_lang: 1)
+    expect(response.location).not_to include("remember_lang")
+    expect(agent.reload.preferred_locale).to eq("fr")
+
+    patch ajan_settings_path, params: { user: { preferred_locale: "en" } }
+    expect(agent.reload.preferred_locale).to eq("en")
+    follow_redirect!
+    # The agent layout shows flash toasts (it never did before)
+    expect(body).to include("bonid-toast-success", "Language saved.")
+  end
+
+  it "sends the sign-in code email in the agent's saved language" do
+    agent.update_column(:preferred_locale, "fr")
+    mail = Ajan::AjanMailer.with(user: agent, otp: "123456").otp_login
+    expect(mail.subject).to eq("Portail Agent : votre code de connexion")
+    expect(mail.text_part.body.to_s).to include("Bonjour", "123456", "support@verifyem.ht")
+    expect(mail.html_part.body.to_s).not_to include("translation missing")
+  end
+end
