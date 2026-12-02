@@ -24,7 +24,7 @@ module PartnerPortal
           # signed in here and reached the portal ("You are already signed in").
           sign_out(resource_name)
           return redirect_to new_partner_admin_session_path,
-                             alert: "⚠️ This account is not authorized as a Partner Admin."
+                             alert: t("partner_portal.signin.not_authorized")
         end
 
         set_flash_message!(:notice, :signed_in)
@@ -33,13 +33,13 @@ module PartnerPortal
 
       rescue ::StandardError => e
         Rails.logger.error("❌ PartnerAdmin sign-in failed: #{e.class} - #{e.message}")
-        redirect_to new_partner_admin_session_path, alert: "Invalid credentials."
+        redirect_to new_partner_admin_session_path, alert: t("partner_portal.signin.invalid_credentials")
       end
 
       # === DELETE /partner_admins/sign_out ===
       def destroy
         signed_out = sign_out(resource_name)
-        flash[:notice] = "Signed out successfully." if signed_out
+        flash[:notice] = t("devise.sessions.signed_out") if signed_out
         redirect_to after_sign_out_path_for(resource_name)
       end
 

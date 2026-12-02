@@ -1,45 +1,41 @@
-<!-- app/views/partner_portal/partner_admin/passwords/edit.html.erb -->
-<div class="auth-card">
-  <h1 class="h4 fw-bold mb-3 text-center">Choose a New Password</h1>
-  <p class="text-muted text-center mb-4">
-    Enter your new password below to finish resetting your account.
-  </p>
+<%# app/views/partner_portal/partner_admins/passwords/edit.html.erb
+    New password (from the reset email), in the partner sign-in look. %>
+<% s = ->(key) { t("partner_portal.signin.#{key}") } %>
+<% content_for :title, s.(:edit_page_title) %>
+<% content_for :auth_left do %>
+  <%= render "partner_portal/partner_admins/shared/signin_left" %>
+<% end %>
 
-  <%= form_for(resource, as: resource_name, url: password_path(resource_name),
-               html: { method: :put, data: { turbo: false } }) do |f| %>
+<div class="login-card">
+  <div class="auth-brand text-center mb-4">
+    <h1 class="auth-brand-title"><%= s.(:edit_title) %></h1>
+    <p class="auth-brand-sub"><%= s.(:edit_sub) %></p>
+  </div>
 
-    <%= f.hidden_field :reset_password_token %>
-
-    <div class="mb-3">
-      <%= f.label :password, "New Password", class: "form-label fw-semibold" %>
-      <%= f.password_field :password, autofocus: true, autocomplete: "new-password",
-          class: "form-control form-control-lg", placeholder: "Enter new password" %>
+  <% if resource.errors.any? %>
+    <div class="pp-signin-errors" role="alert">
+      <ul><% resource.errors.full_messages.each do |msg| %><li><%= msg %></li><% end %></ul>
     </div>
-
-    <div class="mb-3">
-      <%= f.label :password_confirmation, "Confirm Password", class: "form-label fw-semibold" %>
-      <%= f.password_field :password_confirmation, autocomplete: "new-password",
-          class: "form-control form-control-lg", placeholder: "Confirm new password" %>
-    </div>
-
-    <%= f.submit "Update Password", class: "btn btn-primary w-100 fw-semibold" %>
   <% end %>
 
-  <div class="text-center mt-3">
-    <%= link_to "Back to Login", new_partner_admin_session_path, class: "text-muted" %>
-  </div>
+  <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :put, data: { turbo: false } }) do |f| %>
+    <%= f.hidden_field :reset_password_token %>
+    <div class="form-floating mb-3">
+      <%= f.password_field :password, autofocus: true, required: true, minlength: 8, autocomplete: "new-password",
+                           placeholder: s.(:new_password), class: "form-control" %>
+      <%= f.label :password, s.(:new_password) %>
+    </div>
+    <div class="form-floating mb-3">
+      <%= f.password_field :password_confirmation, required: true, minlength: 8, autocomplete: "new-password",
+                           placeholder: s.(:confirm_password), class: "form-control" %>
+      <%= f.label :password_confirmation, s.(:confirm_password) %>
+    </div>
+    <%= f.submit s.(:edit_submit), class: "btn btn-haitian-primary w-100 mt-2" %>
+  <% end %>
+
+  <p class="pp-signin-agent mt-4">
+    <%= link_to new_partner_admin_session_path do %><i class="ri-arrow-left-line me-1" aria-hidden="true"></i><%= s.(:back) %><% end %>
+  </p>
 </div>
 
-
-<style>
-  body {
-    background: linear-gradient(180deg, #00209F 0%, #032B77 60%, #f8f9fa 100%);
-  }
-  .btn-primary {
-    background-color: #00209F;
-    border: none;
-  }
-  .btn-primary:hover {
-    background-color: #032B77;
-  }
-</style>
+<%= render "partner_portal/partner_admins/shared/signin_styles" %>
