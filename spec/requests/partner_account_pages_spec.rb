@@ -83,3 +83,25 @@ RSpec.describe "Partner account pages", type: :request do
     end
   end
 end
+
+RSpec.describe "Partner navbar language switch", type: :request do
+  let(:partner) do
+    create(:partner, name: "Banque Test", sector: "finance", department_sector: "commercial_bank", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Bank", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, first_name: "Ana", guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+  before { sign_in admin, scope: :partner_admin }
+
+  it "offers all three languages and keeps the choice" do
+    get partner_portal_dashboard_path(lang: "fr")
+    body = CGI.unescapeHTML(response.body)
+    expect(body).to include("pp-lang-toggle", "Kreyòl Ayisyen", "Français", "English", "Bienvenue,", "Mon profil", "Se déconnecter")
+    expect(body).to include("lang=ht", "lang=en")
+
+    get partner_portal_team_index_path
+    expect(response.body).to include("Équipe")
+  end
+end

@@ -24,7 +24,9 @@ RSpec.describe "Partner team page", type: :request do
     get partner_portal_team_index_path(lang: "fr")
     expect(response).to have_http_status(:ok)
     body = response.body
-    expect(body).to include("Équipe", "Membres", "Inviter un membre", "Ana Admin", "Paul Agent", "Administrateur", "Agent", "Vous")
+    expect(body).to include("Équipe", "Membres", "Ana Admin", "Paul Agent", "Administrateur", "Agent", "Vous")
+    expect(body).to match(%r{</i>\s*Inviter\s*</a>})
+    expect(body).not_to include("Inviter un membre")
     expect(body).not_to include("Ajan Bank", "Kesye", "Agent bancaire", "Caissier", "translation missing")
     expect(body).to include(suspend_partner_portal_team_path(agent), partner_portal_team_path(agent))
   end
