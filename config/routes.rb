@@ -1023,6 +1023,11 @@ end
     # Factures for completed top-ups (Credits & Billing → Payments)
     resources :invoices, only: [ :show ]
 
+    # My profile (the signed-in person; the organization is partner_admin/profile)
+    resource :account, only: [ :show, :update ], controller: "account" do
+      patch :password, on: :member
+    end
+
     # Credit Wallet (prepaid top-up)
     resource :credits, only: [ :show ], controller: "credits" do
       post :top_up, on: :member

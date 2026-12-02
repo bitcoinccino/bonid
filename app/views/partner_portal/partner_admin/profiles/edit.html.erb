@@ -1,181 +1,127 @@
-<%# app/views/partner_portal/partner_admin/profiles/edit.html.erb %>
+<%# app/views/partner_portal/partner_admin/profiles/edit.html.erb
+    Organization: logo, description, contact details and the registered
+    address (printed on invoices), all kept current by the partner. Name,
+    email and sector aren't on this page and can't be changed from it. %>
 
-<div class="bongouv-dashboard">
-  <div class="container-fluid py-4">
-    <div class="row">
-      <div class="col-12">
+<div class="st-page">
+  <header class="st-header">
+    <h1 class="st-title"><i class="ri-building-line" aria-hidden="true"></i>Organization</h1>
+    <p class="st-subtitle">How your organization appears to citizens and to BonID.</p>
+  </header>
 
-        <%# Header %>
-        <div class="bongouv-section-header mb-4">
-          <div>
-            <h2 class="bongouv-section-title"><i class="ri-user-settings-line me-2" aria-hidden="true"></i>Modifye Pwofil</h2>
-            <p style="font-size: 0.75rem; color: #4b5563; margin: 4px 0 0;">Mete ajou enfòmasyon òganizasyon ou</p>
-          </div>
-          <%= link_to partner_portal_dashboard_path, class: "bongouv-btn bongouv-btn--primary" do %>
-            <i class="ri-arrow-left-line me-1"></i> Dashboard
-          <% end %>
-        </div>
+  <div class="st-layout">
+    <nav class="st-nav" aria-label="Organization sections">
+      <a href="#public" class="st-nav-link"><i class="ri-image-line" aria-hidden="true"></i>Logo &amp; description</a>
+      <a href="#contact" class="st-nav-link"><i class="ri-contacts-line" aria-hidden="true"></i>Contact</a>
+      <a href="#address" class="st-nav-link"><i class="ri-map-pin-line" aria-hidden="true"></i>Address<% unless @address_on_file %><span class="st-dot" title="Not added yet"></span><% end %></a>
+      <% if @partner.sector == "law_enforcement" %>
+        <a href="#unit" class="st-nav-link"><i class="ri-shield-user-line" aria-hidden="true"></i>Unit</a>
+      <% end %>
+      <span class="st-nav-sep" aria-hidden="true"></span>
+      <%= link_to partner_portal_settings_path, class: "st-nav-link st-nav-link--out" do %><i class="ri-settings-3-line" aria-hidden="true"></i>Settings<i class="ri-arrow-right-up-line st-nav-out" aria-hidden="true"></i><% end %>
+    </nav>
 
-        <%# Profile Form %>
-        <%= simple_form_for @partner,
-              url: partner_portal_partner_admin_profile_path,
-              method: :patch,
-              html: {
-                multipart: true,
-                class: "profile-edit-form"
-              } do |f| %>
-
-          <%# Section 1: Organization Info %>
-          <div class="bongouv-form-card">
-            <div class="bongouv-form-card__header">
-              <i class="ri-building-line me-2"></i> Enfòmasyon Òganizasyon
-            </div>
-            <div class="bongouv-form-card__body">
-              <div class="row">
-                <%# Logo Upload %>
-                <div class="col-md-4 mb-4">
-                  <label class="bongouv-label">Logo</label>
-                  <div class="bongouv-logo-upload">
-                    <% if @partner.logo.attached? %>
-                      <%= image_tag @partner.logo.variant(resize_to_limit: [120, 120]),
-                                    class: "rounded-circle mb-3 shadow-sm",
-                                    style: "width: 100px; height: 100px; object-fit: cover;" %>
-                    <% else %>
-                      <div class="bongouv-logo-placeholder">
-                        <i class="ri-image-add-line ri-2x"></i>
-                      </div>
-                    <% end %>
-                    <%= f.file_field :logo,
-                        accept: "image/png,image/jpeg,image/jpg,image/webp",
-                        class: "form-control form-control-sm" %>
-                    <small class="text-muted d-block mt-2">PNG, JPG (max 2MB)</small>
-                  </div>
-                </div>
-
-                <%# Name & Contact %>
-                <div class="col-md-8">
-                  <div class="row">
-                    <div class="col-12 mb-3">
-                      <span class="bongouv-label d-block">Non Òganizasyon</span>
-                      <div class="pf-locked"><%= @partner.name %></div>
-                    </div>
-                    <div class="col-md-6 mb-3">
-                      <%= f.input :contact_person,
-                          label: "Kontak Prensipal",
-                          required: true,
-                          input_html: { class: "form-control rounded-3" } %>
-                    </div>
-                    <div class="col-md-6 mb-3">
-                      <%= f.input :phone_number,
-                          label: "Nimewo Telefòn",
-                          required: true,
-                          input_html: { placeholder: "+509 1234 5678", class: "form-control rounded-3" } %>
-                    </div>
-                  </div>
-                  <div class="row">
-                    <div class="col-md-6 mb-3">
-                      <span class="bongouv-label d-block">Imèl</span>
-                      <div class="pf-locked"><%= @partner.email %></div>
-                    </div>
-                    <div class="col-md-6 mb-3">
-                      <%= f.input :website,
-                          label: "Sit Wèb",
-                          required: false,
-                          input_html: { placeholder: "https://...", class: "form-control rounded-3" } %>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <%# Description %>
-              <div class="mb-0">
-                <%= f.label :description, "Deskripsyon", class: "bongouv-label" %>
-                <span class="text-danger">*</span>
-                <%= f.text_area :description,
-                    rows: 4,
-                    required: true,
-                    class: "form-control rounded-3",
-                    placeholder: "Dekri misyon òganizasyon ou..." %>
-                <small class="form-text text-muted">
-                  Deskripsyon sa a ede sitwayen konprann ki moun ou ye lè yo wè demann verifikasyon.
-                </small>
-              </div>
-            </div>
-          </div>
-
-          <%# Address fields %>
-          <div class="bongouv-form-card">
-            <div class="bongouv-form-card__header">
-              <i class="ri-map-pin-2-line me-2"></i> Adrès
-            </div>
-            <div class="bongouv-form-card__body">
-              <% address_lines = HaitianAddressFormat.lines_for(@partner.address) %>
-              <% if address_lines.any? %>
-                <address class="pf-locked mb-0" style="font-style: normal;"><% address_lines.each do |line| %><div><%= line %></div><% end %></address>
-              <% else %>
-                <div class="pf-locked text-muted">Pa gen adrès anrejistre.</div>
-              <% end %>
-            </div>
-          </div>
-
-          <%# Section 2: Unit Info (Law Enforcement only) %>
-          <% if @partner.sector == "law_enforcement" %>
-            <div class="bongouv-form-card">
-              <div class="bongouv-form-card__header">
-                <i class="ri-shield-user-line me-2"></i> Inite
-              </div>
-              <div class="bongouv-form-card__body">
-                <div class="row">
-                  <div class="col-md-6 mb-3">
-                    <%= f.input :unit_type,
-                        label: "Tip Inite",
-                        as: :select,
-                        collection: [
-                          ["UDMO - Patrouille Urbaine", "UDMO"],
-                          ["POLIFRONT - Securite Frontaliere", "POLIFRONT"],
-                          ["DCPJ - Police Judiciaire", "DCPJ"],
-                          ["USGPN - Garde Presidentielle", "USGPN"],
-                          ["BRI - Brigade d'Intervention", "BRI"],
-                          ["CIMO - Intervention Mobile", "CIMO"],
-                          ["Other", "other"]
-                        ],
-                        prompt: "Chwazi tip inite",
-                        input_html: { class: "form-select rounded-3" } %>
-                  </div>
-                  <div class="col-md-6 mb-3">
-                    <%= f.input :unit_name,
-                        label: "Non Inite",
-                        required: false,
-                        input_html: { placeholder: "ex: UDMO Delmas 33", class: "form-control rounded-3" } %>
-                  </div>
-                </div>
-                <div class="mb-3">
-                  <span class="bongouv-label d-block">Depatman/Sektè</span>
-                  <div class="pf-locked"><%= @partner.department_sector.presence&.upcase || "—" %></div>
-                </div>
-              </div>
-            </div>
-          <% end %>
-
-          <p class="text-muted small mb-0"><i class="ri-lock-line me-1" aria-hidden="true"></i>Non, imèl, adrès ak depatman/sektè verifye pa BonID. Pou chanje yo, kontakte sipò BonID.</p>
-
-          <%# Submit %>
-          <div class="d-flex justify-content-between align-items-center mt-4">
-            <%= link_to partner_portal_dashboard_path, class: "bongouv-btn bongouv-btn--primary" do %>
-              Anile
-            <% end %>
-            <%= f.button :submit, class: "bongouv-btn bongouv-btn--primary" do %>
-              <i class="ri-save-line me-2"></i> Anrejistre
-            <% end %>
+    <div class="st-sections">
+      <%= form_with model: @partner, url: partner_portal_partner_admin_profile_path, method: :patch,
+                    id: "organizationForm", class: "st-form", html: { multipart: true } do |f| %>
+        <% if @partner.errors.any? %>
+          <div class="st-errors" role="alert">
+            Please correct the following:
+            <ul><% @partner.errors.full_messages.each do |msg| %><li><%= msg %></li><% end %></ul>
           </div>
         <% end %>
 
-      </div>
+        <%# ── Logo & description ─────────────────────────────── %>
+        <section id="public" class="st-card" aria-labelledby="public-title">
+          <div class="st-card-head">
+            <h2 id="public-title" class="st-card-title">Logo &amp; description</h2>
+            <p class="st-card-sub">Citizens see these when you ask to verify them.</p>
+          </div>
+          <div class="st-grid">
+            <div class="st-field st-field--wide">
+              <%= f.label :logo, "Logo", class: "st-label" %>
+              <div class="st-logo">
+                <% if @partner.logo.attached? %>
+                  <%= image_tag @partner.logo.variant(resize_to_limit: [ 144, 144 ]), class: "st-logo-img", alt: "#{@partner.name} logo" %>
+                <% else %>
+                  <div class="st-logo-empty"><i class="ri-image-add-line" aria-hidden="true"></i></div>
+                <% end %>
+                <div class="st-field">
+                  <%= f.file_field :logo, accept: "image/png,image/jpeg,image/webp", class: "st-file", aria: { describedby: "logo-hint" } %>
+                  <span id="logo-hint" class="st-hint">PNG, JPG or WebP, up to 2 MB.</span>
+                </div>
+              </div>
+            </div>
+            <div class="st-field st-field--wide">
+              <%= f.label :description, "Description", class: "st-label" %>
+              <%= f.text_area :description, rows: 4, required: true, class: "st-input st-textarea",
+                              placeholder: "What your organization does…", aria: { describedby: "description-hint" } %>
+              <span id="description-hint" class="st-hint">Helps citizens understand who is asking to verify them.</span>
+            </div>
+          </div>
+        </section>
+
+        <%# ── Contact ─────────────────────────────────────────── %>
+        <section id="contact" class="st-card" aria-labelledby="contact-title">
+          <div class="st-card-head">
+            <h2 id="contact-title" class="st-card-title">Contact</h2>
+            <p class="st-card-sub">Who BonID contacts about your account.</p>
+          </div>
+          <div class="st-grid">
+            <div class="st-field">
+              <%= f.label :contact_person, "Contact person", class: "st-label" %>
+              <%= f.text_field :contact_person, class: "st-input", required: true, autocomplete: "name" %>
+            </div>
+            <div class="st-field">
+              <%= f.label :phone_number, "Phone", class: "st-label" %>
+              <%= f.telephone_field :phone_number, class: "st-input", required: true, autocomplete: "tel", placeholder: "+509" %>
+            </div>
+            <div class="st-field st-field--wide">
+              <%= f.label :website, "Website", class: "st-label" %>
+              <%= f.url_field :website, class: "st-input", placeholder: "https://", autocomplete: "url" %>
+            </div>
+          </div>
+        </section>
+
+        <%# ── Registered address: entered once, then locked (like a citizen's) ── %>
+        <section id="address" class="st-card" aria-labelledby="address-title">
+          <div class="st-card-head">
+            <h2 id="address-title" class="st-card-title">Registered address</h2>
+            <p class="st-card-sub">Printed on your invoices. Invoices already issued keep the address they were issued with.</p>
+          </div>
+          <%= render "partner_portal/shared/address_picker", f: f %>
+        </section>
+
+        <%# ── Unit (law enforcement only) ─────────────────────── %>
+        <% if @partner.sector == "law_enforcement" %>
+          <section id="unit" class="st-card" aria-labelledby="unit-title">
+            <div class="st-card-head">
+              <h2 id="unit-title" class="st-card-title">Unit</h2>
+            </div>
+            <div class="st-grid">
+              <div class="st-field">
+                <%= f.label :unit_type, "Unit type", class: "st-label" %>
+                <%= f.select :unit_type, [
+                      [ "UDMO - Patrouille Urbaine", "UDMO" ], [ "POLIFRONT - Sécurité Frontalière", "POLIFRONT" ],
+                      [ "DCPJ - Police Judiciaire", "DCPJ" ], [ "USGPN - Garde Présidentielle", "USGPN" ],
+                      [ "BRI - Brigade d'Intervention", "BRI" ], [ "CIMO - Intervention Mobile", "CIMO" ], [ "Other", "other" ]
+                    ], { include_blank: "Choose a unit type" }, class: "st-input" %>
+              </div>
+              <div class="st-field">
+                <%= f.label :unit_name, "Unit name", class: "st-label" %>
+                <%= f.text_field :unit_name, class: "st-input", placeholder: "e.g. UDMO Delmas 33" %>
+              </div>
+            </div>
+          </section>
+        <% end %>
+
+        <div class="st-savebar">
+          <span class="st-hint">Logo, description, contact details and address are saved together.</span>
+          <%= f.submit "Save changes", class: "st-btn st-btn--primary st-btn--save" %>
+        </div>
+      <% end %>
     </div>
   </div>
 </div>
 
-
-<style>
-  .pf-locked { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 9px 12px; font-size: 0.9rem; color: #334155; line-height: 1.5; }
-</style>
+<%= render "partner_portal/shared/settings_styles" %>

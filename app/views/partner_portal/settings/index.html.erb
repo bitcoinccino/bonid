@@ -1,191 +1,125 @@
-<%# app/views/partner_portal/settings/index.html.erb %>
+<%# app/views/partner_portal/settings/index.html.erb
+    Settings = how the account works: billing details (invoices) and webhooks.
+    Who the organization is lives on Organization; the signed-in person on My
+    profile. Team and API keys have their own pages (linked from the menu).
+    The signing-secret button submits its own small form (the `form`
+    attribute), since forms can't nest. %>
 
-<div class="container-fluid py-4">
-  <div class="row">
-    <div class="col-12">
+<div class="st-page">
+  <header class="st-header">
+    <h1 class="st-title"><i class="ri-settings-3-line" aria-hidden="true"></i>Settings</h1>
+    <p class="st-subtitle">Billing details for your invoices, and webhooks for your app.</p>
+  </header>
 
-      <div class="d-flex align-items-center mb-4">
-        <i class="ri-settings-3-line fs-3 text-haitian-blue me-3"></i>
-        <div>
-          <h4 class="fw-bold mb-0">Settings</h4>
-          <p class="text-muted small mb-0">Manage your partner account configuration</p>
-        </div>
-      </div>
+  <div class="st-layout">
+    <nav class="st-nav" aria-label="Settings sections">
+      <a href="#billing-details" class="st-nav-link"><i class="ri-file-text-line" aria-hidden="true"></i>Billing</a>
+      <a href="#webhooks" class="st-nav-link">
+        <i class="ri-webhook-line" aria-hidden="true"></i>Webhooks
+        <% if @partner.webhook_blocker.in?(%w[no_webhook_url no_webhook_secret]) %><span class="st-dot" title="Needs attention"></span><% end %>
+      </a>
+      <span class="st-nav-sep" aria-hidden="true"></span>
+      <%= link_to partner_portal_team_index_path, class: "st-nav-link st-nav-link--out" do %><i class="ri-team-line" aria-hidden="true"></i>Team<i class="ri-arrow-right-up-line st-nav-out" aria-hidden="true"></i><% end %>
+      <%= link_to partner_portal_api_keys_path, class: "st-nav-link st-nav-link--out" do %><i class="ri-key-line" aria-hidden="true"></i>API keys<i class="ri-arrow-right-up-line st-nav-out" aria-hidden="true"></i><% end %>
+      <%= link_to edit_partner_portal_partner_admin_profile_path, class: "st-nav-link st-nav-link--out" do %><i class="ri-building-line" aria-hidden="true"></i>Organization<i class="ri-arrow-right-up-line st-nav-out" aria-hidden="true"></i><% end %>
+    </nav>
 
-      <%= form_with model: @partner, url: partner_portal_setting_path(@partner), method: :patch, class: "needs-validation" do |f| %>
-
-        <%# Contact Information %>
-        <div class="card border-0 shadow-sm rounded-4 mb-4">
-          <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
-            <h6 class="fw-bold text-haitian-blue mb-0">
-              <i class="ri-contacts-line me-2"></i>Contact Information
-            </h6>
+    <div class="st-sections">
+      <%= form_with model: @partner, url: partner_portal_setting_path(@partner), method: :patch, id: "settingsForm", class: "st-form" do |f| %>
+        <%# ── Billing details: printed as the client on your invoices (factures) ── %>
+        <section id="billing-details" class="st-card" aria-labelledby="billing-title">
+          <div class="st-card-head">
+            <h2 id="billing-title" class="st-card-title">Billing details</h2>
+            <p class="st-card-sub">Printed as the client on your invoices. Add your NIF so you can claim TCA.</p>
           </div>
-          <div class="card-body px-4 pb-4">
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold">Contact Person</label>
-                <%= f.text_field :contact_person, class: "form-control form-control-sm rounded-3" %>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold">Email</label>
-                <%= f.email_field :email, class: "form-control form-control-sm rounded-3", readonly: true %>
-                <div class="form-text">Contact admin to change email</div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold">Phone</label>
-                <%= f.text_field :phone_number, class: "form-control form-control-sm rounded-3" %>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold">Website</label>
-                <%= f.url_field :website, class: "form-control form-control-sm rounded-3", placeholder: "https://" %>
-              </div>
+          <div class="st-grid">
+            <div class="st-field">
+              <%= f.label :billing_legal_name, "Legal name (raison sociale)", class: "st-label" %>
+              <%= f.text_field :billing_legal_name, class: "st-input", placeholder: @partner.name %>
+            </div>
+            <div class="st-field">
+              <%= f.label :nif, "NIF", class: "st-label" %>
+              <%= f.text_field :nif, class: "st-input #{'is-invalid' if @partner.errors[:nif].any?}",
+                               placeholder: "000-000-000-0", inputmode: "numeric", maxlength: 13,
+                               aria: { invalid: @partner.errors[:nif].any?.presence, describedby: ("nif-error" if @partner.errors[:nif].any?) } %>
+              <% if @partner.errors[:nif].any? %><span id="nif-error" class="st-error">NIF <%= @partner.errors[:nif].first %></span><% end %>
+            </div>
+            <div class="st-field st-field--wide">
+              <span class="st-label">Address on your invoices</span>
+              <% address_lines = HaitianAddressFormat.lines_for(@partner.address) %>
+              <% if address_lines.any? %>
+                <address class="st-address"><% address_lines.each do |line| %><span><%= line %></span><% end %></address>
+                <span class="st-hint">Your organization's registered address, in the standard Haitian format. <%= link_to "Edit on Organization", edit_partner_portal_partner_admin_profile_path(anchor: "address"), class: "st-link" %></span>
+              <% else %>
+                <div class="st-empty">No address on file yet. <%= link_to "Add your registered address", edit_partner_portal_partner_admin_profile_path(anchor: "address"), class: "st-link" %> on the Organization page.</div>
+              <% end %>
             </div>
           </div>
-        </div>
+        </section>
 
-        <%# Billing details: printed as the client on your invoices (factures) %>
-        <div class="card border-0 shadow-sm rounded-4 mb-4" id="billing-details">
-          <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
-            <h6 class="fw-bold text-haitian-blue mb-0">
-              <i class="ri-file-text-line me-2"></i>Billing Details
-            </h6>
-            <div class="form-text">Printed as the client on your invoices. Add your NIF so you can claim TCA.</div>
+        <%# ── Webhooks: URL (saved with the form) + signing secret (own buttons) ── %>
+        <section id="webhooks" class="st-card" aria-labelledby="webhooks-title">
+          <div class="st-card-head">
+            <h2 id="webhooks-title" class="st-card-title">Webhooks</h2>
+            <p class="st-card-sub">BonID sends a POST to your app for scan events and consent updates.</p>
           </div>
-          <div class="card-body px-4 pb-4">
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold" for="partner_billing_legal_name">Legal name (raison sociale)</label>
-                <%= f.text_field :billing_legal_name, class: "form-control form-control-sm rounded-3", placeholder: @partner.name %>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold" for="partner_nif">NIF</label>
-                <%= f.text_field :nif, class: "form-control form-control-sm rounded-3 #{'is-invalid' if @partner.errors[:nif].any?}",
-                                 placeholder: "000-000-000-0", inputmode: "numeric", maxlength: 13 %>
-                <% if @partner.errors[:nif].any? %><div class="invalid-feedback d-block">NIF <%= @partner.errors[:nif].first %></div><% end %>
-              </div>
-              <div class="col-12">
-                <span class="form-label small fw-semibold d-block">Address on your invoices</span>
-                <% address_lines = HaitianAddressFormat.lines_for(@partner.address) %>
-                <% if address_lines.any? %>
-                  <address class="small mb-0" style="font-style: normal; line-height: 1.5;">
-                    <% address_lines.each do |line| %><div><%= line %></div><% end %>
-                  </address>
+
+          <% if (blocker = @partner.webhook_blocker).in?(%w[no_webhook_url no_webhook_secret]) %>
+            <% held = PartnerWebhookBacklogJob.backlog_for(@partner).count %>
+            <div class="st-alert" role="status">
+              <i class="ri-alert-line" aria-hidden="true"></i>
+              <div>
+                <% if blocker == "no_webhook_url" %>
+                  Without a webhook URL, you won't know when a citizen revokes access.
                 <% else %>
-                  <div class="small text-muted">No address on file. Contact BonID support to add your registered address.</div>
+                  Webhooks are paused until you create a signing secret below.
                 <% end %>
-                <div class="form-text">Your organization's registered address, in the standard Haitian format.</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <%# Webhook Configuration %>
-        <div class="card border-0 shadow-sm rounded-4 mb-4">
-          <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
-            <h6 class="fw-bold text-haitian-blue mb-0">
-              <i class="ri-webhook-line me-2"></i>Webhook Configuration
-            </h6>
-          </div>
-          <div class="card-body px-4 pb-4">
-            <div class="row g-3">
-              <div class="col-12">
-                <label class="form-label small fw-semibold">Webhook URL</label>
-                <%= f.url_field :webhook_url, class: "form-control form-control-sm rounded-3", placeholder: "https://your-app.com/webhooks/bonid" %>
-                <div class="form-text">We'll send POST requests here for scan events and consent updates</div>
-                <% if (blocker = @partner.webhook_blocker).in?(%w[no_webhook_url no_webhook_secret]) %>
-                  <% held = PartnerWebhookBacklogJob.backlog_for(@partner).count %>
-                  <div class="alert alert-warning small py-2 px-3 mt-2 mb-0 rounded-3">
-                    <i class="ri-alert-line me-1"></i>
-                    <% if blocker == "no_webhook_url" %>
-                      Without a webhook URL, you won't know when a citizen revokes access.
-                    <% else %>
-                      Webhooks are paused until you <a href="#webhook-secret" class="alert-link">create a signing secret</a> below.
-                    <% end %>
-                    <% if held.positive? %>
-                      <strong><%= held %> <%= "update".pluralize(held) %> waiting</strong> — sent automatically once this is fixed.
-                    <% end %>
-                  </div>
+                <% if held.positive? %>
+                  <strong><%= held %> <%= "update".pluralize(held) %> waiting</strong>, sent automatically once this is fixed.
                 <% end %>
               </div>
             </div>
-          </div>
-        </div>
+          <% end %>
 
-        <%# Account Info (read-only) %>
-        <div class="card border-0 shadow-sm rounded-4 mb-4">
-          <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
-            <h6 class="fw-bold text-haitian-blue mb-0">
-              <i class="ri-information-line me-2"></i>Account Info
-            </h6>
+          <div class="st-field">
+            <%= f.label :webhook_url, "Webhook URL", class: "st-label" %>
+            <%= f.url_field :webhook_url, class: "st-input", placeholder: "https://your-app.com/webhooks/bonid" %>
           </div>
-          <div class="card-body px-4 pb-4">
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold text-muted">Partner Name</label>
-                <div class="form-control form-control-sm rounded-3 bg-light"><%= @partner.name %></div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold text-muted">Sector</label>
-                <div class="form-control form-control-sm rounded-3 bg-light"><%= @partner.sector&.titleize || "—" %></div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold text-muted">Partner ID</label>
-                <div class="form-control form-control-sm rounded-3 bg-light font-monospace"><%= @partner.slug %></div>
-              </div>
-              <div class="col-md-6">
-                <label class="form-label small fw-semibold text-muted">Verified</label>
-                <div class="form-control form-control-sm rounded-3 bg-light">
-                  <% if @partner.verified_at %>
-                    <i class="ri-checkbox-circle-fill text-success me-1"></i><%= @partner.verified_at.strftime("%b %d, %Y") %>
-                  <% else %>
-                    <i class="ri-time-line text-warning me-1"></i>Pending
-                  <% end %>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <div class="text-end">
-          <%= f.submit "Save Changes", class: "btn btn-haitian-blue rounded-pill px-4 py-2 fw-semibold" %>
+          <div id="webhook-secret" class="st-subsection">
+            <h3 class="st-subtitle-h">Signing secret</h3>
+            <p class="st-hint st-hint--block">
+              Every webhook includes an <code>X-BonID-Signature</code> header: a hex HMAC-SHA256 of the raw
+              request body, made with this secret. Check it in your app before trusting a webhook.
+            </p>
+            <% if @partner.webhook_secret.present? %>
+              <details class="st-secret">
+                <summary>Show secret</summary>
+                <code class="st-secret-value"><%= @partner.webhook_secret %></code>
+              </details>
+              <button type="submit" form="webhookSecretForm" class="st-btn st-btn--danger">
+                <i class="ri-refresh-line" aria-hidden="true"></i>Create new secret
+              </button>
+            <% else %>
+              <button type="submit" form="webhookSecretForm" class="st-btn st-btn--primary">
+                <i class="ri-key-2-line" aria-hidden="true"></i>Create secret
+              </button>
+            <% end %>
+          </div>
+        </section>
+
+        <div class="st-savebar">
+          <span class="st-hint">Billing details and the webhook URL are saved together.</span>
+          <%= f.submit "Save changes", class: "st-btn st-btn--primary st-btn--save" %>
         </div>
       <% end %>
-
-      <%# Webhook signing secret — separate from the main form (button_to renders its own form) %>
-      <div id="webhook-secret" class="card border-0 shadow-sm rounded-4 mt-4">
-        <div class="card-header bg-white border-0 pt-4 px-4 pb-0">
-          <h6 class="fw-bold text-haitian-blue mb-0">
-            <i class="ri-key-2-line me-2"></i>Webhook Signing Secret
-          </h6>
-        </div>
-        <div class="card-body px-4 pb-4">
-          <p class="small text-muted mb-3">
-            Every webhook includes an <code>X-BonID-Signature</code> header: a hex HMAC-SHA256 of the raw
-            request body, made with this secret. Check it in your app before trusting a webhook.
-          </p>
-
-          <% if @partner.webhook_secret.present? %>
-            <details class="mb-3">
-              <summary class="small fw-semibold" style="cursor: pointer;">Show secret</summary>
-              <code class="d-block mt-2 p-2 bg-light rounded-3 text-break user-select-all"><%= @partner.webhook_secret %></code>
-            </details>
-            <%= button_to "Create new secret", regenerate_webhook_secret_partner_portal_settings_path,
-                  method: :post,
-                  class: "btn btn-sm btn-outline-danger rounded-pill px-3",
-                  form: { data: { turbo_confirm: "Create a new secret? The current one stops working right away, so update your app too." } } %>
-          <% else %>
-            <div class="alert alert-warning small py-2 px-3 rounded-3">
-              <i class="ri-alert-line me-1"></i>
-              No signing secret yet. BonID won't send webhooks until you create one.
-            </div>
-            <%= button_to "Create secret", regenerate_webhook_secret_partner_portal_settings_path,
-                  method: :post,
-                  class: "btn btn-sm btn-haitian-blue rounded-pill px-3" %>
-          <% end %>
-        </div>
-      </div>
-
     </div>
   </div>
+
+  <%# Submitted by the signing-secret button inside the Webhooks section %>
+  <%= form_with url: regenerate_webhook_secret_partner_portal_settings_path, method: :post, id: "webhookSecretForm", class: "d-none",
+                data: (@partner.webhook_secret.present? ? { turbo_confirm: "Create a new secret? The current one stops working right away, so update your app too." } : {}) do %>
+  <% end %>
 </div>
+
+<%= render "partner_portal/shared/settings_styles" %>

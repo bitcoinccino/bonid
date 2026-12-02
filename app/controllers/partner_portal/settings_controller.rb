@@ -45,10 +45,8 @@ module PartnerPortal
     private
 
     def settings_params
-      params.require(:partner).permit(
-        :contact_person, :phone_number, :website, :webhook_url,
-        :billing_legal_name, :nif
-      )
+      # Contact details moved to the Organization page
+      params.require(:partner).permit(:webhook_url, :billing_legal_name, :nif)
     end
   end
 end

@@ -40,11 +40,10 @@ RSpec.describe "Partner profile: verified fields are locked", type: :request do
     expect(partner.election_authority?).to be(false)
   end
 
-  it "shows name and email read-only on the profile page" do
+  it "has no name, email or sector fields on the profile page" do
     get edit_partner_portal_partner_admin_profile_path
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Banque Test", "ops@banque.test")
     expect(response.body).not_to include('name="partner[name]"', 'name="partner[email]"', 'name="partner[department_sector]"')
   end
 end
