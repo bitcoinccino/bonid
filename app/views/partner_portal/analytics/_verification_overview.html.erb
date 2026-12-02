@@ -64,17 +64,23 @@
       <% chart_data = VerificationAnalytics::METHODS.map { |m|
            { name: a.("method_#{m}"), data: o.daily_by_method[m].transform_keys { |d| l(d, format: "%d %b") } }
          } %>
+      <%# 2px white gap between stacked segments; 4px round on the top of the
+          stack only (Chart.js rounds stack edges), square on the baseline;
+          columns at most 24px wide %>
       <%= column_chart chart_data,
             stacked: true, legend: "top", height: "280px",
             colors: series.values,
-            dataset: { borderWidth: { top: 2 }, borderColor: "#ffffff", borderRadius: 4, borderSkipped: false, maxBarThickness: 28 },
+            dataset: { borderWidth: { top: 2 }, borderColor: "#ffffff", borderRadius: 4, borderSkipped: "start", maxBarThickness: 24, categoryPercentage: 0.7 },
             library: {
               animation: false,
               interaction: { mode: "index", intersect: false },
-              plugins: { legend: { labels: { color: "#666666", boxWidth: 10, boxHeight: 10, usePointStyle: true } } },
+              plugins: {
+                legend: { align: "start", labels: { color: "#334155", boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: "rectRounded", padding: 16, font: { size: 12 } } },
+                tooltip: { backgroundColor: "#0F172A", padding: 10, cornerRadius: 8, boxPadding: 4, usePointStyle: true }
+              },
               scales: {
-                x: { grid: { display: false }, ticks: { color: "#666666", maxRotation: 0, autoSkipPadding: 12 }, border: { color: "#c2c2c2" } },
-                y: { grid: { color: "#e7e7e7" }, ticks: { color: "#666666", precision: 0 }, border: { display: false } }
+                x: { stacked: true, grid: { display: false }, ticks: { color: "#64748B", maxRotation: 0, autoSkipPadding: 16, font: { size: 11 } }, border: { color: "#CBD5E1" } },
+                y: { stacked: true, beginAtZero: true, grid: { color: "#EEF2F6" }, ticks: { color: "#64748B", precision: 0, maxTicksLimit: 5, font: { size: 11 } }, border: { display: false } }
               }
             } %>
 
