@@ -27,6 +27,12 @@ module Partners
       @email_product = "bonid"
       @email_badge = "RESI"
 
+      # The facture PDF, when one was issued for this payment. None in
+      # production until the INVOICE_SELLER_* details are set — the receipt
+      # still goes out, just without an attachment.
+      @invoice = payment.respond_to?(:invoice) ? payment.reload.invoice : nil
+      attachments[@invoice.filename] = InvoicePdf.new(@invoice).render if @invoice
+
       mail(
         to: partner.email,
         subject: "BonID: Resi — +$#{'%.2f' % credits} Credits ajoute"
