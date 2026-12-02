@@ -19,7 +19,10 @@ module PartnerPortal
 
         # ✅ Sector + role guard (safe, no assumptions)
         unless partner_admin_account?(resource)
-          sign_out(resource) if signed_in?
+          # Sign out the partner_admin scope itself. sign_out(resource) maps a
+          # User to the citizen :user scope, so the rejected account stayed
+          # signed in here and reached the portal ("You are already signed in").
+          sign_out(resource_name)
           return redirect_to new_partner_admin_session_path,
                              alert: "⚠️ This account is not authorized as a Partner Admin."
         end

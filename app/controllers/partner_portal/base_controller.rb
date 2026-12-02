@@ -52,10 +52,18 @@ module PartnerPortal
     # AUTH (Partner Admin Only)
     # ============================================================
     def authenticate_partner_admin!
-      return if partner_admin_signed_in?
+      unless partner_admin_signed_in?
+        return redirect_to new_partner_admin_session_path,
+                           alert: "Please sign in to your Partner Portal."
+      end
+      return if current_partner_admin.has_role?(:partner_admin)
 
+      # Signed in to this scope without the partner_admin role (e.g. a
+      # session from before the sign-in guard signed the right scope out).
+      Rails.logger.warn "⚠️ Partner portal: user ##{current_partner_admin.id} has no partner_admin role; signing out"
+      sign_out(:partner_admin)
       redirect_to new_partner_admin_session_path,
-                  alert: "Please sign in to your Partner Portal."
+                  alert: "This account is not authorized as a Partner Admin."
     end
 
     def assign_portal_user
