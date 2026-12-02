@@ -54,7 +54,9 @@ module Officers
       end
 
       bonid      = (payload[:bonid] || payload["sub"])&.strip
-      token      = payload[:timestamp] || payload[:verification_token]
+      # A signed v2 QR carries "sig", not :timestamp — route it through the
+      # signed branch (the service logs it once) instead of the manual one.
+      token      = payload[:timestamp] || payload[:verification_token] || payload["sig"]
       signature  = payload[:signature]
       partner    = payload[:partner] || payload["partner"] || current_officer&.partner&.slug
 

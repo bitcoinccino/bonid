@@ -40,7 +40,8 @@ module PartnerPortal
       end
 
       bonid     = (payload[:bonid] || payload["sub"])&.strip
-      token     = payload[:timestamp] || payload[:verification_token] || payload[:wallet_token]
+      # Signed QR (v2 "sig"), legacy HMAC (:timestamp), or wallet token: a QR scan, not manual
+      token     = payload[:timestamp] || payload[:verification_token] || payload[:wallet_token] || payload["sig"]
       signature = payload[:signature]
       payload[:partner] ||= @current_partner&.slug
       payload["partner"] ||= @current_partner&.slug

@@ -485,7 +485,12 @@ class BonidLookupService
     Rails.logger.error("[BonID Address] Failed to create: #{e.message}")
   end
 
+  # Officer scans only. The partner and agent controllers record every
+  # scan themselves (QrScan with charges + log_existing!), so logging here
+  # too gave signed-QR scans two records and two citizen emails.
   def log_scan(submission, partner_slug)
+    return unless @officer
+
     partner = Partner.find_by(slug: partner_slug)
 
     QrScanLogger.log!(
