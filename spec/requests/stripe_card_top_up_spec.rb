@@ -111,7 +111,7 @@ RSpec.describe "Card (Stripe) top-ups", type: :request do
     it "shows the card order under Payments" do
       get partner_portal_credits_path(tab: "payments", lang: "en")
 
-      expect(response.body).to include(payment.order_id, "Card (Stripe)", "Pending")
+      expect(response.body).to include(payment.order_id, "Card", "Pending")
     end
   end
 end

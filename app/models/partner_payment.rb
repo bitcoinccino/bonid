@@ -72,7 +72,8 @@ class PartnerPayment < ApplicationRecord
     if currency == "HTG"
       "#{amount.to_i.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse} HTG"
     else
-      "$#{amount}"
+      # "$100.00", "$1,000.00" (was "$100.0")
+      "$#{ActiveSupport::NumberHelper.number_to_delimited(format('%.2f', amount.to_d))}"
     end
   end
 

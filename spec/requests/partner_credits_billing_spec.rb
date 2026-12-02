@@ -2,8 +2,8 @@
 
 require "rails_helper"
 
-# Credits & Billing: one page (Billing merged in).
-RSpec.describe "Partner Credits & Billing", type: :request do
+# Billing (credits + billing): one page.
+RSpec.describe "Partner Billing (credits)", type: :request do
   let(:partner) do
     create(:partner, sector: "finance", department_sector: "commercial_bank", verified_at: Time.current,
                      guidelines_accepted_at: Time.current, credit_balance: 92.15,
@@ -27,6 +27,16 @@ RSpec.describe "Partner Credits & Billing", type: :request do
       get partner_portal_credits_path(lang: "en")
 
       expect(response.body).to include("$92.15", "25 of 25 left", "Lasts about 188 days") # 92.15 / (14.70 / 30)
+    end
+
+    it "shows the dashboard lookup price instead of '0 of 25 left' once the trial is used" do
+      CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS.times { partner.log_free_portal_lookup!(bonid: "HT-X") }
+
+      get partner_portal_credits_path(lang: "en")
+
+      price = format("$%.2f", PartnerPortal::BonidLookupsController::PORTAL_LOOKUP_COST)
+      expect(response.body).to include("Dashboard lookups", "#{price} each", "Your 25 free trial lookups are used.")
+      expect(response.body).not_to include("0 of 25 left", "are free, once")
     end
 
     it "says there is no paid usage instead of dividing by zero" do
@@ -112,8 +122,9 @@ RSpec.describe "Partner Credits & Billing", type: :request do
 
       get partner_portal_credits_path(tab: "payments", lang: "en")
 
-      expect(response.body).to include("+$100.00", "13,833 HTG")
-      expect(response.body).not_to include("+$10,000.00")
+      # Failed: the amount shows greyed, without "+" (nothing was credited)
+      expect(response.body).to include("$100.00", "13,833 HTG")
+      expect(response.body).not_to include("$10,000.00", "+$100.00")
     end
 
     it "shows top-up payments on the Payments tab, filterable" do

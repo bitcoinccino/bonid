@@ -31,9 +31,16 @@
     </div>
     <div class="cb-wallet-facts">
       <div class="cb-fact">
-        <span class="cb-label"><%= c.(:free_today) %></span>
-        <span class="cb-fact-value"><%= c.(:free_left, left: @free_left, total: @free_total) %></span>
-        <span class="cb-muted"><%= c.(:free_note, total: @free_total) %></span>
+        <% if @free_left.positive? %>
+          <span class="cb-label"><%= c.(:free_today) %></span>
+          <span class="cb-fact-value"><%= c.(:free_left, left: @free_left, total: @free_total) %></span>
+          <span class="cb-muted"><%= c.(:free_note, total: @free_total) %></span>
+        <% else %>
+          <%# Trial used up: what a dashboard lookup costs now is what matters %>
+          <span class="cb-label"><%= c.(:portal_lookups) %></span>
+          <span class="cb-fact-value"><%= c.(:per_lookup, price: money.(PartnerPortal::BonidLookupsController::PORTAL_LOOKUP_COST)) %></span>
+          <span class="cb-muted"><%= c.(:free_used_note, total: @free_total) %></span>
+        <% end %>
       </div>
       <div class="cb-fact">
         <span class="cb-label"><%= c.(:runway) %></span>
@@ -45,12 +52,15 @@
         <% end %>
       </div>
     </div>
-    <a href="#cb-topup" class="cb-btn cb-btn--primary cb-wallet-cta"><i class="ri-add-circle-line me-1" aria-hidden="true"></i><%= c.(:top_up) %></a>
+    <button type="button" class="cb-btn cb-btn--primary cb-wallet-cta" data-cb-topup-open aria-haspopup="dialog" aria-controls="cb-topup"><i class="ri-add-circle-line me-1" aria-hidden="true"></i><%= c.(:top_up) %></button>
   </section>
 
-  <%# ── 2. TOP UP ─────────────────────────────────────────── %>
-  <section id="cb-topup" class="cb-card" aria-labelledby="cb-topup-title">
-    <h2 id="cb-topup-title" class="cb-card-title"><%= c.(:top_up) %></h2>
+  <%# ── 2. TOP UP (modal, opened by the wallet's Top up button or #cb-topup) ── %>
+  <dialog id="cb-topup" class="cb-modal" aria-labelledby="cb-topup-title">
+    <div class="cb-modal-head">
+      <h2 id="cb-topup-title" class="cb-card-title"><%= c.(:top_up) %></h2>
+      <button type="button" class="cb-modal-close" data-cb-topup-close aria-label="<%= c.(:close) %>"><i class="ri-close-line" aria-hidden="true"></i></button>
+    </div>
 
     <%= form_with url: top_up_partner_portal_credits_path, method: :post, local: true, id: "topUpForm",
                   data: { turbo: false }, class: "cb-topup" do |f| %>
@@ -92,10 +102,12 @@
       </div>
       <p class="cb-muted cb-rate"><%= c.(:rate, rate: @htg_rate) %></p>
     <% end %>
+  </dialog>
 
-    <% if @pending_payments.present? %>
+  <% if @pending_payments.present? %>
+    <section class="cb-card" aria-labelledby="cb-pending-title">
       <div class="cb-pending">
-        <h3 class="cb-pending-title"><i class="ri-time-line me-1" aria-hidden="true"></i><%= c.(:pending_title) %></h3>
+        <h3 id="cb-pending-title" class="cb-pending-title"><i class="ri-time-line me-1" aria-hidden="true"></i><%= c.(:pending_title) %></h3>
         <p class="cb-muted"><%= c.(:pending_note) %></p>
         <ul class="cb-pending-list">
           <% @pending_payments.each do |payment| %>
@@ -113,8 +125,8 @@
           <% end %>
         </ul>
       </div>
-    <% end %>
-  </section>
+    </section>
+  <% end %>
 
   <%# ── 3. PRICES ─────────────────────────────────────────── %>
   <section class="cb-card" aria-labelledby="cb-prices-title">
@@ -134,7 +146,7 @@
             <td><strong><%= c.(:tier_free) %></strong></td>
             <td><%= c.(:tier_free_covers, total: @free_total) %></td>
             <td class="cb-num"><%= c.(:free) %></td>
-            <td class="cb-num"><%= c.(:free_left_short, left: @free_left, total: @free_total) %></td>
+            <td class="cb-num"><%= @free_left.positive? ? c.(:free_left_short, left: @free_left, total: @free_total) : c.(:free_used) %></td>
           </tr>
           <% @tiers.each do |tier| %>
             <tr>
@@ -218,7 +230,8 @@
                 <tr>
                   <td class="cb-nowrap"><%= l(payment.created_at, format: "%d %b %Y · %H:%M") %></td>
                   <td><code class="cb-order"><%= payment.order_id %></code></td>
-                  <td class="cb-num"><%= credits.present? ? "+#{money.(credits)}" : "—" %></td>
+                  <%# Only a completed payment added credits: "+" in green; pending/failed show the amount greyed %>
+                  <td class="cb-num <%= payment.completed? ? 'cb-plus' : 'cb-muted' %>"><%= credits.present? ? "#{'+' if payment.completed?}#{money.(credits)}" : "—" %></td>
                   <td class="cb-num"><%= payment.formatted_amount %></td>
                   <td><%= c.("method_#{payment.payment_method}", default: payment.payment_method.to_s.titleize) %></td>
                   <td><span class="cb-badge cb-badge--<%= { 'completed' => 'ok', 'pending' => 'wait', 'failed' => 'bad', 'refunded' => 'muted' }[payment.status] || 'muted' %>"><%= c.("status_#{payment.status}", default: payment.status.to_s.humanize) %></span></td>
@@ -274,6 +287,9 @@
   .cb-btn--primary:hover { background: #17409B; border-color: #17409B; color: #FFF; }
   .cb-btn--primary:disabled { background: #CBD5E1; border-color: #CBD5E1; color: #FFF; cursor: not-allowed; }
   .cb-btn--sm { padding: 6px 14px; font-size: 0.8rem; }
+  /* Icons in buttons sit on the text's centre line, not its baseline */
+  .cb-btn { gap: 6px; line-height: 1.2; }
+  .cb-btn > i { display: inline-flex; align-items: center; line-height: 1; font-size: 1.05em; margin: 0 !important; }
 
   .cb-packages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
   .cb-package { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid #E2E8F0; border-radius: 12px; background: #FFF; cursor: pointer; text-align: left; }
@@ -295,7 +311,20 @@
   .cb-method:has(input:checked) { border-color: #00209F; color: #00209F; font-weight: 600; }
   .cb-rate { margin-top: 12px; }
 
-  .cb-pending { margin-top: 20px; border-top: 1px solid #E2E8F0; padding-top: 16px; }
+  /* Top-up modal */
+  /* Centred explicitly: the global reset (* { margin: 0 }) removes the
+     browser's own margin: auto that centres a modal <dialog>. */
+  .cb-modal { position: fixed; inset: 0; margin: auto; height: fit-content; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 20px 24px 24px; border: 0; border-radius: 16px; background: #FFF; color: #0F172A; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25); }
+  .cb-modal::backdrop { background: rgba(15, 23, 42, 0.5); }
+  html:has(.cb-modal[open]) { overflow: hidden; }
+  .cb-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .cb-modal-head .cb-card-title { margin: 0; }
+  .cb-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: #64748B; font-size: 1.25rem; cursor: pointer; }
+  .cb-modal-close:hover { background: #F1F5F9; color: #0F172A; }
+  .cb-modal .cb-topup-row { grid-template-columns: 1fr; }
+  .cb-modal .cb-field--submit .cb-btn { width: 100%; }
+
+  .cb-pending { margin: 0; }
   .cb-pending-title { font-size: 0.9rem; font-weight: 700; color: #92400E; margin: 0 0 4px; }
   .cb-pending-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .cb-pending-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.82rem; }
@@ -303,7 +332,11 @@
   .cb-table-wrap { overflow-x: auto; }
   .cb-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
   .cb-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 12px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
-  .cb-table td { padding: 10px 12px; border-bottom: 1px solid #F1F5F9; color: #0F172A; vertical-align: top; }
+  .cb-table td { padding: 12px 14px; border-bottom: 1px solid #F1F5F9; color: #0F172A; vertical-align: middle; }
+  .cb-table th { padding: 10px 14px; }
+  .cb-table tbody tr:last-child td { border-bottom: 0; }
+  .cb-table tbody tr:hover td { background: #F8FAFC; }
+  .cb-table td.cb-muted { font-size: inherit; }
   .cb-free-row td { background: #F0FDF4; }
   .cb-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* .cb-table th sets text-align: left, which beat .cb-num on the money
@@ -313,17 +346,24 @@
   .cb-plus { color: #047857; }
   .cb-source { color: #64748B; }
   .cb-bonid { display: block; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; }
-  .cb-order { font-size: 0.75rem; word-break: break-all; }
+  /* Order ids stay on one line (the table scrolls sideways on narrow screens) */
+  .cb-order { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #475569; background: #F1F5F9; padding: 2px 6px; border-radius: 6px; white-space: nowrap; }
 
-  .cb-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .cb-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; margin-bottom: 12px; }
+  .cb-history-head .cb-card-title { margin: 0; }
   .cb-history-totals { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.8rem; color: #64748B; }
   .cb-history-totals strong { color: #0F172A; }
-  .cb-tabs { display: flex; gap: 4px; border-bottom: 1px solid #E2E8F0; margin-bottom: 12px; }
+  .cb-tabs { display: flex; gap: 4px; border-bottom: 1px solid #E2E8F0; margin-bottom: 16px; }
   .cb-tab { padding: 8px 14px; font-size: 0.85rem; font-weight: 600; color: #64748B; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .cb-tab:hover { color: #0F172A; text-decoration: none; }
   .cb-tab.is-active { color: #00209F; border-bottom-color: #00209F; }
-  .cb-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .cb-select { min-width: 160px; }
+  .cb-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+  /* Own chevron, centred vertically with room on the right (the native
+     arrow sat flush against the border) */
+  .cb-select { min-width: 170px; height: 38px; padding: 0 36px 0 12px; line-height: 36px; cursor: pointer;
+               -webkit-appearance: none; appearance: none;
+               background: #FFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+  .cb-filters .cb-btn { height: 38px; padding: 0 18px; }
   .cb-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
   .cb-badge--ok { background: #ECFDF5; color: #047857; }
   .cb-badge--wait { background: #FFFBEB; color: #B45309; }
@@ -346,7 +386,23 @@
 <script>
   (function () {
     const form = document.getElementById("topUpForm");
-    if (!form) return;
+    const modal = document.getElementById("cb-topup");
+    if (!form || !modal) return;
+
+    function openTopUp() {
+      if (!modal.open) modal.showModal();
+      const selected = form.querySelector(".cb-package.is-selected") || form.querySelector(".cb-package");
+      if (selected) selected.focus();
+    }
+    document.querySelectorAll("[data-cb-topup-open]").forEach(function (b) { b.addEventListener("click", openTopUp); });
+    modal.querySelector("[data-cb-topup-close]").addEventListener("click", function () { modal.close(); });
+    // A click on the dimmed backdrop (the dialog element itself, outside the card) closes it
+    modal.addEventListener("click", function (e) { if (e.target === modal) modal.close(); });
+    modal.addEventListener("close", function () {
+      if (location.hash === "#cb-topup") history.replaceState(null, "", location.pathname + location.search);
+    });
+    // Old links to the section (…/credits#cb-topup) open the modal
+    if (location.hash === "#cb-topup") openTopUp();
     const RATE = <%= @htg_rate.to_f.to_json %>;
     const MIN = 10, MAX = 10000;
     const credits = document.getElementById("selectedCredits");
