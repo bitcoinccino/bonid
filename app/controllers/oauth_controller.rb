@@ -153,16 +153,9 @@ class OauthController < ApplicationController
 
     # Detect scope upgrade: existing grant covers some but not all requested scopes
     existing_grant = @current_user&.consent_grants&.find_by(partner: @partner)
-    if existing_grant&.active?
-      already_granted = Array(existing_grant.granted_scopes.presence || existing_grant.requested_scopes).map(&:to_s)
-      @new_scopes = @scopes.map(&:to_s) - already_granted
-      @already_granted_scopes = already_granted & @scopes.map(&:to_s)
-      @is_scope_upgrade = @new_scopes.any? && @already_granted_scopes.any?
-    else
-      @new_scopes = @scopes.map(&:to_s)
-      @already_granted_scopes = []
-      @is_scope_upgrade = false
-    end
+    @new_scopes, @already_granted_scopes, @is_scope_upgrade = scope_upgrade_split(existing_grant, @scopes)
+    # Deny warning: on a full re-consent (not an upgrade) Deny revokes this grant.
+    @has_active_grant = existing_grant&.active? || false
 
     # Citizen payload (for JSON consumers or UI)
     @citizen_data =
@@ -206,6 +199,9 @@ class OauthController < ApplicationController
 
     # Create or update consent grant
     @grant = citizen.consent_grants.find_or_initialize_by(partner: @partner)
+    # Decided before requested_scopes changes: same rule the consent page used
+    # to split "New permissions requested" from "Already granted".
+    declined_scopes, _, scope_upgrade = scope_upgrade_split(@grant.persisted? ? @grant : nil, @scopes)
     @grant.requested_scopes = @scopes
     @grant.generate_grant_token if @grant.grant_token.blank?
 
@@ -228,7 +224,21 @@ class OauthController < ApplicationController
         @allowed_scopes = allowed
         "approved"
       else
-        @grant.revoke!(reason: "Citizen denied consent")
+        if scope_upgrade
+          # Declining MORE access must not take away what the citizen already
+          # gave: the grant, its tokens and its expiry stay as they were (no
+          # revoke, so no consent.revoked webhook / erasure request either).
+          @grant.restore_attributes([ :requested_scopes ])
+          @grant.append_audit!("upgrade_declined", scopes: declined_scopes)
+          PartnerAuditLog.create!(
+            partner: @partner,
+            event: "consent_upgrade_declined",
+            details: "Citizen declined additional scopes: #{declined_scopes.join(', ')}. Existing access unchanged.",
+            metadata: { grant_id: @grant.id, declined_scopes: declined_scopes }
+          )
+        else
+          @grant.revoke!(reason: "Citizen denied consent")
+        end
         "denied"
       end
 
@@ -500,6 +510,19 @@ class OauthController < ApplicationController
   # ------------------------------------------------------------
   # Consent Grant Helpers
   # ------------------------------------------------------------
+
+  # Splits a request against the citizen's current grant for this partner.
+  # Returns [new_scopes, already_granted_scopes, upgrade?]. It's an upgrade
+  # when an active grant already covers some, but not all, of the request.
+  def scope_upgrade_split(grant, requested_scopes)
+    requested = Array(requested_scopes).map(&:to_s)
+    return [ requested, [], false ] unless grant&.active?
+
+    granted = Array(grant.granted_scopes.presence || grant.requested_scopes).map(&:to_s)
+    new_scopes = requested - granted
+    already    = granted & requested
+    [ new_scopes, already, new_scopes.any? && already.any? ]
+  end
 
   def active_grant_covering_scopes(citizen, partner, requested_scopes)
     return nil if citizen.blank? || partner.blank?
