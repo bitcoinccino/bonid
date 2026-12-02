@@ -5,6 +5,9 @@ require "rails_helper"
 RSpec.describe PartnerPortal::TeamController, type: :controller do
   include Devise::Test::ControllerHelpers
 
+  # Messages are translated; these examples check the Kreyòl wording.
+  before { session[:lang] = "ht" }
+
   # ============================================================
   # SETUP
   # ============================================================

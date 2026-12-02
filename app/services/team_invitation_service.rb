@@ -38,14 +38,14 @@ class TeamInvitationService
   end
 
   def call
-    return failure("BonID obligatwa.") if @bonid.blank?
-    return failure("Wòl obligatwa.")   if @role.blank?
+    return failure(tt(:err_bonid_required)) if @bonid.blank?
+    return failure(tt(:err_role_required)) if @role.blank?
 
     # Validate role is valid for this partner's sector
     sector = partner_sector
     valid_keys = GovernmentRoleConstants.valid_role_keys_for(sector)
     unless valid_keys.include?(@role)
-      return failure("Wòl \"#{@role}\" pa valid pou sektè sa a.")
+      return failure(tt(:msg_role_invalid, role: @role))
     end
 
     # ============================================================
@@ -53,31 +53,27 @@ class TeamInvitationService
     # ============================================================
     user = self.class.find_by_suffix(@bonid)
 
-    return failure(
-      "Pa gen moun ak BonID ki fini ak \"#{@bonid}\". Verifye kòd la epi eseye ankò."
-    ) unless user
+    return failure(tt(:err_no_suffix, bonid: @bonid)) unless user
 
     # ============================================================
     # GATE: Must have verified (approved) identity submission
     # ============================================================
     unless user.identity_submissions.approved.exists?
-      return failure(
-        "#{user.full_name} gen yon kont BonID men li poko verifye. Yo dwe gen yon BonID apwouve anvan yo ka jwenn envitasyon."
-      )
+      return failure(tt(:err_not_verified, name: user.full_name))
     end
 
     # ============================================================
     # GATE: Already on this team with same role
     # ============================================================
     if user.partner_id == @partner.id && user.has_role?(@role)
-      label = GovernmentRoleConstants.role_label(sector, @role)
-      return failure("#{user.full_name} deja nan ekip ou kòm #{label}.")
+      label = GovernmentRoleConstants.translated_label(sector, @role)
+      return failure(tt(:err_already_member, name: user.full_name, role: label))
     end
 
     # ============================================================
     # GATE: Cannot invite yourself
     # ============================================================
-    return failure("Ou pa ka envite tèt ou.") if user.id == @invited_by.id
+    return failure(tt(:err_invite_self)) if user.id == @invited_by.id
 
     # ============================================================
     # ASSIGN: Role + partner association
@@ -125,10 +121,10 @@ class TeamInvitationService
 
     Result.new(success?: true, user: user)
   rescue ActiveRecord::RecordInvalid => e
-    failure("Erè baz done: #{e.record.errors.full_messages.join(', ')}")
+    failure(tt(:err_database, details: e.record.errors.full_messages.join(", ")))
   rescue => e
     Rails.logger.error "[TeamInvitationService] #{e.class}: #{e.message}"
-    failure("Yon erè te rive. Tanpri eseye ankò.")
+    failure(tt(:err_generic))
   end
 
   # === LOOKUP (for the form preview) ===
@@ -196,6 +192,10 @@ class TeamInvitationService
   end
 
   private
+
+  def tt(key, **opts)
+    I18n.t("partner_portal.team_page.#{key}", **opts)
+  end
 
   def failure(msg)
     Result.new(success?: false, error: msg)

@@ -1,63 +1,30 @@
-<div class="container-fluid py-4">
-  <div class="row justify-content-center">
-    <div class="col-lg-6">
-      <div class="mb-4">
-        <a href="<%= partner_portal_team_index_path %>" class="text-decoration-none pp-text-secondary pp-text-sm">
-          <i class="ri-arrow-left-line me-1"></i> Retounen nan Ekip
-        </a>
-      </div>
+<%# Invite step 1: find the person by the last 6 characters of their BonID. %>
+<% tm = ->(key, **o) { t("partner_portal.team_page.#{key}", **o) } %>
+<div class="tm-page tm-narrow">
+  <%= link_to partner_portal_team_index_path, class: "tm-back" do %><i class="ri-arrow-left-line" aria-hidden="true"></i><%= tm.(:back_to_team) %><% end %>
 
-      <div class="pp-card card">
-        <div class="card-header bg-primary px-4 py-3">
-          <h5 class="fw-bold text-white mb-0 pp-text-base">
-            <i class="ri-user-add-line me-2"></i> Envite Manm Ekip
-          </h5>
-        </div>
-
-        <div class="card-body p-4">
-          <%# === BONID REQUIREMENT NOTICE === %>
-          <div class="alert alert-info rounded-3 mb-4" role="alert">
-            <div class="d-flex align-items-start">
-              <i class="ri-shield-check-line ri-lg me-2 mt-1"></i>
-              <div>
-                <strong>BonID Verifye Obligatwa</strong><br>
-                <small>
-                  Antre 6 dènye karaktè BonID moun nan. Non ak imèl yo pral chaje
-                  otomatikman depi sou dosye verifye yo — pa gen mwayen pou mete fo enfòmasyon.
-                </small>
-              </div>
-            </div>
-          </div>
-
-          <%= form_tag lookup_partner_portal_team_index_path, method: :post, class: "needs-validation", novalidate: true do %>
-            <%# === BONID LAST 6 === %>
-            <div class="mb-4">
-              <label for="bonid" class="form-label fw-semibold pp-text-sm">6 Dènye Karaktè BonID</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="ri-fingerprint-line"></i></span>
-                <%= text_field_tag :bonid, params[:bonid],
-                    class: "form-control form-control-lg pp-font-mono text-center",
-                    placeholder: "A3F-B2C",
-                    required: true,
-                    autofocus: true,
-                    autocomplete: "off",
-                    maxlength: 7,
-                    style: "min-height: 56px; letter-spacing: 2px; text-transform: uppercase;" %>
-              </div>
-              <div class="form-text pp-text-xs">
-                Mande moun nan 6 dènye karaktè BonID yo, oswa eskane kòd QR yo.
-              </div>
-            </div>
-
-            <%# === SUBMIT === %>
-            <div class="d-grid">
-              <button type="submit" class="btn pp-btn-brand btn-lg" style="min-height: 48px;">
-                <i class="ri-search-line me-1"></i> Chèche Moun Nan
-              </button>
-            </div>
-          <% end %>
-        </div>
-      </div>
+  <section class="tm-card" aria-labelledby="tm-invite-title">
+    <div class="tm-card-head">
+      <h1 id="tm-invite-title" class="tm-card-title"><i class="ri-user-add-line" aria-hidden="true" style="color:#00209F;font-weight:400"></i><%= tm.(:invite_title) %></h1>
     </div>
-  </div>
+    <div class="tm-card-body">
+      <div class="tm-notice" role="note">
+        <i class="ri-shield-check-line" aria-hidden="true"></i>
+        <div><strong><%= tm.(:invite_notice_title) %></strong><%= tm.(:invite_notice) %></div>
+      </div>
+
+      <%= form_tag lookup_partner_portal_team_index_path, method: :post do %>
+        <div class="tm-field">
+          <label for="bonid" class="tm-label"><%= tm.(:bonid_label) %></label>
+          <%= text_field_tag :bonid, params[:bonid], class: "tm-input tm-input--code", placeholder: "A3F-B2C",
+                             required: true, autofocus: true, autocomplete: "off", maxlength: 7, aria: { describedby: "bonid-hint" } %>
+          <span id="bonid-hint" class="tm-hint"><%= tm.(:bonid_hint) %></span>
+        </div>
+        <button type="submit" class="tm-btn tm-btn--primary tm-btn--block">
+          <i class="ri-search-line" aria-hidden="true"></i><%= tm.(:find_person) %>
+        </button>
+      <% end %>
+    </div>
+  </section>
 </div>
+<%= render "partner_portal/team/team_styles" %>

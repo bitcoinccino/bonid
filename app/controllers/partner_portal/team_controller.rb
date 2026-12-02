@@ -85,12 +85,12 @@ module PartnerPortal
       @role_options = role_options
 
       if @person.nil?
-        flash.now[:error] = "Pa gen moun ak BonID \"#{@bonid}\". Verifye kòd la epi eseye ankò."
+        flash.now[:error] = tt(:msg_no_bonid, bonid: @bonid)
         return render :new
       end
 
       unless @person[:verified]
-        flash.now[:error] = "#{@person[:full_name]} gen yon kont BonID men li poko verifye."
+        flash.now[:error] = tt(:msg_not_verified, name: @person[:full_name])
         return render :new
       end
 
@@ -116,7 +116,7 @@ module PartnerPortal
       )
 
       if result.success?
-        flash[:success] = "Envitasyon voye bay #{result.user.full_name}."
+        flash[:success] = tt(:msg_invited, name: result.user.full_name)
         redirect_to partner_portal_team_index_path
       else
         flash[:error] = result.error
@@ -127,7 +127,7 @@ module PartnerPortal
     # === REVOKE ACCESS ===
     def destroy
       if @member == current_user
-        flash[:error] = "Ou pa ka retire tèt ou nan ekip la."
+        flash[:error] = tt(:msg_remove_self)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -155,25 +155,25 @@ module PartnerPortal
         ).deliver_later
       end
 
-      flash[:success] = "#{@member.full_name} retire nan ekip la."
+      flash[:success] = tt(:msg_removed, name: @member.full_name)
       redirect_to partner_portal_team_index_path
     end
 
     # === SUSPEND MEMBER ===
     def suspend
       if @member == current_user
-        flash[:error] = "Ou pa ka sispann tèt ou."
+        flash[:error] = tt(:msg_suspend_self)
         return redirect_to partner_portal_team_index_path
       end
 
       # Supervisors can only suspend agents/tellers, not admins
       if supervisor_only? && @member.has_role?(:partner_admin)
-        flash[:error] = "Sèlman administratè ka sispann yon lòt administratè."
+        flash[:error] = tt(:msg_suspend_admin)
         return redirect_to partner_portal_team_index_path
       end
 
       unless @member.active?
-        flash[:warning] = "#{@member.full_name} deja sispann."
+        flash[:warning] = tt(:msg_already_suspended, name: @member.full_name)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -200,19 +200,19 @@ module PartnerPortal
         ).deliver_later
       end
 
-      flash[:success] = "#{@member.full_name} sispann."
+      flash[:success] = tt(:msg_suspended, name: @member.full_name)
       redirect_to partner_portal_team_index_path
     end
 
     # === REACTIVATE MEMBER ===
     def reactivate
       if supervisor_only? && @member.has_role?(:partner_admin)
-        flash[:error] = "Sèlman administratè ka reaktive yon lòt administratè."
+        flash[:error] = tt(:msg_reactivate_admin)
         return redirect_to partner_portal_team_index_path
       end
 
       if @member.active?
-        flash[:warning] = "#{@member.full_name} deja aktif."
+        flash[:warning] = tt(:msg_already_active, name: @member.full_name)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -237,14 +237,14 @@ module PartnerPortal
         ).deliver_later
       end
 
-      flash[:success] = "#{@member.full_name} reaktive."
+      flash[:success] = tt(:msg_reactivated, name: @member.full_name)
       redirect_to partner_portal_team_index_path
     end
 
     # === REASSIGN ROLE ===
     def update_role
       if @member == current_user
-        flash[:error] = "Ou pa ka chanje wòl tèt ou."
+        flash[:error] = tt(:msg_role_self)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -253,7 +253,7 @@ module PartnerPortal
       valid_keys = GovernmentRoleConstants.valid_role_keys_for(sector)
 
       unless valid_keys.include?(new_role)
-        flash[:error] = "Wòl \"#{new_role}\" pa valid pou sektè sa a."
+        flash[:error] = tt(:msg_role_invalid, role: new_role)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -283,12 +283,15 @@ module PartnerPortal
         )
       end
 
-      new_label = GovernmentRoleConstants.role_label(sector, new_role)
-      flash[:success] = "#{@member.full_name} se #{new_label} kounye a."
+      flash[:success] = tt(:msg_role_changed, name: @member.full_name, role: GovernmentRoleConstants.translated_label(sector, new_role))
       redirect_to partner_portal_team_index_path
     end
 
     private
+
+    def tt(key, **opts)
+      t("partner_portal.team_page.#{key}", **opts)
+    end
 
     # Alias so controller + views can use current_user consistently
     def current_user
@@ -311,7 +314,7 @@ module PartnerPortal
     def set_member
       @member = @partner.users.find(params[:id])
     rescue ActiveRecord::RecordNotFound
-      flash[:error] = "Manm ekip la pa jwenn."
+      flash[:error] = tt(:msg_not_found)
       redirect_to partner_portal_team_index_path
     end
 
@@ -333,7 +336,7 @@ module PartnerPortal
     def require_admin!
       return if current_user.has_role?(:partner_admin)
 
-      flash[:error] = "Sèlman administratè ka fè aksyon sa a."
+      flash[:error] = tt(:msg_only_admin)
       redirect_to partner_portal_team_index_path
     end
 
@@ -342,7 +345,7 @@ module PartnerPortal
       return if current_user.has_role?(:partner_supervisor)
       return if current_user.has_role?(:bank_supervisor)
 
-      flash[:error] = "Sèlman administratè oswa sipèvizè ka fè aksyon sa a."
+      flash[:error] = tt(:msg_only_admin_or_supervisor)
       redirect_to partner_portal_team_index_path
     end
 
@@ -412,13 +415,13 @@ module PartnerPortal
       when "partner_admin"
         # Admin seat is seeded, not invited. Block at the controller so a
         # crafted form post can't grant admin via the invite endpoint.
-        "Envitasyon admin pa disponib. Ou ka sèlman envite Ajan Enskripsyon."
+        tt(:msg_cep_no_admin)
       when "partner_agent"
-        return "Chwazi yon BEK pou Ajan Enskripsyon an." if raw.blank?
-        return "BEK chwazi a pa egziste." unless ElectoralOffice.bek.exists?(id: raw)
+        return tt(:msg_cep_choose_bek) if raw.blank?
+        return tt(:msg_cep_bek_missing) unless ElectoralOffice.bek.exists?(id: raw)
         nil
       else
-        "Wòl pa valid pou yon envitasyon CEP."
+        tt(:msg_cep_role_invalid)
       end
     end
 

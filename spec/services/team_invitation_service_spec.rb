@@ -3,6 +3,9 @@
 require "rails_helper"
 
 RSpec.describe TeamInvitationService do
+  # Messages are translated; these examples check the Kreyòl wording.
+  around { |ex| I18n.with_locale(:ht) { ex.run } }
+
   let(:partner) { create(:partner, :verified, sector: "dgi") }
   let(:admin_user) do
     user = create(:user)

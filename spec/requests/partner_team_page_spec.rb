@@ -42,3 +42,39 @@ RSpec.describe "Partner team page", type: :request do
     expect(response.body).to include("Only you so far.", new_partner_portal_team_path)
   end
 end
+
+RSpec.describe "Partner team invite flow", type: :request do
+  let(:partner) do
+    create(:partner, name: "Zelltest", sector: "fintech", department_sector: "fintech", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Fintech", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+  before { sign_in admin, scope: :partner_admin }
+
+  { "fr" => "Inviter un membre de l’équipe", "en" => "Invite a team member", "ht" => "Envite yon manm ekip" }.each do |lang, title|
+    it "shows the invite page in #{lang}" do
+      get new_partner_portal_team_path(lang: lang)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(CGI.escapeHTML(title))
+      expect(response.body).not_to include("translation missing")
+    end
+  end
+
+  it "confirms a verified person with translated roles, agent preselected" do
+    person = create(:user, :verified)
+    post lookup_partner_portal_team_index_path(lang: "fr"), params: { bonid: person.bonid.delete("-").last(6) }
+    expect(response).to have_http_status(:ok)
+    body = CGI.unescapeHTML(response.body)
+    expect(body).to include("Confirmer l’invitation", person.full_name, "Administrateur", "Agent", "Superviseur", "Envoyer l’invitation")
+    expect(body).to match(/id="role_partner_agent"[^>]*checked/)
+    expect(body).not_to include("Ajan Bank", "translation missing")
+  end
+
+  it "translates the not-found message" do
+    post lookup_partner_portal_team_index_path(lang: "fr"), params: { bonid: "ZZZZZZ" }
+    expect(CGI.unescapeHTML(response.body)).to include("Personne n’a le BonID « ZZZZZZ »")
+  end
+end
