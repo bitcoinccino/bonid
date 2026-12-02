@@ -24,23 +24,19 @@ module PartnerPortal
 
       private
 
+      # What BonID verified at approval stays out of the partner's hands:
+      # name, email, address (printed on invoices) and sector/department_sector
+      # (department_sector "cep" makes a partner the election authority and
+      # shows voter status on its scans). Changes go through BonID support.
       def partner_params
         params.require(:partner).permit(
-          :name,
           :contact_person,
           :phone_number,
-          :email,
           :website,
           :description,
           :logo,
           :unit_type,
-          :unit_name,
-          :department_sector,
-          address_attributes: [
-            :id, :street_address, :locality, :postal_code,
-            :department_id, :arrondissement_id, :commune_id,
-            :communal_section_id, :country
-          ]
+          :unit_name
         )
       end
     end

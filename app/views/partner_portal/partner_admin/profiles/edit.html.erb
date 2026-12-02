@@ -56,10 +56,8 @@
                 <div class="col-md-8">
                   <div class="row">
                     <div class="col-12 mb-3">
-                      <%= f.input :name,
-                          label: "Non Òganizasyon",
-                          required: true,
-                          input_html: { class: "form-control rounded-3" } %>
+                      <span class="bongouv-label d-block">Non Òganizasyon</span>
+                      <div class="pf-locked"><%= @partner.name %></div>
                     </div>
                     <div class="col-md-6 mb-3">
                       <%= f.input :contact_person,
@@ -76,9 +74,8 @@
                   </div>
                   <div class="row">
                     <div class="col-md-6 mb-3">
-                      <%= f.input :email,
-                          label: "Imèl",
-                          input_html: { class: "form-control rounded-3" } %>
+                      <span class="bongouv-label d-block">Imèl</span>
+                      <div class="pf-locked"><%= @partner.email %></div>
                     </div>
                     <div class="col-md-6 mb-3">
                       <%= f.input :website,
@@ -111,8 +108,13 @@
             <div class="bongouv-form-card__header">
               <i class="ri-map-pin-2-line me-2"></i> Adrès
             </div>
-            <div class="bongouv-form-card__body bongouv-hide-address-header">
-              <%= render "partner_portal/shared/components/address_info", f: f %>
+            <div class="bongouv-form-card__body">
+              <% address_lines = HaitianAddressFormat.lines_for(@partner.address) %>
+              <% if address_lines.any? %>
+                <address class="pf-locked mb-0" style="font-style: normal;"><% address_lines.each do |line| %><div><%= line %></div><% end %></address>
+              <% else %>
+                <div class="pf-locked text-muted">Pa gen adrès anrejistre.</div>
+              <% end %>
             </div>
           </div>
 
@@ -147,21 +149,15 @@
                         input_html: { placeholder: "ex: UDMO Delmas 33", class: "form-control rounded-3" } %>
                   </div>
                 </div>
-                <%= f.input :department_sector,
-                    label: "Depatman/Sektè",
-                    as: :select,
-                    collection: [
-                      ["PNH - Police Nationale d'Haiti", "pnh"],
-                      ["DCPJ - Direction Centrale de la Police Judiciaire", "dcpj"],
-                      ["FAd'H - Forces Armees d'Haiti", "fadh"],
-                      ["Other", "other"]
-                    ],
-                    prompt: "Chwazi depatman",
-                    input_html: { class: "form-select rounded-3" },
-                    wrapper_html: { class: "mb-3" } %>
+                <div class="mb-3">
+                  <span class="bongouv-label d-block">Depatman/Sektè</span>
+                  <div class="pf-locked"><%= @partner.department_sector.presence&.upcase || "—" %></div>
+                </div>
               </div>
             </div>
           <% end %>
+
+          <p class="text-muted small mb-0"><i class="ri-lock-line me-1" aria-hidden="true"></i>Non, imèl, adrès ak depatman/sektè verifye pa BonID. Pou chanje yo, kontakte sipò BonID.</p>
 
           <%# Submit %>
           <div class="d-flex justify-content-between align-items-center mt-4">
@@ -179,3 +175,7 @@
   </div>
 </div>
 
+
+<style>
+  .pf-locked { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 9px 12px; font-size: 0.9rem; color: #334155; line-height: 1.5; }
+</style>
