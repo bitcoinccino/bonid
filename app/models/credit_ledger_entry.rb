@@ -48,6 +48,29 @@ class CreditLedgerEntry < ApplicationRecord
   TRIAL_PORTAL_LOOKUPS = 25
   PORTAL_LOOKUP_ENDPOINT = "PartnerPortal::BonidLookupsController#create"
 
+  # Where a charge came from, for the partner's History ("API · Identity
+  # lookup", "Portal · BonID lookup"). Keys are partner_portal.credits.source_*.
+  SOURCE_KEYS = {
+    PORTAL_LOOKUP_ENDPOINT                             => "portal_lookup",
+    "Api::V1::QrScanController#verify"                 => "api_qr_verify",
+    "Api::V1::IdentityController#status"               => "api_identity_status",
+    "Api::V1::IdentityController#show"                 => "api_identity_show",
+    "Api::V1::TransactionConsentsController#create"    => "api_transaction_consent",
+    "Api::V1::ConsentsController#request_consent"      => "api_request_consent",
+    "Api::V1::VerificationsController#verify_identity" => "api_verify_identity",
+    "Api::V1::CrimeStatusController#show"              => "api_crime_status",
+    "Api::V1::IncidentReportsController#index"         => "api_incident_reports",
+    "Api::V1::IncidentReportsController#certificate"   => "api_incident_certificate",
+    "Api::V1::OfficerComplaintsController#summary"     => "api_officer_complaints"
+  }.freeze
+
+  # nil for entries with no endpoint (top-ups, bonuses, refunds…).
+  def source_key
+    return nil if endpoint_key.blank?
+
+    SOURCE_KEYS[endpoint_key] || (endpoint_key.start_with?("Api::") ? "api_other" : nil)
+  end
+
   # ── v1 prices (2026-11-29), the single source for every charge and every
   #    price shown to partners. 1 credit = $1.00. ──
   STANDARD_COST     = BigDecimal("0.10")
