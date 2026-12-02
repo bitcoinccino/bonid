@@ -42,7 +42,7 @@ module PartnerPortal
       # Without this, `populate_from_bonid!` would be dead code because the
       # form never captures user_id directly.
       if @candidate.user.blank? && @candidate.bonid.present?
-        matched = User.find_by(bonid: @candidate.bonid.to_s.strip.upcase)
+        matched = User.find_by_bonid_code(@candidate.bonid)
         @candidate.user = matched if matched&.bonid_verified?
       end
 
@@ -112,7 +112,7 @@ module PartnerPortal
     # when the BonID resolves to a user whose identity was approved.
     def lookup_bonid
       code = params[:bonid].to_s.strip.upcase
-      user = code.present? ? User.find_by(bonid: code) : nil
+      user = User.find_by_bonid_code(code)
 
       unless user&.bonid_verified?
         render json: { found: false } and return

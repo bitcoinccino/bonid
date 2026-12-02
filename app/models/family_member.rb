@@ -263,7 +263,7 @@ class FamilyMember < ApplicationRecord
     clean = input.strip.upcase
 
     # Try exact match first
-    found = User.find_by(bonid: clean)
+    found = User.find_by_bonid_code(clean)
     return found if found
 
     # Try suffix match (strip dashes, match last N chars)

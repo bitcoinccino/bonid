@@ -392,6 +392,16 @@ alias name full_name
   end
 
   # === BonID Generation (with checksum) ===
+  # The citizen holding a BonID code, following name-change aliases
+  # (old code → current one), so a record that stored the old code
+  # never turns into "not found" after a marriage or a typo fix.
+  def self.find_by_bonid_code(code)
+    code = code.to_s.strip.upcase
+    return nil if code.blank?
+
+    find_by(bonid: code) || BonidAlias.resolve(code)&.then { |current| find_by(bonid: current) }
+  end
+
   def generate_bonid!
     initials   = [ first_name&.first, last_name&.first ].compact.join.upcase.presence || "XX"
     year       = dob.present? ? dob.year.to_s : Time.current.year.to_s

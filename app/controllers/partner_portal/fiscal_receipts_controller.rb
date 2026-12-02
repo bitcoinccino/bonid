@@ -67,7 +67,7 @@ module PartnerPortal
 
       # If BonID provided (from lookup step), find citizen
       if params[:bonid].present?
-        @citizen = User.find_by(bonid: params[:bonid].to_s.strip.upcase)
+        @citizen = User.find_by_bonid_code(params[:bonid])
         unless @citizen
           flash.now[:alert] = "No citizen found with BonID: #{params[:bonid]}"
         end
@@ -84,7 +84,7 @@ module PartnerPortal
         return redirect_to new_partner_portal_fiscal_receipt_path
       end
 
-      citizen = User.find_by(bonid: params[:bonid].to_s.strip.upcase)
+      citizen = User.find_by_bonid_code(params[:bonid])
       unless citizen
         flash[:alert] = "Pa jwenn sitwayen ak BonID: #{params[:bonid]}"
         return redirect_to new_partner_portal_fiscal_receipt_path

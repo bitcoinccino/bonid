@@ -57,7 +57,7 @@ class EmergencyContact < ApplicationRecord
   # Get the linked BonID user (if contact was added via BonID)
   def bonid_user
     return nil if bonid.blank?
-    @bonid_user ||= User.find_by(bonid: bonid)
+    @bonid_user ||= User.find_by_bonid_code(bonid)
   end
 
   # Get the photo of the BonID holder
@@ -67,7 +67,7 @@ class EmergencyContact < ApplicationRecord
 
   # === BonID Autofill ===
   def sync_from_bonid!
-    bonid_user = User.find_by(bonid: bonid)
+    bonid_user = User.find_by_bonid_code(bonid)
     return unless bonid_user&.identity_submissions&.approved&.last
 
     self.name    ||= bonid_user.full_name
@@ -129,7 +129,7 @@ class EmergencyContact < ApplicationRecord
 
   # === Notification to BonID Contact ===
   def notify_bonid_contact
-    contact_user = User.find_by(bonid: bonid)
+    contact_user = User.find_by_bonid_code(bonid)
     return unless contact_user&.email.present?
 
     Citizens::CitizenMailer.with(
