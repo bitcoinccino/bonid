@@ -10,6 +10,16 @@ RSpec.describe "User & IdentitySubmission Factories", type: :model do
     @section = CommunalSection.first || create(:communal_section, id: 1, name: "1re Section Test", commune: @commune, postal_code: "HT6000")
   end
 
+  # before(:all) runs outside the per-example transaction, so these rows
+  # stayed in the test DB and later specs creating location id 1 failed
+  # (departments_pkey), depending on the run order.
+  after(:all) do
+    CommunalSection.where(id: @section&.id).delete_all
+    Commune.where(id: @commune&.id).delete_all
+    Arrondissement.where(id: @arrondissement&.id).delete_all
+    Department.where(id: @department&.id).delete_all
+  end
+
   context "User factories" do
     it "creates a verified user with address" do
       user = create(:user, :verified, :with_address)
