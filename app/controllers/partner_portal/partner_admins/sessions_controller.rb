@@ -3,7 +3,7 @@
 module PartnerPortal
   module PartnerAdmins
     class SessionsController < Devise::SessionsController
-      layout "partner_portal/partner_admin_signin"
+      layout "citizen_auth" # same sign-in look and palette as citizens
       respond_to :html
 
       # === GET /partner_admins/sign_in ===
