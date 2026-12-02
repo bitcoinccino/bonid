@@ -73,7 +73,14 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
     redirect_to root_path
   end
 
+  # Where the new member signs in. Agents (agent, teller, surveyor, notary)
+  # use the Agent portal with an email code; admins the Partner Portal with
+  # a password. Sending agents to the partner dashboard bounced them to a
+  # password sign-in they can't pass.
   def after_accept_path
+    agent = (@user.roles.pluck(:name) & ::GovernmentRoleConstants.agent_role_keys).any?
+    return ajan_otp_sign_in_path if agent && !@user.has_role?(:partner_admin)
+
     sector = @user.partner&.department_sector || @user.partner&.sector
     case sector&.downcase
     when "pnh", "law_enforcement"

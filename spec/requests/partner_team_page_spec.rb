@@ -78,3 +78,47 @@ RSpec.describe "Partner team invite flow", type: :request do
     expect(CGI.unescapeHTML(response.body)).to include("Personne n’a le BonID « ZZZZZZ »")
   end
 end
+
+RSpec.describe "Team invite: where each role signs in", type: :request do
+  let(:partner) do
+    create(:partner, name: "Zelltest", sector: "fintech", department_sector: "fintech", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Fintech", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+
+  it "says on the confirm page which portal each role uses" do
+    sign_in admin, scope: :partner_admin
+    person = create(:user, :verified)
+    post lookup_partner_portal_team_index_path(lang: "en"), params: { bonid: person.bonid.delete("-").last(6) }
+    body = CGI.unescapeHTML(response.body)
+    expect(body).to include("Signs in to the Partner Portal with a password", "Signs in to the Agent portal with an email code")
+  end
+
+  # Invite through the service, then give the invitee a token we know
+  # (the service only emails the raw one).
+  def invite(role)
+    person = create(:user, :verified, password: "invitedpass1", password_confirmation: "invitedpass1")
+    result = TeamInvitationService.call(partner: partner, bonid: person.bonid.delete("-").last(6), role: role, invited_by: admin)
+    expect(result).to be_success
+    raw, digested = Devise.token_generator.generate(User, :invitation_token)
+    person.reload.update!(invitation_token: digested)
+    [ person, raw ]
+  end
+
+  it "sends an accepted agent to the Agent portal sign-in" do
+    person, raw = invite("partner_agent")
+    put team_invitation_accept_path, params: { invitation_token: raw, user: { password: "" } }
+    expect(response.location).to include(ajan_otp_sign_in_path)
+    expect(person.reload.invitation_accepted_at).to be_present
+  end
+
+  it "sends an accepted admin to the Partner Portal" do
+    person, raw = invite("partner_admin")
+    put team_invitation_accept_path, params: { invitation_token: raw, user: { password: "" } }
+    expect(response.location).to include("/partner_portal")
+    expect(person.reload.invitation_accepted_at).to be_present
+  end
+end
