@@ -1,8 +1,6 @@
 <%# Invite step 1: find the person by the last 6 characters of their BonID. %>
 <% tm = ->(key, **o) { t("partner_portal.team_page.#{key}", **o) } %>
 <div class="tm-page tm-narrow">
-  <%= link_to partner_portal_team_index_path, class: "tm-back" do %><i class="ri-arrow-left-line" aria-hidden="true"></i><%= tm.(:back_to_team) %><% end %>
-
   <section class="tm-card" aria-labelledby="tm-invite-title">
     <div class="tm-card-head">
       <h1 id="tm-invite-title" class="tm-card-title"><i class="ri-user-add-line" aria-hidden="true" style="color:#525D70;font-weight:400"></i><%= tm.(:invite_title) %></h1>
@@ -14,15 +12,20 @@
       </div>
 
       <%= form_tag lookup_partner_portal_team_index_path, method: :post do %>
+        <%# Same entry as the dashboard's manual BonID lookup: the last 6
+            characters, no dash, search button in the box %>
         <div class="tm-field">
           <label for="bonid" class="tm-label"><%= tm.(:bonid_label) %></label>
-          <%= text_field_tag :bonid, params[:bonid], class: "tm-input tm-input--code", placeholder: "A3F-B2C",
-                             required: true, autofocus: true, autocomplete: "off", maxlength: 7, aria: { describedby: "bonid-hint" } %>
+          <div class="tm-lookup">
+            <%= text_field_tag :bonid, params[:bonid], class: "tm-lookup-input", placeholder: "Ex: 697XDS",
+                               required: true, autofocus: true, autocomplete: "off", maxlength: 6, pattern: "[A-Za-z0-9]{6}",
+                               aria: { describedby: "bonid-hint" } %>
+            <button type="submit" class="tm-lookup-submit" aria-label="<%= tm.(:find_person) %>" title="<%= tm.(:find_person) %>">
+              <i class="ri-search-line" aria-hidden="true"></i>
+            </button>
+          </div>
           <span id="bonid-hint" class="tm-hint"><%= tm.(:bonid_hint) %></span>
         </div>
-        <button type="submit" class="tm-btn tm-btn--primary tm-btn--block">
-          <i class="ri-search-line" aria-hidden="true"></i><%= tm.(:find_person) %>
-        </button>
       <% end %>
     </div>
   </section>

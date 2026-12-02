@@ -61,8 +61,8 @@ RSpec.describe "Partner team invite flow", type: :request do
     it "shows the invite page in #{lang}" do
       get new_partner_portal_team_path(lang: lang)
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(CGI.escapeHTML(title))
-      expect(response.body).not_to include("translation missing")
+      expect(response.body).to include(CGI.escapeHTML(title), 'placeholder="Ex: 697XDS"', 'maxlength="6"', "tm-lookup-submit", "Powered by")
+      expect(response.body).not_to include("translation missing", "A3F-B2C", %(class="tm-back"), "BonGouv</strong>")
     end
   end
 
