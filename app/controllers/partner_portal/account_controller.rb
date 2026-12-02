@@ -12,8 +12,12 @@ module PartnerPortal
 
     def update
       @user = current_partner_admin
-      if @user.update(params.require(:user).permit(:first_name, :last_name, :phone))
-        redirect_to partner_portal_account_path, notice: "Profile updated."
+      attrs = params.require(:user).permit(:first_name, :last_name, :phone, :preferred_locale)
+      attrs.delete(:preferred_locale) unless User::CITIZEN_LOCALES.include?(attrs[:preferred_locale].to_s)
+      if @user.update(attrs)
+        # Show the page in the language just saved
+        I18n.locale = session[:lang] = @user.portal_locale
+        redirect_to partner_portal_account_path(lang: I18n.locale), notice: "Profile updated."
       else
         flash.now[:alert] = "Please correct the errors below."
         render :show, status: :unprocessable_entity

@@ -45,7 +45,9 @@ RSpec.describe "Agent Portal sign-in", type: :request do
     follow_redirect!
     expect(CGI.unescapeHTML(response.body)).to include("Saisissez votre code", "#{agent.email[0, 2]}•••@")
 
-    post ajan_verify_otp_path(lang: "fr"), params: { otp: code }
+    agent.update_column(:preferred_locale, "fr")
+    post ajan_verify_otp_path(lang: "en"), params: { otp: code }
+    # Opens in the agent's saved language
     expect(response).to redirect_to(ajan_tablo_path(lang: "fr"))
   end
 end

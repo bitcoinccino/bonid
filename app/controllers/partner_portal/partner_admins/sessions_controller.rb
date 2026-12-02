@@ -27,6 +27,8 @@ module PartnerPortal
                              alert: t("partner_portal.signin.not_authorized")
         end
 
+        # Open the portal in the person's saved language (like citizens)
+        I18n.locale = session[:lang] = resource.portal_locale
         set_flash_message!(:notice, :signed_in)
         sign_in(resource_name, resource)
         redirect_to after_sign_in_path_for(resource)

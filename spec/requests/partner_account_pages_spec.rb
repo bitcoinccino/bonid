@@ -105,3 +105,41 @@ RSpec.describe "Partner navbar language switch", type: :request do
     expect(response.body).to include("Équipe")
   end
 end
+
+RSpec.describe "Partner language preference", type: :request do
+  let(:partner) do
+    create(:partner, name: "Banque Test", sector: "finance", department_sector: "commercial_bank", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Bank", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, first_name: "Ana", password: "langpass123", password_confirmation: "langpass123",
+                  preferred_locale: "ht", guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+
+  it "saves the language picked in the navbar, and a plain ?lang= link doesn't" do
+    sign_in admin, scope: :partner_admin
+    get partner_portal_team_index_path(lang: "en")
+    expect(admin.reload.preferred_locale).to eq("ht")
+
+    get partner_portal_team_index_path(lang: "fr", remember_lang: 1)
+    expect(response.location).not_to include("remember_lang")
+    expect(admin.reload.preferred_locale).to eq("fr")
+  end
+
+  it "opens the portal in the saved language at sign-in" do
+    admin.update_column(:preferred_locale, "fr")
+    post partner_admin_session_path(lang: "en"), params: { partner_admin: { email: admin.email, password: "langpass123" } }
+    expect(response.location).not_to include("sign_in")
+    get partner_portal_team_index_path # no ?lang=: the session carries the saved language
+    expect(response.body).to include("Équipe")
+  end
+
+  it "saves the language from My profile" do
+    sign_in admin, scope: :partner_admin
+    patch partner_portal_account_path, params: { user: { first_name: "Ana", preferred_locale: "en" } }
+    expect(admin.reload.preferred_locale).to eq("en")
+    patch partner_portal_account_path, params: { user: { first_name: "Ana", preferred_locale: "xx" } }
+    expect(admin.reload.preferred_locale).to eq("en")
+  end
+end

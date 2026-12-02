@@ -168,6 +168,8 @@ module Ajan
       end
 
       sign_in(:agent, user)
+      # Open in the person's saved language (like citizens)
+      I18n.locale = session[:lang] = user.portal_locale
       # Mirror the agent identity into a plain session key so Ajan::ApplicationController
       # can resolve the current agent even when warden's :agent scope fails to
       # rehydrate across redirects (seen in practice on tunnelled ngrok sessions).

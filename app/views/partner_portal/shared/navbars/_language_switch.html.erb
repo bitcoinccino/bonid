@@ -1,6 +1,7 @@
-<%# Language picker for the partner portal navbar. ?lang= is kept in the
-    session (ApplicationController#set_locale), so each option reloads this
-    page in that language and the choice sticks. %>
+<%# Language picker for the partner portal navbar. ?lang= sets the session
+    language (ApplicationController#set_locale); remember_lang=1 also saves it
+    as the person's preferred_locale (PartnerPortal::BaseController), so the
+    next sign-in opens in it. %>
 <% languages = [ [ "ht", "Kreyòl Ayisyen" ], [ "fr", "Français" ], [ "en", "English" ] ] %>
 <div class="dropdown pp-lang">
   <button type="button" class="pp-lang-toggle dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
@@ -11,7 +12,7 @@
     <% languages.each do |code, name| %>
       <li>
         <a class="dropdown-item <%= "active" if I18n.locale.to_s == code %>" lang="<%= code %>"
-           href="<%= url_for(request.query_parameters.merge(lang: code)) %>"><%= name %></a>
+           href="<%= url_for(request.query_parameters.merge(lang: code, remember_lang: 1)) %>"><%= name %></a>
       </li>
     <% end %>
   </ul>

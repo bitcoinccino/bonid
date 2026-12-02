@@ -7,6 +7,7 @@ module PartnerPortal
     protect_from_forgery with: :exception, unless: -> { request.format.json? }
 
     before_action :authenticate_partner_admin!
+    before_action :remember_language
     before_action :assign_portal_user
     before_action :set_current_partner
     before_action :ensure_correct_sector
@@ -64,6 +65,20 @@ module PartnerPortal
       sign_out(:partner_admin)
       redirect_to new_partner_admin_session_path,
                   alert: t("partner_portal.signin.not_authorized")
+    end
+
+    # The navbar language switch adds remember_lang=1: save the choice as the
+    # person's language (same preferred_locale as their citizen account), then
+    # drop the flag from the URL. Plain ?lang= links don't save anything.
+    def remember_language
+      return unless params[:remember_lang].present?
+
+      locale = I18n.locale.to_s
+      user = current_partner_admin
+      if user && User::CITIZEN_LOCALES.include?(locale) && user.preferred_locale != locale
+        user.update_column(:preferred_locale, locale)
+      end
+      redirect_to url_for(request.query_parameters.except("remember_lang")) if request.get?
     end
 
     def assign_portal_user
