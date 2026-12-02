@@ -22,7 +22,7 @@
 #   4. BonID must be verified
 module Ajan
   class SessionsController < Devise::SessionsController
-    layout "ajan"
+    layout :sessions_layout
     helper AjanHelper
     respond_to :html
 
@@ -40,7 +40,7 @@ module Ajan
     # POST /ajan/konekte
     def create
       redirect_to ajan_otp_sign_in_path,
-                  notice: "Tanpri itilize kòd yon fwa a pou w konekte."
+                  notice: tt(:msg_use_code)
     end
 
     # =========================================================
@@ -58,16 +58,18 @@ module Ajan
 
       if email.blank? || !email.include?("@")
         return redirect_to ajan_otp_sign_in_path,
-                           alert: "Tanpri antre yon email valid."
+                           alert: tt(:msg_bad_email)
       end
 
       user = User.find_by("LOWER(email) = ?", email)
 
-      # Fail cheap: reject non-agents BEFORE sending a code. No leaking
-      # whether the account exists — same generic message either way.
+      # Only agents get a code, but every email goes on to the code page
+      # with the same message, so this can't be used to find out who has an
+      # agent account. A wrong address simply never receives a code.
+      session[:pending_agent_email] = email
       unless user && agent_account?(user)
-        return redirect_to ajan_otp_sign_in_path,
-                           alert: "Okenn kont ajan pa jwenn ak email sa a."
+        session.delete(:pending_agent_id)
+        return redirect_to ajan_verify_otp_path, notice: tt(:msg_sent)
       end
 
       CitizenOtpService.new(user).generate!(
@@ -77,32 +79,35 @@ module Ajan
 
       session[:pending_agent_id] = user.id
 
-      redirect_to ajan_verify_otp_path(email: user.email),
-                  notice: "Nou voye yon kòd yon fwa nan email ou."
+      # No email in the URL (logs, browser history): the page reads the session
+      redirect_to ajan_verify_otp_path, notice: tt(:msg_sent)
     rescue => e
       Rails.logger.error("[Ajan::Sessions] OTP generation failed: #{e.message}")
       redirect_to ajan_otp_sign_in_path,
-                  alert: "Nou pa t kapab voye kòd la. Eseye ankò."
+                  alert: tt(:msg_send_failed)
     end
 
     # GET/POST /ajan/verifye-kod
     def verify_otp
+      @pending_email = session[:pending_agent_email]
       user = User.find_by(id: session[:pending_agent_id])
 
-      unless user
-        return redirect_to ajan_otp_sign_in_path,
-                           alert: "Sesyon w fini. Rekòmanse tanpri."
+      # Nothing started (or it expired): back to the email step
+      unless user || @pending_email.present?
+        return redirect_to ajan_otp_sign_in_path, alert: tt(:msg_session_over)
       end
 
       if request.post? && params[:otp].present?
-        if CitizenOtpService.new(user).verify!(params[:otp].to_s, fingerprint: request_fingerprint)
+        if user && CitizenOtpService.new(user).verify!(params[:otp].to_s, fingerprint: request_fingerprint)
+          session.delete(:pending_agent_email)
           sign_in_agent(user)
         else
-          flash.now[:alert] = "Kòd la pa valid oswa li ekspire."
+          # Same answer for a wrong code and an email with no agent account
+          flash.now[:alert] = tt(:msg_bad_code)
           render :verify_otp, status: :unprocessable_entity
         end
       else
-        render :verify_otp, locals: { email: user.email }
+        render :verify_otp
       end
     end
 
@@ -111,27 +116,27 @@ module Ajan
       user = User.find_by(id: session[:pending_agent_id])
 
       unless user
-        return redirect_to ajan_otp_sign_in_path,
-                           alert: "Sesyon w fini. Rekòmanse tanpri."
+        # No agent behind this email (or nothing started): same reply as a resend
+        return redirect_to ajan_otp_sign_in_path, alert: tt(:msg_session_over) if session[:pending_agent_email].blank?
+        return redirect_to ajan_verify_otp_path, notice: tt(:msg_resent)
       end
 
       CitizenOtpService.new(user).generate!(
         fingerprint: request_fingerprint,
         mailer: Ajan::AjanMailer
       )
-      flash[:notice] = "Nouvo kòd voye nan email ou."
-      redirect_to ajan_verify_otp_path(email: user.email)
+      flash[:notice] = tt(:msg_resent)
+      redirect_to ajan_verify_otp_path
     rescue => e
       Rails.logger.error("[Ajan::Sessions] OTP resend failed: #{e.message}")
-      redirect_to ajan_verify_otp_path(email: user&.email),
-                  alert: "Nou pa t kapab voye kòd la ankò. Eseye ankò."
+      redirect_to ajan_verify_otp_path, alert: tt(:msg_send_failed)
     end
 
     # DELETE /ajan/dekonekte
     def destroy
       signed_out = sign_out(resource_name)
       session.delete(:ajan_user_id)
-      flash[:notice] = "Ou dekonekte." if signed_out
+      flash[:notice] = tt(:msg_signed_out) if signed_out
       redirect_to after_sign_out_path_for(resource_name)
     end
 
@@ -153,13 +158,13 @@ module Ajan
       unless user.partner_id.present?
         session.delete(:pending_agent_id)
         return redirect_to ajan_otp_sign_in_path,
-                           alert: "Ou poko afekte nan yon ekip. Mande administratè ou yon envitasyon."
+                           alert: tt(:msg_no_team)
       end
 
       unless user.bonid_verified?
         session.delete(:pending_agent_id)
         return redirect_to ajan_otp_sign_in_path,
-                           alert: "BonID ou dwe verifye anvan ou ka antre nan Pòtay Ajan."
+                           alert: tt(:msg_not_verified)
       end
 
       sign_in(:agent, user)
@@ -170,11 +175,21 @@ module Ajan
       session.delete(:pending_agent_id)
 
       redirect_to after_sign_in_path_for(user),
-                  notice: "Byenveni, #{user.first_name.presence || user.full_name}."
+                  notice: tt(:msg_welcome, name: user.first_name.presence || user.full_name)
     rescue => e
       Rails.logger.error("[Ajan::Sessions] sign-in failed: #{e.class} - #{e.message}")
       redirect_to ajan_otp_sign_in_path,
-                  alert: "Koneksyon echwe. Eseye ankò."
+                  alert: tt(:msg_failed)
+    end
+
+    def tt(key, **opts)
+      t("ajan.signin.#{key}", **opts)
+    end
+
+    # Sign-in pages share the citizen/partner sign-in look; anything else
+    # in this controller keeps the agent layout.
+    def sessions_layout
+      %w[otp_sign_in verify_otp].include?(action_name) ? "citizen_auth" : "ajan"
     end
 
     def agent_account?(user)
@@ -195,7 +210,7 @@ module Ajan
       count = Rails.cache.fetch(key, expires_in: 15.minutes) { 0 }
 
       if count >= 10
-        render plain: "Twòp eseyaj. Tanpri tann kèk minit.", status: :too_many_requests
+        render plain: tt(:msg_too_many), status: :too_many_requests
         return
       end
 
