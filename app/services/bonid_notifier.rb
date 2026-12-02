@@ -107,7 +107,7 @@ class BonidNotifier
           requested: true,
           reason: consent_grant.change_reason || "citizen_revoked_consent",
           gdpr_article: "Article 17 — Right to Erasure",
-          obligation: "Delete or anonymize all personal data obtained via BonID consent within 30 days.",
+          obligation: "Delete or anonymize all personal data obtained via BonID consent within 30 days, except records you are legally required to retain (e.g. AML/KYC record-keeping).",
           revoked_at: consent_grant.revoked_at&.iso8601,
           deadline: (consent_grant.revoked_at + 30.days).iso8601
         }

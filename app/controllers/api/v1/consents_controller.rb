@@ -32,46 +32,20 @@ module Api
 
         Citizens::ConsentMailer.with(grant: grant).request_notification.deliver_later
 
+        # Nothing about the citizen beyond what the partner sent (the BonID):
+        # their name etc. is only shared once they approve.
         render json: {
           message: "Consent request created successfully",
+          grant_id: grant.id,
           grant_token: grant.grant_token,
-          citizen: citizen.slice(:id, :first_name, :last_name, :bonid),
+          status: grant.status,
+          bonid: citizen.bonid,
           partner: partner.slice(:id, :name, :sector),
           scopes: scopes
         }, status: :ok
       rescue => e
         Rails.logger.error("[Consent#create] #{e.class}: #{e.message}")
         render json: { error: "Internal error: #{e.message}" }, status: :internal_server_error
-      end
-
-      # ======================================================
-      # GET /api/v1/citizen/approve_consent  (Citizen flow)
-      # ======================================================
-      def approve
-        token    = params[:grant_token].to_s.strip
-        decision = params[:decision].to_s.downcase.presence || "approve"
-        scopes   = Array(params[:scopes])
-
-        grant = ConsentGrant.find_by(grant_token: token)
-        return render_html_error("Invalid or expired token") unless grant
-
-        case decision
-        when "approve"
-          grant.grant!(scopes: scopes.presence || grant.requested_scopes)
-          Citizens::ConsentMailer.with(grant: grant).approval_confirmation.deliver_later
-          render_html_success(grant, "Consent Approved ✅")
-
-        when "reject", "deny"
-          grant.revoke!
-          Citizens::ConsentMailer.with(grant: grant).denial_notification.deliver_later
-          render_html_error("Consent Rejected ❌")
-
-        else
-          render_html_error("Invalid decision")
-        end
-      rescue => e
-        Rails.logger.error("[Consent#approve] #{e.class}: #{e.message}")
-        render_html_error("Internal error: #{e.message}")
       end
 
       private
@@ -103,28 +77,6 @@ module Api
         end
 
         partner
-      end
-
-      def render_html_success(grant, title)
-        html = <<~HTML
-          <html><body style='font-family:Montserrat,Arial;text-align:center;padding:50px;background:#f9fafb;color:#00209F'>
-            <h1>#{title}</h1>
-            <p>Your consent for <strong>#{grant.partner.name}</strong> has been approved.</p>
-            <p>Scopes: #{grant.scopes.join(', ')}</p>
-            <p><a href='https://bonid.ht' style='color:#00209F;text-decoration:none;font-weight:600;'>Return to BonID</a></p>
-          </body></html>
-        HTML
-        render inline: html, content_type: "text/html"
-      end
-
-      def render_html_error(message)
-        html = <<~HTML
-          <html><body style='font-family:Montserrat,Arial;text-align:center;padding:50px;background:#fff;color:#E53E3E'>
-            <h1>⚠️ #{message}</h1>
-            <p><a href='https://bonid.ht' style='color:#00209F;text-decoration:none;font-weight:600;'>Return to BonID</a></p>
-          </body></html>
-        HTML
-        render inline: html, content_type: "text/html", status: :unprocessable_entity
       end
     end
   end

@@ -10,12 +10,8 @@
 
 <%# ── Hidden action forms ── %>
 <% if grant.pending? %>
-  <%= form_with url: citizens_consents_path, method: :post, id: "approve-form-#{grant.id}",
+  <%= form_with url: approve_citizens_consent_path(grant), method: :patch, id: "approve-form-#{grant.id}",
                 data: { turbo_confirm: t("citizen_portal.consents.confirm_allow", partner: partner.name) }, style: "display:none" do %>
-    <input type="hidden" name="consent_grant[partner_id]" value="<%= grant.partner_id %>">
-    <% Array(grant.requested_scopes).each do |scope| %>
-      <input type="hidden" name="consent_grant[requested_scopes][]" value="<%= scope %>">
-    <% end %>
   <% end %>
   <%= form_with url: citizens_consent_path(grant), method: :delete, id: "deny-form-#{grant.id}",
                 data: { turbo_confirm: t("citizen_portal.consents.confirm_deny", partner: partner.name), confirm_variant: "destructive" }, style: "display:none" do %>
@@ -124,21 +120,21 @@
 <% if grant.approved? %>
   <div class="modal fade" id="<%= modal_id %>" data-modal-portal tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content rounded-4 border-0">
+      <div class="modal-content rounded-4 border-0 remove-access-modal">
         <div class="modal-body p-4 text-center">
           <div class="remove-access-icon mx-auto mb-3"><i class="ri-forbid-2-line"></i></div>
-          <h5 class="fw-bold mb-3" id="<%= modal_id %>-title"><%= t("citizen_portal.consents.remove_title", partner: partner.name) %></h5>
-          <ul class="text-start small text-muted remove-access-points mb-4">
+          <h5 class="remove-access-title mb-3" id="<%= modal_id %>-title"><%= t("citizen_portal.consents.remove_title", partner: partner.name) %></h5>
+          <ul class="text-start remove-access-points mb-4">
             <li><%= t("citizen_portal.consents.remove_point1_html", partner: partner.name) %></li>
             <li><%= t("citizen_portal.consents.remove_point2_html") %></li>
             <li><%= t("citizen_portal.consents.remove_point3") %></li>
           </ul>
-          <%# Same order as shared/_modal_footer: keep (grey) left, remove (red) right. %>
-          <div class="d-flex gap-2">
-            <button type="button" class="btn btn-modal-cancel fw-semibold rounded-3 py-2 flex-fill" data-bs-dismiss="modal"><%= t("citizen_portal.consents.keep_access") %></button>
-            <button type="button" class="btn btn-modal-destructive fw-semibold rounded-3 py-2 flex-fill" data-bs-dismiss="modal"
+          <%# Button pair (0.75rem): Cancel outline left, destructive Remove access right. %>
+          <div class="remove-access-actions">
+            <button type="button" class="remove-access-btn remove-access-btn--cancel" data-bs-dismiss="modal"><%= t("citizen_portal.common.cancel") %></button>
+            <button type="button" class="remove-access-btn remove-access-btn--danger" data-bs-dismiss="modal"
                     onclick="document.getElementById('revoke-form-<%= grant.id %>').requestSubmit();">
-              <%= t("citizen_portal.consents.yes_remove") %>
+              <%= t("citizen_portal.consents.remove_access") %>
             </button>
           </div>
         </div>
@@ -148,10 +144,24 @@
 <% end %>
 
 <style>
-  .consent-scope-list li { display: flex; gap: 6px; align-items: flex-start; padding: 3px 0; font-size: 0.9rem; color: #1E293B; }
+  .consent-scope-list li { display: flex; gap: 6px; align-items: flex-start; padding: 3px 0; font-size: 0.9rem; color: var(--ink, #000C1F); }
   .consent-scope-list li i { color: #15803D; line-height: 1.4; }
-  .remove-access-icon { width: 56px; height: 56px; border-radius: 50%; background: #FEE2E2; color: #B91C1C;
+  .remove-access-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--danger-light, #FCE7EA); color: var(--danger, #D90416);
                         display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
-  .remove-access-points { padding-left: 1.1rem; }
-  .remove-access-points li { margin-bottom: 6px; }
+  .remove-access-title { font-weight: 700; color: var(--ink, #000C1F); }
+  /* Plain block list (flex items lose their bullet markers); list-style set
+     explicitly because base/_reset.scss sets ul { list-style: none }. */
+  .remove-access-points { list-style: disc outside !important; margin: 0; padding-left: 1.25rem !important;
+                          text-align: left; font-size: 0.875rem; line-height: 1.45; color: var(--muted, #525D70); }
+  .remove-access-points li { display: list-item !important; list-style: inherit !important; }
+  .remove-access-points li + li { margin-top: 0.5rem; }
+  .remove-access-points li::marker { color: var(--muted, #525D70); }
+  .remove-access-points strong { color: var(--ink, #000C1F); font-weight: 600; }
+  .remove-access-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .remove-access-btn { min-height: 44px; padding: 0.5rem 1rem; border-radius: 0.75rem; font-weight: 600; font-size: 0.9375rem;
+                       transition: background 0.15s ease, border-color 0.15s ease; }
+  .remove-access-btn--cancel { background: var(--white, #fff); border: 1px solid var(--border, #E5E7E9); color: var(--ink, #000C1F); }
+  .remove-access-btn--cancel:hover, .remove-access-btn--cancel:focus-visible { background: var(--surface, #F4F6F9); }
+  .remove-access-btn--danger { background: var(--danger, #D90416); border: 1px solid var(--danger, #D90416); color: var(--white, #fff); }
+  .remove-access-btn--danger:hover, .remove-access-btn--danger:focus-visible { background: var(--danger-hover, #BA0412); border-color: var(--danger-hover, #BA0412); }
 </style>

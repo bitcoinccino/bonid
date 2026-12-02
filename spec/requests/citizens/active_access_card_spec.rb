@@ -39,7 +39,7 @@ RSpec.describe "Aksè aktif card", type: :request do
     get "/citizens/consents"
     expect(response.body).to include("Remove access")
     expect(CGI.unescapeHTML(response.body)).to include("Remove Zèllus's access?")
-    expect(response.body).to include("delete the information they already have within 30 days")
+    expect(response.body).to include("delete your BonID details within 30 days", "except records the law requires them to keep")
     expect(response.body).not_to include("consent-kebab-btn")
   end
 

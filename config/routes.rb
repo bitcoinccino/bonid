@@ -590,7 +590,9 @@ end
     resource  :profile, only: [ :new, :create, :show, :edit, :update ]
     resources :verification_records
     resources :addresses, only: [ :create ]
-    resources :consents,  only: [ :index, :destroy ]
+    resources :consents,  only: [ :index, :destroy ] do
+      member { patch :approve }   # pending request → Allow (signed-in owner, CSRF)
+    end
     resources :transaction_consents, only: [ :index ], param: :consent_token do
       member do
         post :decide
@@ -1116,8 +1118,10 @@ end
   # ===========================================================================
   namespace :api do
     namespace :v1 do
-      match "citizen/approve_consent", to: "citizen/consent_grants#approve_consent",
-                                      via: [ :get, :post ]
+      # POST only, signed-in citizen who owns the grant (no GET links:
+      # partners hold grant_token and link scanners prefetch GETs).
+      post "citizen/approve_consent", to: "citizen/consent_grants#approve_consent",
+                                      as: :citizen_approve_consent
 
       post "verify_identity", to: "verifications#verify_identity"
       post "request_consent", to: "consents#create"
