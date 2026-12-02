@@ -1,0 +1,44 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# Team page: one translated list with roles; fintech is not a bank.
+RSpec.describe "Partner team page", type: :request do
+  let(:partner) do
+    create(:partner, name: "Zelltest", sector: "fintech", department_sector: "fintech", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Fintech", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, first_name: "Ana", last_name: "Admin", guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+  before { sign_in admin, scope: :partner_admin }
+
+  it "treats fintech as a standard partner, not a bank" do
+    expect(GovernmentRoleConstants.roles_for("fintech").map { |r| r[:key] }).to eq(%w[partner_admin partner_agent partner_supervisor])
+    expect(GovernmentRoleConstants.roles_for("commercial_bank").map { |r| r[:key] }).to include("bank_teller")
+  end
+
+  it "lists members once, with their role, and no bank sections" do
+    agent = create(:user, partner: partner, first_name: "Paul", last_name: "Agent").tap { |u| u.add_role(:partner_agent) }
+    get partner_portal_team_index_path(lang: "fr")
+    expect(response).to have_http_status(:ok)
+    body = response.body
+    expect(body).to include("Équipe", "Membres", "Inviter un membre", "Ana Admin", "Paul Agent", "Administrateur", "Agent", "Vous")
+    expect(body).not_to include("Ajan Bank", "Kesye", "Agent bancaire", "Caissier", "translation missing")
+    expect(body).to include(suspend_partner_portal_team_path(agent), partner_portal_team_path(agent))
+  end
+
+  { "en" => "Members", "ht" => "Manm" }.each do |lang, heading|
+    it "is translated (#{lang})" do
+      get partner_portal_team_index_path(lang: lang)
+      expect(response.body).to include(heading)
+      expect(response.body).not_to include("translation missing")
+    end
+  end
+
+  it "says when the admin is alone, with an invite link" do
+    get partner_portal_team_index_path(lang: "en")
+    expect(response.body).to include("Only you so far.", new_partner_portal_team_path)
+  end
+end

@@ -89,9 +89,11 @@ module GovernmentRoleConstants
   # ============================================================
   # Helpers
   # ============================================================
+  # Banks only: they get bank agents, tellers and bank supervisors. Fintech,
+  # wallets, payment processors and transfer companies aren't banks; they
+  # get the standard roles (admin, agent, supervisor).
   BANKING_SECTORS = %w[
-    banking commercial_bank microfinance credit_union money_transfer
-    mobile_wallet payment_processor remittance fintech
+    banking commercial_bank microfinance credit_union
   ].freeze
 
   def self.roles_for(sector)

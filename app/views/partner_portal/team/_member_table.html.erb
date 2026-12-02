@@ -1,0 +1,83 @@
+<%# Team members table. Locals: members, tm (translator), is_admin, is_supervisor.
+    Admins manage anyone but themselves; supervisors can suspend/reactivate
+    agents (not admins or other supervisors); only admins remove. %>
+<% supervisor_roles = %i[partner_supervisor bank_supervisor] %>
+<div class="tm-table-wrap">
+  <table class="tm-table">
+    <thead>
+      <tr>
+        <th><%= tm.(:col_name) %></th>
+        <th class="tm-col-email"><%= tm.(:col_email) %></th>
+        <th class="tm-col-bonid"><%= tm.(:col_bonid) %></th>
+        <th><%= tm.(:col_role) %></th>
+        <th><%= tm.(:col_status) %></th>
+        <th><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% members.each do |member| %>
+        <%
+          role_key =
+            if member.has_role?(:partner_admin) then :role_admin
+            elsif member.has_role?(:partner_agent_surveyor) then :role_surveyor
+            elsif member.has_role?(:partner_agent_notary) then :role_notary
+            elsif member.has_role?(:bank_agent) then :role_bank_agent
+            elsif member.has_role?(:bank_teller) then :role_bank_teller
+            elsif member.has_role?(:bank_supervisor) then :role_bank_supervisor
+            elsif member.has_role?(:partner_supervisor) then :role_supervisor
+            elsif member.has_role?(:partner_agent) then :role_agent
+            else :role_none
+            end
+          staff_admin = member.has_role?(:partner_admin)
+          staff_supervisor = supervisor_roles.any? { |r| member.has_role?(r) }
+          can_toggle = member != current_user && (is_admin || (is_supervisor && !staff_admin && !staff_supervisor))
+        %>
+        <tr class="<%= 'is-suspended' unless member.active? %>">
+          <td class="tm-name"><%= member.full_name %></td>
+          <td class="tm-col-email tm-email"><%= member.email %></td>
+          <td class="tm-col-bonid"><span class="tm-bonid"><%= member.bonid %></span></td>
+          <td><span class="tm-badge <%= role_key == :role_none ? 'tm-badge--muted' : 'tm-badge--role' %>"><%= tm.(role_key) %></span></td>
+          <td>
+            <% if !member.active? %>
+              <span class="tm-badge tm-badge--off"><%= tm.(:status_suspended) %></span>
+            <% elsif member.invitation_sent_at.present? && member.invitation_accepted_at.nil? %>
+              <span class="tm-badge tm-badge--wait"><%= tm.(:status_pending) %></span>
+            <% else %>
+              <span class="tm-badge tm-badge--ok"><%= tm.(:status_active) %></span>
+            <% end %>
+          </td>
+          <td>
+            <% if member == current_user %>
+              <div class="tm-actions"><span class="tm-badge tm-badge--you"><%= tm.(:you) %></span></div>
+            <% elsif can_toggle || is_admin %>
+              <div class="tm-actions">
+                <% if can_toggle %>
+                  <% if member.active? %>
+                    <%= button_to suspend_partner_portal_team_path(member), method: :patch, class: "tm-icon-btn",
+                          title: tm.(:suspend), aria: { label: tm.(:suspend) },
+                          data: { turbo_confirm: tm.(:confirm_suspend, name: member.full_name) } do %>
+                      <i class="ri-pause-circle-line" aria-hidden="true"></i>
+                    <% end %>
+                  <% else %>
+                    <%= button_to reactivate_partner_portal_team_path(member), method: :patch, class: "tm-icon-btn",
+                          title: tm.(:reactivate), aria: { label: tm.(:reactivate) },
+                          data: { turbo_confirm: tm.(:confirm_reactivate, name: member.full_name) } do %>
+                      <i class="ri-play-circle-line" aria-hidden="true"></i>
+                    <% end %>
+                  <% end %>
+                <% end %>
+                <% if is_admin %>
+                  <%= button_to partner_portal_team_path(member), method: :delete, class: "tm-icon-btn tm-icon-btn--danger",
+                        title: tm.(:remove), aria: { label: tm.(:remove) },
+                        data: { turbo_confirm: tm.(:confirm_remove, name: member.full_name) } do %>
+                    <i class="ri-delete-bin-line" aria-hidden="true"></i>
+                  <% end %>
+                <% end %>
+              </div>
+            <% end %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

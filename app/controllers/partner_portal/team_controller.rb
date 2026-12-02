@@ -41,6 +41,8 @@ module PartnerPortal
 
       @admins  = @team_members.select { |u| u.has_role?(:partner_admin) }
       @pending = @team_members.select { |u| u.invitation_accepted_at.nil? && u.invitation_sent_at.present? }
+      # One list on the page: everyone not waiting on an invitation, admins first
+      @members = (@team_members.to_a - @pending).sort_by { |u| [ u.has_role?(:partner_admin) ? 0 : 1, u.full_name.to_s.downcase ] }
 
       # Sectors with specialized roles get their own groups
       if onaca_sector?
