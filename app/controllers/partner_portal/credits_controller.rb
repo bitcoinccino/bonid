@@ -242,9 +242,12 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
         price_data: {
           currency: "usd",
           unit_amount: (usd_amount * 100).to_i,
+          # Shown on Checkout's left panel: which account is being funded,
+          # and the order reference printed on the invoice PDF
           product_data: {
-            name: "BonID Credits",
-            description: "$#{'%.2f' % usd_amount} in BonID credits"
+            name: "BonID Prepaid Credits",
+            description: "#{'%.2f' % credits} credits ($1.00 USD = 1 credit) · " \
+                         "Partner: #{partner.name} · Order #{payment.order_id}"
           }
         },
         quantity: 1
