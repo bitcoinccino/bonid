@@ -24,27 +24,27 @@
   <%# ── KPI row ── %>
   <div class="va-kpis">
     <div class="va-kpi">
-      <span class="va-kpi-label"><%= a.(:kpi_checks) %></span>
+      <span class="va-kpi-label"><i class="ri-shield-check-line" aria-hidden="true"></i><%= a.(:kpi_checks) %></span>
       <span class="va-kpi-value"><%= number_with_delimiter(o.total_checks) %></span>
       <span class="va-kpi-sub"><%= a.(:kpi_checks_sub, count: number_with_delimiter(o.successful_checks)) %></span>
     </div>
     <div class="va-kpi">
-      <span class="va-kpi-label"><%= a.(:kpi_mismatch) %></span>
+      <span class="va-kpi-label"><i class="ri-error-warning-line" aria-hidden="true"></i><%= a.(:kpi_mismatch) %></span>
       <span class="va-kpi-value"><%= o.mismatch_rate ? "#{o.mismatch_rate}%" : "—" %></span>
       <span class="va-kpi-sub"><%= a.(:kpi_mismatch_sub, count: o.outcomes["mismatch"]) %></span>
     </div>
     <div class="va-kpi">
-      <span class="va-kpi-label"><%= a.(:kpi_spent) %></span>
+      <span class="va-kpi-label"><i class="ri-wallet-3-line" aria-hidden="true"></i><%= a.(:kpi_spent) %></span>
       <span class="va-kpi-value"><%= money.(o.credits[:total_spent]) %></span>
       <span class="va-kpi-sub"><%= a.(:kpi_spent_sub, portal: money.(o.credits[:portal_spent]), api: money.(o.credits[:api_spent])) %></span>
     </div>
     <div class="va-kpi">
-      <span class="va-kpi-label"><%= a.(:kpi_free) %></span>
+      <span class="va-kpi-label"><i class="ri-gift-line" aria-hidden="true"></i><%= a.(:kpi_free) %></span>
       <span class="va-kpi-value"><%= number_with_delimiter(o.credits[:free_lookups]) %></span>
       <span class="va-kpi-sub"><%= a.(:kpi_free_sub, count: o.credits[:paid_lookups]) %></span>
     </div>
     <div class="va-kpi">
-      <span class="va-kpi-label"><%= a.(:kpi_api) %></span>
+      <span class="va-kpi-label"><i class="ri-code-s-slash-line" aria-hidden="true"></i><%= a.(:kpi_api) %></span>
       <span class="va-kpi-value"><%= number_with_delimiter(o.api[:total]) %></span>
       <span class="va-kpi-sub">
         <%= a.(:kpi_api_sub, rate: (o.api[:error_rate] ? "#{o.api[:error_rate]}%" : "—"), ms: (o.api[:avg_ms] || "—")) %>
@@ -134,15 +134,19 @@
         <p class="va-card-sub"><%= a.(:staff_sub) %></p>
       </div>
       <% staff = o.staff_leaderboard %>
-      <% if staff.empty? %>
+      <% if staff.sum { |r| r["checks"].to_i + r["mismatches"].to_i }.zero? %>
         <p class="va-empty"><%= a.(:staff_empty) %></p>
       <% else %>
         <% top = [ staff.map { |r| r["checks"].to_i }.max, 1 ].max %>
         <ol class="va-meters">
           <% staff.each do |r| %>
             <li class="va-meter">
-              <span class="va-meter-name"><%= r["staff_name"] %></span>
-              <span class="va-meter-track"><span class="va-meter-bar" style="width: <%= (r["checks"].to_i * 100.0 / top).round(1) %>%"></span></span>
+              <% if r["staff_name"] %>
+                <span class="va-meter-name"><%= r["staff_name"] %></span>
+              <% else %>
+                <span class="va-meter-name va-meter-name--muted" title="<%= a.(:staff_unrecorded_note) %>"><%= a.(:staff_unrecorded) %></span>
+              <% end %>
+              <span class="va-meter-track"><span class="va-meter-bar <%= 'va-meter-bar--muted' unless r["staff_name"] %>" style="width: <%= (r["checks"].to_i * 100.0 / top).round(1) %>%"></span></span>
               <span class="va-meter-figure">
                 <%= r["checks"] %>
                 <% if r["mismatches"].to_i.positive? %><span class="va-meter-note"><%= a.(:staff_mismatches, count: r["mismatches"]) %></span><% end %>
@@ -156,51 +160,64 @@
 </div>
 
 <style>
-  .va { display: flex; flex-direction: column; gap: 16px; }
+  .va { display: flex; flex-direction: column; gap: 20px; width: 100%; }
   .va-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
   .va-periods { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-  .va-period { padding: 6px 14px; border-radius: 999px; border: 1px solid #CBD5E1; background: #FFF; color: #334155; font-size: 0.8rem; font-weight: 600; text-decoration: none; }
+  .va-period { padding: 7px 16px; border-radius: 999px; border: 1px solid #CBD5E1; background: #FFF; color: #334155; font-size: 0.82rem; font-weight: 600; text-decoration: none; }
   .va-period:hover { background: #F1F5F9; color: #0F172A; text-decoration: none; }
   .va-period.is-active { background: #00209F; border-color: #00209F; color: #FFF; }
-  .va-link { font-size: 0.82rem; font-weight: 600; color: #00209F; text-decoration: none; }
+  .va-link { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; font-weight: 600; color: #00209F; text-decoration: none; }
   .va-link:hover { text-decoration: underline; }
+  .va-link i { font-weight: 400; }
 
-  .va-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-  .va-kpi { background: #FFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .va-kpi-label { font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; }
-  .va-kpi-value { font-family: 'Inter', 'Montserrat', sans-serif; font-size: 1.6rem; font-weight: 800; color: #0F172A; line-height: 1.15; font-variant-numeric: tabular-nums; }
-  .va-kpi-sub { font-size: 0.75rem; color: #64748B; }
+  /* KPI cards: one row of five on wide screens */
+  .va-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+  .va-kpi { background: #FFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .va-kpi-label { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; }
+  .va-kpi-label i { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(0, 32, 159, 0.08); color: #00209F; font-size: 0.95rem; font-weight: 400; text-transform: none; }
+  .va-kpi-value { font-family: 'Inter', 'Montserrat', sans-serif; font-size: 1.75rem; font-weight: 800; color: #0F172A; line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .va-kpi-sub { font-size: 0.78rem; color: #64748B; line-height: 1.4; }
 
-  .va-card { background: #FFF; border: 1px solid #E2E8F0; border-radius: 14px; padding: 20px; min-width: 0; }
-  .va-card-head { margin-bottom: 12px; }
-  .va-card-title { font-size: 0.95rem; font-weight: 700; color: #0F172A; margin: 0; }
-  .va-card-sub { font-size: 0.78rem; color: #64748B; margin: 2px 0 0; }
+  .va-card { background: #FFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 22px 24px; min-width: 0; }
+  .va-card-head { margin-bottom: 16px; }
+  .va-card-title { font-size: 1rem; font-weight: 700; color: #0F172A; margin: 0; }
+  .va-card-sub { font-size: 0.8rem; color: #64748B; margin: 4px 0 0; }
   .va-empty { font-size: 0.85rem; color: #64748B; margin: 8px 0; }
-  .va-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .va-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 
-  .va-table-toggle { margin-top: 12px; }
-  .va-table-toggle summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #00209F; }
-  .va-table-wrap { overflow-x: auto; margin-top: 8px; }
-  .va-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-  .va-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; padding: 8px 10px; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
-  .va-table td { padding: 8px 10px; border-bottom: 1px solid #F1F5F9; color: #0F172A; }
+  .va-table-toggle { margin-top: 14px; }
+  .va-table-toggle summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: #00209F; width: fit-content; }
+  .va-table-wrap { overflow-x: auto; margin-top: 10px; }
+  .va-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  .va-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 14px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
+  .va-table th.va-num { text-align: right; }
+  .va-table td { padding: 10px 14px; border-bottom: 1px solid #F1F5F9; color: #0F172A; }
+  .va-table tbody tr:last-child td { border-bottom: 0; }
   .va-num { text-align: right; font-variant-numeric: tabular-nums; }
 
-  .va-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  .va-meter { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; align-items: center; gap: 12px; }
-  .va-meter-name { font-size: 0.82rem; color: #0F172A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
-  .va-meter-track { height: 8px; background: #F1F5F9; border-radius: 4px; overflow: hidden; }
-  .va-meter-bar { display: block; height: 100%; background: #257de0; border-radius: 4px; }
-  .va-meter-figure { font-size: 0.82rem; font-weight: 700; color: #0F172A; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .va-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+  .va-meter { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; align-items: center; gap: 14px; }
+  .va-meter-name { font-size: 0.85rem; font-weight: 500; color: #0F172A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .va-meter-name i { font-weight: 400; font-size: 1rem; }
+  .va-meter-name--muted { color: #64748B; font-style: italic; }
+  .va-meter-track { height: 10px; background: #F1F5F9; border-radius: 999px; overflow: hidden; }
+  .va-meter-bar { display: block; height: 100%; background: #257de0; border-radius: 999px; }
+  .va-meter-bar--muted { background: #CBD5E1; }
+  .va-meter-figure { min-width: 2.5rem; font-size: 0.85rem; font-weight: 700; color: #0F172A; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .va-meter-note { display: block; font-size: 0.7rem; font-weight: 500; color: #B91C1C; }
   .va-ok { color: #006c10; }
   .va-bad { color: #B91C1C; }
 
+  @media (max-width: 1199.98px) {
+    .va-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
   @media (max-width: 991.98px) {
     .va-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .va-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 575.98px) {
+    .va-kpis { grid-template-columns: 1fr; }
+    .va-card { padding: 18px; }
     .va-meter { grid-template-columns: 1fr auto; }
     .va-meter-track { grid-column: 1 / -1; grid-row: 2; }
   }

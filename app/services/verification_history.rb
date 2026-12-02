@@ -129,6 +129,7 @@ class VerificationHistory
              NULLIF(TRIM(CONCAT_WS(' ', u.first_name, u.last_name)), '') AS citizen_name,
              COALESCE(qs.metadata->>'staff_name',
                       CASE WHEN qs.officer_id IS NOT NULL THEN NULLIF(qs.verified_by, 'Officer') END) AS staff_name,
+             NULLIF(qs.metadata->>'staff_id', '')::bigint  AS staff_id,
              NULLIF(qs.metadata->>'credits', '')::numeric  AS saved_credits,
              'portal'                                      AS ledger_kind
         FROM qr_scans qs
@@ -148,6 +149,7 @@ class VerificationHistory
              pal.metadata->>'bonid'                        AS bonid,
              pal.metadata->>'citizen_name'                 AS citizen_name,
              COALESCE(pal.metadata->>'staff_name', pal.metadata->>'agent_name') AS staff_name,
+             NULLIF(COALESCE(pal.metadata->>'staff_id', pal.metadata->>'agent_id'), '')::bigint AS staff_id,
              0::numeric                                    AS saved_credits,
              NULL                                          AS ledger_kind
         FROM partner_audit_logs pal
@@ -167,6 +169,7 @@ class VerificationHistory
              b.bonid                                       AS bonid,
              NULLIF(TRIM(CONCAT_WS(' ', u.first_name, u.last_name)), '') AS citizen_name,
              NULL                                          AS staff_name,
+             NULL::bigint                                  AS staff_id,
              CASE WHEN l.credits_charged IS NOT NULL THEN l.credits_charged
                   WHEN l.status_code NOT BETWEEN 200 AND 299 THEN 0  -- failed calls are never charged
              END                                           AS saved_credits,

@@ -49,16 +49,21 @@ class VerificationAnalytics
     decided.zero? ? nil : (outcomes["mismatch"] * 100.0 / decided).round(1)
   end
 
-  # Top staff by successful portal checks, with their mismatches
+  # Top staff by successful portal checks, with their mismatches. Named by
+  # the person's current name (it was saved as a copy on each scan, the
+  # email when they had no name yet); scans from before staff were recorded
+  # are one "not recorded" row (staff_name nil), so the list adds up to the
+  # portal checks.
   def staff_leaderboard(limit: 8)
     @staff_leaderboard ||= select_all(<<~SQL).map { |r| r.transform_values { |v| v.is_a?(String) && v.match?(/\A\d+\z/) ? v.to_i : v } }
-      SELECT staff_name,
-             COUNT(*) FILTER (WHERE outcome IN ('verified', 'confirmed')) AS checks,
-             COUNT(*) FILTER (WHERE outcome = 'mismatch')                 AS mismatches
+      SELECT COALESCE(NULLIF(TRIM(CONCAT_WS(' ', su.first_name, su.last_name)), ''), MAX(f.staff_name), su.email) AS staff_name,
+             COUNT(*) FILTER (WHERE f.outcome IN ('verified', 'confirmed')) AS checks,
+             COUNT(*) FILTER (WHERE f.outcome = 'mismatch')                 AS mismatches
         FROM (#{@history.filtered_sql}) f
-       WHERE channel = 'portal' AND staff_name IS NOT NULL
-       GROUP BY staff_name
-       ORDER BY checks DESC, mismatches DESC, staff_name
+        LEFT JOIN users su ON su.id = f.staff_id
+       WHERE f.channel = 'portal'
+       GROUP BY COALESCE(f.staff_id::text, f.staff_name), su.first_name, su.last_name, su.email
+       ORDER BY (COALESCE(f.staff_id::text, f.staff_name) IS NULL), checks DESC, mismatches DESC, 1
        LIMIT #{limit.to_i}
     SQL
   end
