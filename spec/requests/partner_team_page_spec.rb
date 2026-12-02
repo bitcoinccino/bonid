@@ -39,9 +39,10 @@ RSpec.describe "Partner team page", type: :request do
     end
   end
 
-  it "says when the admin is alone, with an invite link" do
+  it "says when the admin is alone, with one invite action (the button)" do
     get partner_portal_team_index_path(lang: "en")
-    expect(response.body).to include("Only you so far.", new_partner_portal_team_path)
+    expect(response.body).to include("Only you so far.", "Invite people with their verified BonID.")
+    expect(response.body.scan(%(href="#{new_partner_portal_team_path(lang: 'en')}")).size).to eq(1)
   end
 end
 
