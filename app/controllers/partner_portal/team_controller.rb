@@ -26,6 +26,8 @@
 
 module PartnerPortal
   class TeamController < PartnerPortal::BaseController
+    INVITE_HIDDEN_ROLES = %w[partner_supervisor bank_supervisor].freeze
+
     before_action :set_partner_alias
     before_action :redirect_law_enforcement
     before_action :set_member, only: [ :destroy, :suspend, :reactivate, :update_role ]
@@ -101,6 +103,11 @@ module PartnerPortal
 
     # === SEND INVITATION ===
     def create
+      if INVITE_HIDDEN_ROLES.include?(params[:role].to_s)
+        flash[:error] = tt(:msg_role_invalid, role: params[:role])
+        return redirect_to new_partner_portal_team_path
+      end
+
       if (reason = cep_invite_invalid_reason)
         flash[:error] = reason
         return redirect_to new_partner_portal_team_path(bonid: params[:bonid])
@@ -327,7 +334,10 @@ module PartnerPortal
       # partner_admin from the CEP role picker. See 2026-04-20
       # scope reframe (verify + register voters only).
       options = options.reject { |(_, key)| key == "partner_admin" } if sector == "cep"
-      options
+      # v1: supervisors have no portal yet (not an Agent-portal role, not an
+      # admin), so an invited supervisor couldn't sign in anywhere. The roles
+      # stay defined; they're just not offered until v1.1.
+      options.reject { |(_, key)| INVITE_HIDDEN_ROLES.include?(key) }
     end
 
     # ============================================================

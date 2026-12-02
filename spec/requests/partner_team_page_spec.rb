@@ -68,7 +68,8 @@ RSpec.describe "Partner team invite flow", type: :request do
     post lookup_partner_portal_team_index_path(lang: "fr"), params: { bonid: person.bonid.delete("-").last(6) }
     expect(response).to have_http_status(:ok)
     body = CGI.unescapeHTML(response.body)
-    expect(body).to include("Confirmer l’invitation", person.full_name, "Administrateur", "Agent", "Superviseur", "Envoyer l’invitation")
+    expect(body).to include("Confirmer l’invitation", person.full_name, "Administrateur", "Agent", "Envoyer l’invitation")
+    expect(body).not_to include("Superviseur")
     expect(body).to match(/id="role_partner_agent"[^>]*checked/)
     expect(body).not_to include("Ajan Bank", "translation missing")
   end
@@ -120,5 +121,32 @@ RSpec.describe "Team invite: where each role signs in", type: :request do
     put team_invitation_accept_path, params: { invitation_token: raw, user: { password: "" } }
     expect(response.location).to include("/partner_portal")
     expect(person.reload.invitation_accepted_at).to be_present
+  end
+end
+
+RSpec.describe "Team invite: supervisors hidden in v1", type: :request do
+  let(:partner) do
+    create(:partner, name: "Banque Test", sector: "finance", department_sector: "commercial_bank", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Bank", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+  before { sign_in admin, scope: :partner_admin }
+
+  it "doesn't offer supervisor roles on the confirm page" do
+    person = create(:user, :verified)
+    post lookup_partner_portal_team_index_path(lang: "en"), params: { bonid: person.bonid.delete("-").last(6) }
+    expect(response.body).to include('id="role_bank_teller"', 'id="role_partner_admin"')
+    expect(response.body).not_to include('id="role_bank_supervisor"', 'id="role_partner_supervisor"')
+  end
+
+  it "refuses a supervisor invite sent directly" do
+    person = create(:user, :verified)
+    expect {
+      post partner_portal_team_index_path(lang: "en"), params: { bonid: person.bonid.delete("-").last(6), role: "bank_supervisor" }
+    }.not_to change { person.reload.roles.count }
+    expect(flash[:error]).to include("isn’t valid")
   end
 end
