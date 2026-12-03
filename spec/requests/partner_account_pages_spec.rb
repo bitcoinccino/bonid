@@ -98,7 +98,8 @@ RSpec.describe "Partner navbar language switch", type: :request do
   it "offers all three languages and keeps the choice" do
     get partner_portal_dashboard_path(lang: "fr")
     body = CGI.unescapeHTML(response.body)
-    expect(body).to include("pp-lang-toggle", "Kreyòl Ayisyen", "Français", "English", "Bienvenue,", "Mon profil", "Se déconnecter")
+    expect(body).to include("pp-lang-toggle", "Kreyòl Ayisyen", "Français", "English", "Mon profil", "Se déconnecter")
+    expect(body).not_to include("Bienvenue,") # no greeting, like the Agent navbar
     expect(body).to include("lang=ht", "lang=en")
 
     get partner_portal_team_index_path
