@@ -454,9 +454,10 @@ module Api
             masked_bonid: mask_bonid(user.bonid),
             # Document the identity was verified with: "cin" or "passport"
             id_type: submission.id_type,
-            first_name: user.first_name,
-            middle_name: user.middle_name,
-            last_name: user.last_name,
+            # Trimmed: stored names can carry stray spaces ("Davidson ")
+            first_name: user.first_name.to_s.strip,
+            middle_name: user.middle_name.to_s.strip,
+            last_name: user.last_name.to_s.strip,
             full_name: user.full_name,
             date_of_birth: user.dob&.iso8601,
             age: user.age,
@@ -750,11 +751,9 @@ module Api
       def mask_bonid(bonid)
         return bonid if bonid.blank?
 
-        # Citizen BonID: MB••••••••697280
-        stripped = bonid.gsub("-", "")
-        last6 = stripped.last(6)
-        dots = "•" * [ stripped.length - 8, 6 ].max
-        "MB#{dots}#{last6}"
+        # Citizen BonID, same mask as the scan card: DL-****-*-**-697C56
+        # (real two-letter prefix + last 6; was a hardcoded "MB")
+        ApplicationController.helpers.citizen_masked_bonid(bonid)
       end
 
       # Mask BonTouris: T-JS-1990-M-US-P-988455 → T-JS-••••-•-US-P-988455

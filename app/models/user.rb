@@ -354,7 +354,7 @@ def formatted_base_name
     first_name&.strip&.titleize,
     middle_name&.strip&.titleize,
     last_name&.strip&.titleize
-  ].compact.join(" ")
+  ].compact_blank.join(" ") # compact_blank: an empty middle name left a double space
 end
 
 def full_name
