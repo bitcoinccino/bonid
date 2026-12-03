@@ -116,11 +116,11 @@
                 <% if @can_manage_consents %>
                   <td class="vh-right">
                     <% if state == "active" %>
-                      <button type="button" class="vh-icon-btn" data-bs-toggle="modal" data-bs-target="#vhRevokeModal"
-                              title="<%= v.(:disconnect) %>" aria-label="<%= v.(:disconnect) %> <%= citizen&.full_name %>"
+                      <button type="button" class="vh-row-btn" data-bs-toggle="modal" data-bs-target="#vhRevokeModal"
+                              aria-label="<%= v.(:disconnect) %> <%= citizen&.full_name %>"
                               data-vh-url="<%= revoke_partner_portal_consent_path(grant, status: (reg.status unless reg.status == 'all'), q: reg.query.presence, lang: params[:lang].presence) %>"
                               data-vh-name="<%= citizen&.full_name %>">
-                        <i class="ri-link-unlink-m" aria-hidden="true"></i>
+                        <%= v.(:disconnect) %>
                       </button>
                     <% end %>
                   </td>
@@ -149,22 +149,26 @@
       <div class="modal-content">
         <%= form_tag "#", method: :patch, id: "vhRevokeForm" do %>
           <div class="vh-m-head">
-            <h2 id="vh-revoke-title" class="vh-m-title"><%= v.(:disconnect_title) %> <span data-vh-name></span></h2>
+            <div>
+              <h2 id="vh-revoke-title" class="vh-m-title"><%= v.(:disconnect_title) %> <span data-vh-name></span></h2>
+              <p class="vh-m-sub"><%= v.(:disconnect_sub) %></p>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= v.(:cancel) %>"></button>
           </div>
           <div class="vh-m-body">
+            <h3 class="vh-m-label"><%= v.(:disconnect_what) %></h3>
             <ul class="vh-m-list">
-              <li><i class="ri-key-2-line" aria-hidden="true"></i><%= v.(:disconnect_tokens) %></li>
-              <li><i class="ri-mail-line" aria-hidden="true"></i><%= v.(:disconnect_email) %></li>
-              <li><i class="ri-webhook-line" aria-hidden="true"></i><%= v.(:disconnect_webhook) %></li>
-              <li><i class="ri-arrow-go-back-line" aria-hidden="true"></i><%= v.(:disconnect_again) %></li>
+              <li><span class="vh-m-ico"><i class="ri-key-2-line" aria-hidden="true"></i></span><span><%= v.(:disconnect_tokens) %></span></li>
+              <li><span class="vh-m-ico"><i class="ri-mail-line" aria-hidden="true"></i></span><span><%= v.(:disconnect_email) %></span></li>
+              <li><span class="vh-m-ico"><i class="ri-webhook-line" aria-hidden="true"></i></span><span><%= v.(:disconnect_webhook) %></span></li>
             </ul>
             <fieldset class="vh-m-reasons">
-              <legend><%= v.(:disconnect_reason) %></legend>
+              <legend class="vh-m-label"><%= v.(:disconnect_reason) %></legend>
               <% PartnerPortal::ConsentsController::REASONS.each_with_index do |r, i| %>
-                <label><%= radio_button_tag :reason, r, i.zero? %> <%= v.(:"reason_#{r}") %></label>
+                <label class="vh-m-option"><%= radio_button_tag :reason, r, i.zero? %><span><%= v.(:"reason_#{r}") %></span></label>
               <% end %>
             </fieldset>
+            <p class="vh-m-warn"><i class="ri-error-warning-line" aria-hidden="true"></i><span><%= v.(:disconnect_again) %></span></p>
           </div>
           <div class="vh-m-foot">
             <button type="button" class="vh-btn" data-bs-dismiss="modal"><%= v.(:cancel) %></button>
