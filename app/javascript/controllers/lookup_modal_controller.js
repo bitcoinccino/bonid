@@ -106,12 +106,14 @@ export default class extends Controller {
     // Loading layout: fullscreen + dark gradient + no header + floating close
     if (this.hasDialogTarget) {
       this.dialogTarget.classList.add("modal-fullscreen");
-      this.dialogTarget.classList.remove("modal-xl", "modal-dialog-centered", "modal-dialog-scrollable");
+      this.dialogTarget.classList.remove("modal-lg", "modal-dialog-centered", "modal-dialog-scrollable");
     }
     if (this.hasContentTarget) {
       this.contentTarget.style.background =
         "linear-gradient(135deg,#0d132d 0%,#1a2340 50%,#0d132d 100%)";
       this.contentTarget.style.boxShadow = "";
+      this.contentTarget.style.borderRadius = "";
+      this.contentTarget.style.overflow = "";
     }
     if (this.hasHeaderTarget) this.headerTarget.classList.add("d-none");
     if (this.hasFloatingCloseTarget) {
@@ -137,20 +139,22 @@ export default class extends Controller {
 
   showResult(html) {
     if (!this.hasResultTarget) return;
-    // Swap to centered modal-xl. The result partial brings its own card
-    // chrome (green/red/amber header), so make the modal-content transparent
-    // and hide our header + floating X — partial is the only visible chrome.
+    // Swap to a centered modal-lg (xl stretched the card too wide). Show the
+    // white header with its X so the result can always be closed; the result
+    // partial's own coloured banner sits right under it.
     if (this.hasDialogTarget) {
       this.dialogTarget.classList.remove("modal-fullscreen");
-      this.dialogTarget.classList.add("modal-xl", "modal-dialog-centered", "modal-dialog-scrollable");
+      this.dialogTarget.classList.add("modal-lg", "modal-dialog-centered", "modal-dialog-scrollable");
     }
     if (this.hasContentTarget) {
-      this.contentTarget.style.background = "transparent";
+      this.contentTarget.style.background = "#fff";
       this.contentTarget.style.boxShadow = "none";
+      this.contentTarget.style.borderRadius = "16px";
+      this.contentTarget.style.overflow = "hidden";
     }
-    if (this.hasHeaderTarget) this.headerTarget.classList.add("d-none");
+    if (this.hasHeaderTarget) this.headerTarget.classList.remove("d-none");
     if (this.hasFloatingCloseTarget) this.floatingCloseTarget.classList.add("d-none");
-    // Re-enable backdrop / ESC dismiss now that there's no visible close button
+    // Re-enable backdrop / ESC dismiss now that the lookup is done
     if (this.hasModalTarget) {
       this.modalTarget.removeAttribute("data-bs-backdrop");
       this.modalTarget.removeAttribute("data-bs-keyboard");
