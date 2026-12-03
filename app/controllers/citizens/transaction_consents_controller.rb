@@ -40,10 +40,10 @@ module Citizens
                                   .order(decided_at: :desc)
                                   .limit(3)
 
-      # Apply filter before pagination
-      if params[:status].present? && %w[pending approved denied expired].include?(params[:status])
-        base = base.where(status: params[:status])
-      end
+      # Apply filter before pagination. No ?status= means Pending, the chip the
+      # page shows as active (it used to list every status under "Pending").
+      @current_filter = %w[pending approved denied expired].include?(params[:status]) ? params[:status] : "pending"
+      base = base.where(status: @current_filter)
 
       @transaction_consents = base.order(created_at: :desc).page(params[:page]).per(20)
     end
