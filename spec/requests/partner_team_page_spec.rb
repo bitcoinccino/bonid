@@ -66,12 +66,13 @@ RSpec.describe "Partner team page", type: :request do
   end
 
   it "masks BonIDs and puts member actions behind one … button and a modal" do
-    agent = create(:user, :verified, partner: partner, first_name: "Paul", last_name: "Agent",
+    agent = create(:user, :verified, partner: partner, first_name: "Paul", last_name: "Agent", email: "paulagent@example.com",
                                      bonid: "PA-1988-M-OU-P8697-C56").tap { |u| u.add_role(:partner_agent) }
     get partner_portal_team_index_path(lang: "fr")
     body = CGI.unescapeHTML(response.body)
-    expect(body).to include("PA-****-*-**-697C56")
-    expect(body).not_to include("PA-1988-M-OU-P8697-C56")
+    expect(body).to include("PA-****-*-**-697C56", "ri-user-forbid-line")
+    expect(body).to match(/p\*+t@example\.com/)
+    expect(body).not_to include("PA-1988-M-OU-P8697-C56", "paulagent@example.com", "ri-pause-circle-line")
     # No icon buttons that act straight away (no button_to suspend in the row): one … per manageable row
     expect(response.body).not_to include(%(action="#{suspend_partner_portal_team_path(agent)}"))
     expect(response.body.scan('class="tm-icon-btn tm-more-btn"').size).to eq(1) # not on the admin's own row
