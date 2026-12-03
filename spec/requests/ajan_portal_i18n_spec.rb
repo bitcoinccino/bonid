@@ -69,6 +69,14 @@ RSpec.describe "Agent Portal languages", type: :request do
     end
   end
 
+  it "marks the agent as seen for the Team page" do
+    sign_in_agent
+    post ajan_oath_accept_path, params: { confirmed: "1" }
+    agent.update_column(:last_seen_at, 1.hour.ago)
+    get ajan_tablo_path
+    expect(agent.reload).to be_online
+  end
+
   it "saves the language from the navbar switch and from Settings" do
     sign_in_agent
     post ajan_oath_accept_path, params: { confirmed: "1" }

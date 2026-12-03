@@ -297,6 +297,22 @@ SUFFIXES = [
 
   # === Display Helpers ===
   def full_name = [ first_name, middle_name, last_name ].compact_blank.join(" ").presence || email
+
+  # Staff presence for the Team page. Written by the Partner Portal and the
+  # Agent portal (at most every 5 minutes, like the reviewer portal).
+  ONLINE_WINDOW = 15.minutes
+
+  def touch_last_seen!
+    return if last_seen_at.present? && last_seen_at > 5.minutes.ago
+
+    update_column(:last_seen_at, Time.current)
+  end
+
+  def online? = last_seen_at.present? && last_seen_at > ONLINE_WINDOW.ago
+
+  # Last time in a portal. Before last_seen_at was tracked there, the last
+  # Devise sign-in is the best we have.
+  def last_portal_activity_at = last_seen_at || current_sign_in_at
   def branch_name    = partner_branch&.name || "—"
   def branch_address = partner_branch&.address&.full_formatted || "—"
 

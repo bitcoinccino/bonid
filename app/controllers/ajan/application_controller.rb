@@ -20,6 +20,7 @@ module Ajan
 
     before_action :require_ajan_user!
     before_action :ensure_active_agent
+    before_action -> { current_agent&.touch_last_seen! } # Team page: Active now / last activity
     before_action :ensure_agent_role
     before_action :ensure_partner
     before_action :ensure_bonid_verified

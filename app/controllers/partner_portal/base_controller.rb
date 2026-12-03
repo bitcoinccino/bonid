@@ -7,6 +7,7 @@ module PartnerPortal
     protect_from_forgery with: :exception, unless: -> { request.format.json? }
 
     before_action :authenticate_partner_admin!
+    before_action -> { current_partner_admin&.touch_last_seen! } # Team page: Active now / last activity
     before_action :remember_language
     before_action :assign_portal_user
     before_action :set_current_partner

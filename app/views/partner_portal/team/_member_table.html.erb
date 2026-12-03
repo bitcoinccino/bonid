@@ -11,6 +11,7 @@
         <th class="tm-col-bonid"><%= tm.(:col_bonid) %></th>
         <th><%= tm.(:col_role) %></th>
         <th><%= tm.(:col_status) %></th>
+        <th><%= tm.(:col_last_seen) %></th>
         <th><span class="visually-hidden">Actions</span></th>
       </tr>
     </thead>
@@ -44,6 +45,21 @@
               <span class="tm-badge tm-badge--wait"><%= tm.(:status_pending) %></span>
             <% else %>
               <span class="tm-badge tm-badge--ok"><%= tm.(:status_active) %></span>
+            <% end %>
+          </td>
+          <%# Presence: seen in the Partner Portal or Agent portal in the last
+              15 minutes = Active now; otherwise when they last were. IP,
+              device and city stay in the Security log. %>
+          <td class="tm-seen">
+            <% seen = member.last_portal_activity_at %>
+            <% if member.active? && (member == current_user || member.online?) %>
+              <span class="tm-online"><span class="tm-dot" aria-hidden="true"></span><%= tm.(:active_now) %></span>
+            <% elsif seen.nil? %>
+              <span class="tm-muted"><%= tm.(:never) %></span>
+            <% elsif seen > 7.days.ago %>
+              <time datetime="<%= seen.iso8601 %>" title="<%= l(seen, format: '%d %b %Y %H:%M') %>"><%= tm.(:ago, time: time_ago_in_words(seen)) %></time>
+            <% else %>
+              <time datetime="<%= seen.iso8601 %>" title="<%= l(seen, format: '%d %b %Y %H:%M') %>"><%= l(seen.to_date, format: "%d %b %Y") %></time>
             <% end %>
           </td>
           <td>

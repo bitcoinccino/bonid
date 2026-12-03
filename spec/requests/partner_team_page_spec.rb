@@ -19,6 +19,40 @@ RSpec.describe "Partner team page", type: :request do
     expect(GovernmentRoleConstants.roles_for("commercial_bank").map { |r| r[:key] }).to include("bank_teller")
   end
 
+  describe "last sign-in" do
+    def member(**attrs)
+      create(:user, :verified, partner: partner, **attrs).tap { |u| u.add_role(:partner_agent) }
+    end
+
+    it "shows Active now, a relative time, a date, or Never" do
+      member(first_name: "Online", last_seen_at: 3.minutes.ago)
+      member(first_name: "Earlier", last_seen_at: 2.hours.ago)
+      member(first_name: "Old", last_seen_at: Time.zone.local(2026, 10, 5, 12))
+      member(first_name: "Fresh", last_seen_at: nil, current_sign_in_at: nil)
+      get partner_portal_team_index_path(lang: "fr")
+      body = CGI.unescapeHTML(response.body)
+      expect(body).to include("Dernière connexion", "En ligne", "il y a environ 2 heures", "05 oct. 2026", "Jamais")
+      # The admin viewing the page is online, and nothing about IP or device
+      expect(response.body.scan('class="tm-dot"').size).to eq(2)
+      expect(body).not_to include("current_sign_in_ip")
+    end
+
+    it "never shows a suspended member as online" do
+      member(first_name: "Paused", last_seen_at: 1.minute.ago, active: false)
+      get partner_portal_team_index_path(lang: "en")
+      expect(response.body.scan('class="tm-dot"').size).to eq(1) # only the admin
+    end
+
+    it "is updated by using the Partner Portal, at most every 5 minutes" do
+      admin.update_column(:last_seen_at, 10.minutes.ago)
+      get partner_portal_team_index_path
+      expect(admin.reload.last_seen_at).to be > 1.minute.ago
+      stamp = admin.last_seen_at
+      get partner_portal_team_index_path
+      expect(admin.reload.last_seen_at).to eq(stamp)
+    end
+  end
+
   it "lists members once, with their role, and no bank sections" do
     agent = create(:user, partner: partner, first_name: "Paul", last_name: "Agent").tap { |u| u.add_role(:partner_agent) }
     get partner_portal_team_index_path(lang: "fr")
