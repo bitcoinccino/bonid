@@ -42,10 +42,12 @@ RSpec.describe "Agent Portal languages", type: :request do
 
       get ajan_tablo_path(lang: lang)
       expect(response).to have_http_status(:ok)
-      expect(body).to include(scan_card, metric, stats_nav, "Powered by")
+      expect(body).to include(scan_card, stats_nav, "Powered by")
+      expect(body).not_to include(metric) # "Scans today" is on Analytics only
 
       get ajan_analytics_path(lang: lang)
       expect(response).to have_http_status(:ok)
+      expect(body).to include(metric)
       get ajan_settings_path(lang: lang)
       expect(body).to include(settings_card, "Kreyòl Ayisyen")
       # The scan card is the Partner Portal's (scan first, camera in the card),

@@ -62,19 +62,18 @@
            role="button"
            data-bs-toggle="dropdown"
            aria-expanded="false">
+          <%# Initial underneath; the photo covers it, or removes itself if
+              it can't load (no broken image) %>
           <% has_agent_photo = ajan_user&.photo&.attached? rescue false %>
-          <% if has_agent_photo %>
-            <%= image_tag(
-              url_for(ajan_user.photo.variant(resize_to_limit: [36, 36])),
-              style: "width: 36px; height: 36px; object-fit: cover; border-radius: 50%;",
-              alt: ajan_user.full_name
-            ) %>
-          <% else %>
-            <div class="rounded-circle d-flex justify-content-center align-items-center"
-                 style="width: 36px; height: 36px; background: rgba(255,255,255,0.15); color: #fff; font-size: 14px; font-weight: 700;">
-              <%= (ajan_user&.first_name || ajan_user&.full_name || "A").to_s.strip.first(1).upcase %>
-            </div>
-          <% end %>
+          <div class="rounded-circle d-flex justify-content-center align-items-center position-relative overflow-hidden"
+               style="width: 36px; height: 36px; background: rgba(255,255,255,0.15); color: #fff; font-size: 14px; font-weight: 700;">
+            <%= (ajan_user&.first_name || ajan_user&.full_name || "A").to_s.strip.first(1).upcase %>
+            <% if has_agent_photo %>
+              <% photo_src = (url_for(ajan_user.photo.variant(resize_to_limit: [ 72, 72 ])) rescue url_for(ajan_user.photo)) %>
+              <%= image_tag photo_src, alt: "", onerror: "this.remove()",
+                    style: "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;" %>
+            <% end %>
+          </div>
         </a>
         <ul class="dropdown-menu dropdown-menu-end mt-2 shadow-sm partner-admin-menu" aria-labelledby="ajanDropdown">
           <li class="px-3 py-2 border-bottom">

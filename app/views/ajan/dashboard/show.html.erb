@@ -10,7 +10,6 @@
 </style>
 
 <%
-  today_scans    = current_partner.qr_scan_logs.where("created_at >= ?", Time.current.beginning_of_day).count rescue 0
   mismatch_today = current_partner.partner_audit_logs.where(event: "identity_mismatch").where("created_at >= ?", Time.current.beginning_of_day).count rescue 0
 
   is_cep = current_sector == "cep"
@@ -54,16 +53,10 @@
      camera inside the card), looking up through the Agent portal. %>
 <%= render "partner_portal/dashboard/scan_card", lookup_url: ajan_bonid_lookups_path, open_camera: params[:scan] == "1" %>
 
-<%# ── METRIC CARDS ── %>
+<%# ── METRIC CARDS ── CEP only (election counts). "Scans today" lives on
+     Analytics, not here: the dashboard is the scanner. %>
+<% if is_cep %>
 <div class="dgi-metrics">
-  <% if is_cep %>
-    <div class="dgi-metric-card">
-      <div class="dgi-metric-icon dgi-metric-icon--blue"><i class="ri-qr-scan-line"></i></div>
-      <div class="dgi-metric-data">
-        <span class="dgi-metric-num"><%= today_scans %></span>
-        <span class="dgi-metric-label"><%= t("ajan.portal.scans_today") %></span>
-      </div>
-    </div>
     <div class="dgi-metric-card">
       <div class="dgi-metric-icon dgi-metric-icon--green"><i class="ri-user-voice-line"></i></div>
       <div class="dgi-metric-data">
@@ -85,13 +78,5 @@
         <span class="dgi-metric-label"><%= t("ajan.portal.disputes_open") %></span>
       </div>
     </div>
-  <% else %>
-    <div class="dgi-metric-card">
-      <div class="dgi-metric-icon dgi-metric-icon--blue"><i class="ri-qr-scan-line"></i></div>
-      <div class="dgi-metric-data">
-        <span class="dgi-metric-num"><%= today_scans %></span>
-        <span class="dgi-metric-label"><%= t("ajan.portal.scans_today") %></span>
-      </div>
-    </div>
-  <% end %>
 </div>
+<% end %>
