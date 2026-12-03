@@ -41,8 +41,8 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
 
       type_code("697XDS")
 
-      expect(response.body).to include("Visual Verification Required", "Davidson Louis")
-      expect(response.body).not_to include("Date of Birth", "Jun 17, 1988", "Marital Status", "Medical Information")
+      expect(response.body).to include("Visual check required", "Davidson Louis")
+      expect(response.body).not_to include(%(data-label">Date of birth<), "17 Jun 1988", "Marital status", "Medical information")
     end
   end
 
@@ -51,7 +51,7 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
       type_code("697XDS")
       confirm!(citizen)
 
-      expect(response.body).to include('data-result-type="valid"').or include("Date of Birth")
+      expect(response.body).to include('data-result-type="valid"').or include("Date of birth")
     end
 
     it "refuses a submission this session never looked up" do
@@ -68,7 +68,7 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
       expect { confirm!(citizen, confirmed: false) }.to change(PartnerAuditLog, :count).by(1)
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("scan_result_frame")
-      expect(response.body).not_to include("Date of Birth")
+      expect(response.body).not_to include("Date of birth")
     end
 
     it "can't be replayed once used" do
@@ -87,7 +87,7 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
       type_code("697XDS")
       confirm!(citizen)
 
-      expect(response.body).not_to include("Medical Information", "Blood Type")
+      expect(response.body).not_to include("Medical information", "Blood type")
     end
 
     it "is shown to a hospital" do
@@ -95,14 +95,14 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
       type_code("697XDS")
       confirm!(citizen)
 
-      expect(response.body).to include("Medical Information", "A+", "Organ Donor")
+      expect(response.body).to include("Medical information", "A+", "Organ donor")
     end
 
     it "is never on the pending card, even for a hospital" do
       partner.update_columns(sector: "healthcare", department_sector: "hospital")
       type_code("697XDS")
 
-      expect(response.body).not_to include("Medical Information", "Blood Type")
+      expect(response.body).not_to include("Medical information", "Blood type")
     end
   end
 
@@ -186,7 +186,7 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
       type_code("697XDS")
 
       expect(response.body).to include('data-result-type="multiple_matches"', "data-lookup-disambiguate")
-      expect(response.body).not_to include("Visual Verification Required")
+      expect(response.body).not_to include("Visual check required")
     end
 
     it "shows the right person once the birth year is given" do
@@ -194,7 +194,7 @@ RSpec.describe "Partner typed BonID lookup", type: :request do
 
       type_code("697XDS", birth_year: "1988")
 
-      expect(response.body).to include("Visual Verification Required", "Davidson")
+      expect(response.body).to include("Visual check required", "Davidson")
     end
   end
 end

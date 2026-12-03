@@ -61,7 +61,7 @@ module PartnerPortal
       unless can_afford_lookup?
         return render_invalid(
           :insufficient_credits,
-          "Kredi ou pa ase. Chak rechèch koute $#{format('%.2f', PORTAL_LOOKUP_COST)} apre #{CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS} premye rechèch gratis yo. Rechaje kont ou.",
+          t("scan_result.err_no_credits_trial", cost: format("%.2f", PORTAL_LOOKUP_COST), free: CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS),
           bonid
         )
       end

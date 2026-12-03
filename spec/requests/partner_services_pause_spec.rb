@@ -54,7 +54,7 @@ RSpec.describe "Partner Services (paused for v1)", type: :request do
     it "shows no services on the verified scan card" do
       html = verified_card_html
 
-      expect(html).not_to include("Ou poko kreye okenn sèvis", "Kòmanse", new_partner_portal_service_path)
+      expect(html).not_to include(%(class="no-services-title"), %(class="btn-render-service"), new_partner_portal_service_path)
     end
   end
 
@@ -70,7 +70,7 @@ RSpec.describe "Partner Services (paused for v1)", type: :request do
     end
 
     it "brings back the services box on the verified scan card" do
-      expect(verified_card_html).to include("Ou poko kreye okenn sèvis")
+      expect(verified_card_html).to include(%(class="no-services-title"), "Create a service")
     end
   end
 end

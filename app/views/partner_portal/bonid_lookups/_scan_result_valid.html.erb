@@ -15,8 +15,8 @@
           <i class="ri-shield-check-fill"></i>
         </div>
         <div>
-          <div class="verified-title">Identity Verified</div>
-          <div class="verified-subtitle">Digital signature authenticated</div>
+          <div class="verified-title"><%= t("scan_result.identity_verified") %></div>
+          <div class="verified-subtitle"><%= t("scan_result.signature_ok") %></div>
         </div>
       </div>
       <div class="verified-checkmark">
@@ -40,9 +40,10 @@
                             photo_enlarge: true,
                             photo_url: url_for(user.photo.variant(resize_to_limit: [800, 800])),
                             person_name: display_name,
-                            status: 'Verified'
+                            status: 'Verified',
+                            status_label: t("scan_result.verified")
                           },
-                          title: "Click to enlarge photo" %>
+                          title: t("scan_result.click_to_enlarge_photo") %>
           <% else %>
             <div class="profile-photo-placeholder">
               <i class="ri-user-line"></i>
@@ -50,11 +51,11 @@
           <% end %>
 
           <div class="photo-status-badge photo-status-verified">
-            <i class="ri-verified-badge-fill me-1"></i>Verified
+            <i class="ri-verified-badge-fill me-1"></i><%= t("scan_result.verified") %>
           </div>
         </div>
         <div class="photo-hint">
-          <i class="ri-zoom-in-line me-1"></i>Click to enlarge
+          <i class="ri-zoom-in-line me-1"></i><%= t("scan_result.click_to_enlarge") %>
         </div>
       </div>
 
@@ -66,11 +67,11 @@
           <%# Row 1 %>
           <div class="data-grid-row">
             <div class="data-cell">
-              <span class="data-label">Date of Birth</span>
-              <span class="data-value"><%= user.dob&.strftime("%b %d, %Y") || "N/A" %></span>
+              <span class="data-label"><%= t("scan_result.dob") %></span>
+              <span class="data-value"><%= user.dob ? l(user.dob.to_date, format: "%d %b %Y") : t("scan_result.na") %></span>
             </div>
             <div class="data-cell">
-              <span class="data-label">BonID Number</span>
+              <span class="data-label"><%= t("scan_result.bonid_number") %></span>
               <span class="data-value data-value--mono data-value--bonid"><%= mask_bonid(submission.bonid) %></span>
             </div>
           </div>
@@ -78,23 +79,23 @@
           <%# Row 2 %>
           <div class="data-grid-row">
             <div class="data-cell">
-              <span class="data-label">Sex</span>
-              <span class="data-value"><%= user.sex&.capitalize || "N/A" %></span>
+              <span class="data-label"><%= t("scan_result.sex") %></span>
+              <span class="data-value"><%= user.sex.present? ? t("citizen_portal.profile.sexes.#{user.sex}", default: user.sex.capitalize) : t("scan_result.na") %></span>
             </div>
             <div class="data-cell">
-              <span class="data-label">Expiration</span>
+              <span class="data-label"><%= t("scan_result.expiration") %></span>
               <span class="data-value">
                 <% if submission.expires_at %>
-                  <%= submission.expires_at.strftime("%b %d, %Y") %>
+                  <%= l(submission.expires_at.to_date, format: "%d %b %Y") %>
                   <% if submission.expires_at < Time.current %>
-                    <span class="status-pill status-pill--expired">Expired</span>
+                    <span class="status-pill status-pill--expired"><%= t("scan_result.expired_pill") %></span>
                   <% elsif submission.expires_at < 30.days.from_now %>
-                    <span class="status-pill status-pill--warning">Expiring Soon</span>
+                    <span class="status-pill status-pill--warning"><%= t("scan_result.expiring_soon") %></span>
                   <% else %>
-                    <span class="status-pill status-pill--valid">Valid</span>
+                    <span class="status-pill status-pill--valid"><%= t("scan_result.valid") %></span>
                   <% end %>
                 <% else %>
-                  N/A
+                  <%= t("scan_result.na") %>
                 <% end %>
               </span>
             </div>
@@ -103,12 +104,12 @@
           <%# Row 3 %>
           <div class="data-grid-row">
             <div class="data-cell">
-              <span class="data-label">Age</span>
-              <span class="data-value"><%= age_display || "N/A" %></span>
+              <span class="data-label"><%= t("scan_result.age") %></span>
+              <span class="data-value"><%= age_display || t("scan_result.na") %></span>
             </div>
             <div class="data-cell">
-              <span class="data-label">Marital Status</span>
-              <span class="data-value"><%= user.respond_to?(:marital_status) ? user.marital_status&.capitalize || "N/A" : "N/A" %></span>
+              <span class="data-label"><%= t("scan_result.marital_status") %></span>
+              <span class="data-value"><%= user.respond_to?(:marital_status) && user.marital_status.present? ? t("citizen_portal.profile.marital_statuses.#{user.marital_status}", default: user.marital_status.capitalize) : t("scan_result.na") %></span>
             </div>
           </div>
         </div>
@@ -126,15 +127,15 @@
     <% if medical_partner&.may_see_medical_info? && user.health_profile&.blood_type.present? %>
       <div class="health-subcard">
         <div class="health-subcard-header">
-          <i class="ri-heart-pulse-line me-2"></i>Medical Information
+          <i class="ri-heart-pulse-line me-2"></i><%= t("scan_result.medical_info") %>
         </div>
         <div class="health-pills">
           <span class="health-pill health-pill--blood">
-            <i class="ri-drop-fill me-1"></i>Blood Type: <strong><%= user.health_profile.blood_type %></strong>
+            <i class="ri-drop-fill me-1"></i><%= t("scan_result.blood_type") %> <strong><%= user.health_profile.blood_type %></strong>
           </span>
           <% if user.health_profile.organ_donor %>
             <span class="health-pill health-pill--donor">
-              <i class="ri-heart-line me-1"></i>Organ Donor
+              <i class="ri-heart-line me-1"></i><%= t("scan_result.organ_donor") %>
             </span>
           <% end %>
         </div>
@@ -147,7 +148,7 @@
     <% if liveness_data.present? || face_match_data.present? %>
       <div class="biometric-subcard">
         <div class="biometric-subcard-header">
-          <i class="ri-fingerprint-line me-2"></i>Biometric Verification
+          <i class="ri-fingerprint-line me-2"></i><%= t("scan_result.biometric") %>
         </div>
         <div class="biometric-content">
           <div class="biometric-badges">
@@ -157,8 +158,8 @@
               <div class="biometric-badge <%= liveness_passed ? 'biometric-badge--pass' : 'biometric-badge--fail' %>">
                 <i class="<%= liveness_passed ? 'ri-checkbox-circle-fill' : 'ri-close-circle-fill' %>"></i>
                 <div>
-                  <div class="biometric-badge-label">Liveness Check</div>
-                  <div class="biometric-badge-value"><%= liveness_passed ? "Passed" : "Failed" %><% if liveness_conf && liveness_conf > 0 %> &middot; <%= liveness_conf %>%<% end %></div>
+                  <div class="biometric-badge-label"><%= t("scan_result.liveness") %></div>
+                  <div class="biometric-badge-value"><%= liveness_passed ? t("scan_result.passed") : t("scan_result.failed") %><% if liveness_conf && liveness_conf > 0 %> &middot; <%= liveness_conf %>%<% end %></div>
                 </div>
               </div>
             <% end %>
@@ -170,8 +171,8 @@
               <div class="biometric-badge <%= face_matched ? 'biometric-badge--pass' : 'biometric-badge--fail' %>">
                 <i class="<%= face_matched ? 'ri-user-follow-fill' : 'ri-user-unfollow-fill' %>"></i>
                 <div>
-                  <div class="biometric-badge-label">Face vs. <%= compared_to == "cin_front" ? "CIN" : compared_to == "passport" ? "Passport" : "ID" %></div>
-                  <div class="biometric-badge-value"><%= face_matched ? "Match" : "No Match" %><% if similarity && similarity > 0 %> &middot; <%= similarity %>%<% end %></div>
+                  <div class="biometric-badge-label"><%= t("scan_result.face_vs", doc: compared_to == "cin_front" ? "CIN" : compared_to == "passport" ? t("scan_result.passport") : t("scan_result.id_doc")) %></div>
+                  <div class="biometric-badge-value"><%= face_matched ? t("scan_result.match") : t("scan_result.no_match") %><% if similarity && similarity > 0 %> &middot; <%= similarity %>%<% end %></div>
                 </div>
               </div>
             <% end %>
@@ -180,7 +181,7 @@
           <% if face_match_data&.dig("matched_at").present? %>
             <div class="biometric-timestamp">
               <i class="ri-time-line me-1"></i>
-              Verified <%= Time.parse(face_match_data["matched_at"]).strftime("%b %d, %Y at %I:%M %p") rescue face_match_data["matched_at"] %>
+              <%= t("scan_result.verified_on", time: (l(Time.zone.parse(face_match_data["matched_at"]), format: "%d %b %Y %H:%M") rescue face_match_data["matched_at"])) %>
             </div>
           <% end %>
         </div>
@@ -194,13 +195,13 @@
         <div class="receipts-subcard-header">
           <div class="d-flex align-items-center gap-2">
             <i class="ri-receipt-line"></i>
-            DGI — Kes Fiskal
+            <%= t("scan_result.dgi_receipts") %>
           </div>
           <% available_count = citizen_receipts.where(status: "verified").where.not("data->'consumption'->>'consumed' = ?", "true").count %>
           <% if available_count > 0 %>
-            <span class="receipt-count-badge receipt-count-badge--available"><%= available_count %> disponib</span>
+            <span class="receipt-count-badge receipt-count-badge--available"><%= t("scan_result.available_count", count: available_count) %></span>
           <% else %>
-            <span class="receipt-count-badge receipt-count-badge--none">0 disponib</span>
+            <span class="receipt-count-badge receipt-count-badge--none"><%= t("scan_result.available_count", count: 0) %></span>
           <% end %>
         </div>
         <div class="receipts-subcard-body">
@@ -208,11 +209,11 @@
             <table class="receipts-table">
               <thead>
                 <tr>
-                  <th>Nimewo Resi</th>
-                  <th>Tip Taks</th>
-                  <th>Montan</th>
-                  <th>Dat</th>
-                  <th>Estati</th>
+                  <th><%= t("scan_result.receipt_number") %></th>
+                  <th><%= t("scan_result.tax_type") %></th>
+                  <th><%= t("scan_result.amount") %></th>
+                  <th><%= t("scan_result.date") %></th>
+                  <th><%= t("scan_result.status_col") %></th>
                 </tr>
               </thead>
               <tbody>
@@ -226,11 +227,11 @@
                     <td>
                       <% if consumed %>
                         <span class="status-pill status-pill--expired">
-                          <i class="ri-close-circle-line me-1"></i>Konsome
+                          <i class="ri-close-circle-line me-1"></i><%= t("scan_result.consumed") %>
                         </span>
                       <% elsif receipt.status == "verified" %>
                         <span class="status-pill status-pill--valid">
-                          <i class="ri-checkbox-circle-line me-1"></i>Disponib
+                          <i class="ri-checkbox-circle-line me-1"></i><%= t("scan_result.available") %>
                         </span>
                       <% else %>
                         <span class="status-pill status-pill--warning">
@@ -245,7 +246,7 @@
           <% else %>
             <div class="receipts-empty">
               <i class="ri-receipt-line"></i>
-              <p>Okenn kes fiskal DGI pou sitwayen sa a</p>
+              <p><%= t("scan_result.no_receipts") %></p>
             </div>
           <% end %>
         </div>
@@ -267,7 +268,7 @@
         <div class="citizen-history-header">
           <div class="d-flex align-items-center gap-2">
             <i class="ri-file-list-3-line"></i>
-            Aplikasyon Sitwayen
+            <%= t("scan_result.citizen_apps") %>
           </div>
           <span class="citizen-history-count"><%= citizen_apps.count %></span>
         </div>
@@ -275,10 +276,10 @@
           <table class="citizen-history-table">
             <thead>
               <tr>
-                <th>Sèvis</th>
-                <th>Kòd</th>
-                <th>Dat</th>
-                <th>Estati</th>
+                <th><%= t("scan_result.service") %></th>
+                <th><%= t("scan_result.code") %></th>
+                <th><%= t("scan_result.date") %></th>
+                <th><%= t("scan_result.status_col") %></th>
                 <th></th>
               </tr>
             </thead>
@@ -291,13 +292,13 @@
                   <td>
                     <% case app.status
                        when "submitted" %>
-                      <span class="status-pill status-pill--warning"><i class="ri-time-line me-1"></i>Soumèt</span>
+                      <span class="status-pill status-pill--warning"><i class="ri-time-line me-1"></i><%= t("scan_result.st_submitted") %></span>
                     <% when "under_review" %>
-                      <span class="status-pill status-pill--warning"><i class="ri-search-eye-line me-1"></i>Ap Revize</span>
+                      <span class="status-pill status-pill--warning"><i class="ri-search-eye-line me-1"></i><%= t("scan_result.st_review") %></span>
                     <% when "approved" %>
-                      <span class="status-pill status-pill--valid"><i class="ri-checkbox-circle-line me-1"></i>Apwouve</span>
+                      <span class="status-pill status-pill--valid"><i class="ri-checkbox-circle-line me-1"></i><%= t("scan_result.st_approved") %></span>
                     <% when "rejected" %>
-                      <span class="status-pill status-pill--expired"><i class="ri-close-circle-line me-1"></i>Rejte</span>
+                      <span class="status-pill status-pill--expired"><i class="ri-close-circle-line me-1"></i><%= t("scan_result.st_rejected") %></span>
                     <% else %>
                       <span class="status-pill"><%= app.status_label %></span>
                     <% end %>
@@ -317,7 +318,7 @@
         <% if available_services.any? %>
           <div class="citizen-history-footer">
             <button type="button" class="btn-new-service-toggle" onclick="this.closest('.citizen-history-subcard').querySelector('.render-service-drawer').classList.toggle('render-service-drawer--open'); this.classList.toggle('btn-new-service-toggle--open');">
-              <i class="ri-add-circle-line me-1"></i>Nouvo Sèvis
+              <i class="ri-add-circle-line me-1"></i><%= t("scan_result.new_service") %>
               <i class="ri-arrow-down-s-line toggle-chevron"></i>
             </button>
 
@@ -329,10 +330,10 @@
                     <div class="render-service-meta">
                       <span class="render-service-category render-service-category--<%= schema.service_category %>">
                         <% case schema.service_category
-                           when "application" %><i class="ri-file-text-line me-1"></i>Aplikasyon
-                        <% when "transaction" %><i class="ri-exchange-funds-line me-1"></i>Tranzaksyon
-                        <% when "appointment" %><i class="ri-calendar-check-line me-1"></i>Randevou
-                        <% when "survey" %><i class="ri-questionnaire-line me-1"></i>Sondaj
+                           when "application" %><i class="ri-file-text-line me-1"></i><%= t("scan_result.cat_application") %>
+                        <% when "transaction" %><i class="ri-exchange-funds-line me-1"></i><%= t("scan_result.cat_transaction") %>
+                        <% when "appointment" %><i class="ri-calendar-check-line me-1"></i><%= t("scan_result.cat_appointment") %>
+                        <% when "survey" %><i class="ri-questionnaire-line me-1"></i><%= t("scan_result.cat_survey") %>
                         <% end %>
                       </span>
                       <span class="render-service-price"><%= schema.price_display %></span>
@@ -341,7 +342,7 @@
                   <%= link_to agent_form_partner_portal_submissions_path(citizen_id: user.id, schema_id: schema.id),
                               class: "btn-render-service",
                               data: { turbo: false } do %>
-                    <i class="ri-play-circle-line me-1"></i>Kòmanse
+                    <i class="ri-play-circle-line me-1"></i><%= t("scan_result.start") %>
                   <% end %>
                 </div>
               <% end %>
@@ -357,13 +358,13 @@
           <div class="render-service-header">
             <div class="d-flex align-items-center gap-2">
               <i class="ri-add-circle-line"></i>
-              Kòmanse yon Sèvis
+              <%= t("scan_result.start_service") %>
             </div>
           </div>
           <div class="render-service-body">
             <div class="render-service-prompt">
               <i class="ri-information-line"></i>
-              Okenn aplikasyon pou sitwayen sa a. Chwazi yon sèvis pou kòmanse.
+              <%= t("scan_result.no_apps") %>
             </div>
             <% available_services.each do |schema| %>
               <div class="render-service-card">
@@ -372,10 +373,10 @@
                   <div class="render-service-meta">
                     <span class="render-service-category render-service-category--<%= schema.service_category %>">
                       <% case schema.service_category
-                         when "application" %><i class="ri-file-text-line me-1"></i>Aplikasyon
-                      <% when "transaction" %><i class="ri-exchange-funds-line me-1"></i>Tranzaksyon
-                      <% when "appointment" %><i class="ri-calendar-check-line me-1"></i>Randevou
-                      <% when "survey" %><i class="ri-questionnaire-line me-1"></i>Sondaj
+                         when "application" %><i class="ri-file-text-line me-1"></i><%= t("scan_result.cat_application") %>
+                      <% when "transaction" %><i class="ri-exchange-funds-line me-1"></i><%= t("scan_result.cat_transaction") %>
+                      <% when "appointment" %><i class="ri-calendar-check-line me-1"></i><%= t("scan_result.cat_appointment") %>
+                      <% when "survey" %><i class="ri-questionnaire-line me-1"></i><%= t("scan_result.cat_survey") %>
                       <% end %>
                     </span>
                     <span class="render-service-price"><%= schema.price_display %></span>
@@ -387,7 +388,7 @@
                 <%= link_to agent_form_partner_portal_submissions_path(citizen_id: user.id, schema_id: schema.id),
                             class: "btn-render-service",
                             data: { turbo: false } do %>
-                  <i class="ri-play-circle-line me-1"></i>Kòmanse
+                  <i class="ri-play-circle-line me-1"></i><%= t("scan_result.start") %>
                 <% end %>
               </div>
             <% end %>
@@ -399,10 +400,10 @@
           <div class="no-services-icon">
             <i class="ri-service-line"></i>
           </div>
-          <h4 class="no-services-title">Ou poko kreye okenn sèvis</h4>
-          <p class="no-services-desc">Kreye yon sèvis (fòm, tranzaksyon, randevou, oswa sondaj) pou kòmanse sèvi sitwayen yo.</p>
+          <h4 class="no-services-title"><%= t("scan_result.no_services_title") %></h4>
+          <p class="no-services-desc"><%= t("scan_result.no_services_desc") %></p>
           <%= link_to new_partner_portal_service_path, class: "no-services-cta" do %>
-            <i class="ri-add-circle-line me-1"></i>Kreye yon Sèvis
+            <i class="ri-add-circle-line me-1"></i><%= t("scan_result.create_service") %>
           <% end %>
         </div>
       <% end %>
@@ -417,10 +418,10 @@
           <div class="d-flex align-items-center gap-2">
             <% if voter_record.eligible? %>
               <i class="ri-checkbox-circle-fill" style="color: #059669; font-size: 20px;"></i>
-              <span style="font-weight: 700; color: #065F46;">Elijib pou Vote</span>
+              <span style="font-weight: 700; color: #065F46;"><%= t("scan_result.eligible") %></span>
             <% else %>
               <i class="ri-close-circle-fill" style="color: #DC2626; font-size: 20px;"></i>
-              <span style="font-weight: 700; color: #991B1B;">Pa Elijib</span>
+              <span style="font-weight: 700; color: #991B1B;"><%= t("scan_result.not_eligible") %></span>
             <% end %>
           </div>
           <span class="voter-eligibility-badge voter-eligibility-badge--<%= voter_record.channel %>">
@@ -431,31 +432,31 @@
         <div class="voter-eligibility-body">
           <div class="voter-eligibility-grid">
             <div class="voter-eligibility-item">
-              <span class="voter-eligibility-label">Sikonskripsyon</span>
+              <span class="voter-eligibility-label"><%= t("scan_result.constituency") %></span>
               <span class="voter-eligibility-value"><%= voter_record.constituency_name || "—" %></span>
             </div>
             <div class="voter-eligibility-item">
-              <span class="voter-eligibility-label">Depatman</span>
+              <span class="voter-eligibility-label"><%= t("scan_result.department") %></span>
               <span class="voter-eligibility-value"><%= voter_record.department_code || "—" %></span>
             </div>
             <% if voter_record.eligible? %>
               <div class="voter-eligibility-item">
-                <span class="voter-eligibility-label">Vote Deja?</span>
+                <span class="voter-eligibility-label"><%= t("scan_result.voted_already") %></span>
                 <span class="voter-eligibility-value">
                   <% if voter_record.has_voted? %>
                     <span style="color: #059669; font-weight: 600;">
-                      <i class="ri-checkbox-circle-line me-1"></i>Wi — <%= voter_record.voted_at&.strftime("%d/%m/%Y %H:%M") %>
+                      <i class="ri-checkbox-circle-line me-1"></i><%= t("scan_result.yes") %> — <%= voter_record.voted_at&.strftime("%d/%m/%Y %H:%M") %>
                     </span>
                   <% else %>
                     <span style="color: #D97706; font-weight: 600;">
-                      <i class="ri-time-line me-1"></i>Poko vote
+                      <i class="ri-time-line me-1"></i><%= t("scan_result.not_voted") %>
                     </span>
                   <% end %>
                 </span>
               </div>
             <% else %>
               <div class="voter-eligibility-item">
-                <span class="voter-eligibility-label">Rezon</span>
+                <span class="voter-eligibility-label"><%= t("scan_result.reason") %></span>
                 <span class="voter-eligibility-value" style="color: #DC2626; font-weight: 600;">
                   <%= voter_record.ineligibility_label %>
                 </span>
@@ -476,13 +477,13 @@
     <div class="verified-actions">
       <button type="button" class="btn-new-scan"
               data-action="click->partner-scanner#rescan">
-        <i class="ri-refresh-line me-1"></i>New Scan
+        <i class="ri-refresh-line me-1"></i><%= t("scan_result.new_scan") %>
       </button>
     </div>
 
     <%# Scan timestamp %>
     <div class="scan-timestamp">
-      <i class="ri-time-line me-1"></i>Verified at <%= Time.current.strftime("%H:%M on %b %d, %Y") %>
+      <i class="ri-time-line me-1"></i><%= t("scan_result.verified_at", time: l(Time.current, format: "%H:%M, %d %b %Y")) %>
     </div>
   </div>
 </div>

@@ -18,8 +18,8 @@
         <i class="ri-eye-line"></i>
       </div>
       <div>
-        <div class="banner-title">Visual Verification Required</div>
-        <div class="banner-instruction">Please confirm the person standing in front of you matches this profile.</div>
+        <div class="banner-title"><%= t("scan_result.visual_required") %></div>
+        <div class="banner-instruction"><%= t("scan_result.visual_instruction") %></div>
       </div>
     </div>
   </div>
@@ -39,9 +39,10 @@
                             photo_enlarge: true,
                             photo_url: url_for(user.photo.variant(resize_to_limit: [800, 800])),
                             person_name: display_name,
-                            status: submission.verified? ? 'Verified' : 'Pending'
+                            status: submission.verified? ? 'Verified' : 'Pending',
+                            status_label: t(submission.verified? ? "scan_result.verified" : "scan_result.pending")
                           },
-                          title: "Click to enlarge for verification" %>
+                          title: t("scan_result.click_to_enlarge_check") %>
           <% else %>
             <div class="profile-photo-placeholder">
               <i class="ri-user-line"></i>
@@ -51,12 +52,12 @@
           <%# Verified badge on top-right of photo %>
           <% if submission.verified? %>
             <div class="photo-status-badge photo-status-verified">
-              <i class="ri-verified-badge-fill me-1"></i>Verified
+              <i class="ri-verified-badge-fill me-1"></i><%= t("scan_result.verified") %>
             </div>
           <% end %>
         </div>
         <div class="photo-hint">
-          <i class="ri-zoom-in-line me-1"></i>Click to enlarge
+          <i class="ri-zoom-in-line me-1"></i><%= t("scan_result.click_to_enlarge") %>
         </div>
       </div>
 
@@ -68,23 +69,23 @@
         <div class="data-grid">
           <div class="data-grid-row">
             <div class="data-cell">
-              <span class="data-label">BonID Number</span>
+              <span class="data-label"><%= t("scan_result.bonid_number") %></span>
               <span class="data-value data-value--mono data-value--bonid"><%= mask_bonid(submission.bonid) %></span>
             </div>
             <div class="data-cell">
-              <span class="data-label">Expiration</span>
+              <span class="data-label"><%= t("scan_result.expiration") %></span>
               <span class="data-value">
                 <% if submission.expires_at %>
-                  <%= submission.expires_at.strftime("%b %d, %Y") %>
+                  <%= l(submission.expires_at.to_date, format: "%d %b %Y") %>
                   <% if submission.expires_at < Time.current %>
-                    <span class="status-pill status-pill--expired">Expired</span>
+                    <span class="status-pill status-pill--expired"><%= t("scan_result.expired_pill") %></span>
                   <% elsif submission.expires_at < 30.days.from_now %>
-                    <span class="status-pill status-pill--warning">Expiring Soon</span>
+                    <span class="status-pill status-pill--warning"><%= t("scan_result.expiring_soon") %></span>
                   <% else %>
-                    <span class="status-pill status-pill--valid">Valid</span>
+                    <span class="status-pill status-pill--valid"><%= t("scan_result.valid") %></span>
                   <% end %>
                 <% else %>
-                  N/A
+                  <%= t("scan_result.na") %>
                 <% end %>
               </span>
             </div>
@@ -92,7 +93,7 @@
         </div>
 
         <p class="masked-note">
-          <i class="ri-lock-line me-1" aria-hidden="true"></i>Date of birth, address and other details appear after you confirm.
+          <i class="ri-lock-line me-1" aria-hidden="true"></i><%= t("scan_result.details_after_confirm") %>
         </p>
       </div>
     </div>
@@ -104,7 +105,7 @@
         <input class="confirm-checkbox-input" type="checkbox" id="visualConfirmation"
                onchange="const ok = document.getElementById('confirmBtn'), no = document.getElementById('rejectBtn'); if (ok) ok.disabled = !this.checked; if (no) no.disabled = this.checked;">
         <span class="confirm-checkbox-label">
-          <i class="ri-shield-check-line me-2"></i>I confirm this photo matches the person in front of me
+          <i class="ri-shield-check-line me-2"></i><%= t("scan_result.confirm_photo_match") %>
         </span>
       </label>
 
@@ -117,7 +118,7 @@
                 data-action="click->partner-scanner#confirmIdentity"
                 data-confirm-url="<%= local_assigns[:confirm_url] || confirm_partner_portal_bonid_lookup_path(submission.id) %>"
                 data-confirmed="false">
-          <i class="ri-close-circle-line me-2"></i>Not a Match
+          <i class="ri-close-circle-line me-2"></i><%= t("scan_result.not_a_match") %>
         </button>
 
         <button type="button"
@@ -127,7 +128,7 @@
                 data-action="click->partner-scanner#confirmIdentity"
                 data-confirm-url="<%= local_assigns[:confirm_url] || confirm_partner_portal_bonid_lookup_path(submission.id) %>"
                 data-confirmed="true">
-          <i class="ri-check-double-line me-2"></i>Confirm Identity
+          <i class="ri-check-double-line me-2"></i><%= t("scan_result.confirm_identity") %>
         </button>
       </div>
     </div>

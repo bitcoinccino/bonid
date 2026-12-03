@@ -17,7 +17,30 @@ const FALLBACK = {
   not_bonid_qr: "This isn't a BonID QR code. Try again.",
   wrong_format: "Enter the last 6 characters of the BonID",
   error: "Couldn't reach BonID. Try again.",
-  eligible: "Eligible to vote"
+  eligible: "Eligible to vote",
+  camera_requesting: "Requesting camera…",
+  camera_label: "Camera %{n}",
+  camera_denied: "Camera access was blocked. Allow the camera in your browser, or enter the 6 characters.",
+  camera_none: "No camera found. Enter the last 6 characters of the BonID.",
+  camera_unavailable: "The camera isn't available. Enter the last 6 characters of the BonID.",
+  camera_ready: "Ready to scan the QR code.",
+  camera_failed: "The camera didn't start. Enter the 6 characters instead.",
+  camera_no_active: "No active camera.",
+  flash_on: "Flashlight on.",
+  flash_off: "Flashlight off.",
+  flash_failed: "Couldn't switch the flashlight.",
+  flash_unavailable: "This camera has no flashlight.",
+  no_image: "No image selected.",
+  image_type: "Upload a PNG or JPEG image.",
+  confirm_failed: "Couldn't save your answer. Try again.",
+  identity_confirmed: "Identity confirmed.",
+  mismatch_reported: "Identity mismatch reported.",
+  position_qr: "Place the QR code inside the frame",
+  move_closer: "Move closer to the QR code",
+  hold_steady: "Hold steady — scanning…",
+  enlarged_photo: "Enlarged photo",
+  close: "Close",
+  photo_close_hint: "Click outside or press Esc to close"
 };
 
 export function scanMessages(element) {

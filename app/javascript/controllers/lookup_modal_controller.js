@@ -173,17 +173,17 @@ export default class extends Controller {
         "z-index:20000;display:flex;flex-direction:column;align-items:center;" +
         "justify-content:center;padding:2rem;cursor:zoom-out;";
       overlay.innerHTML =
-        '<button type="button" aria-label="Close" ' +
+        '<button type="button" aria-label="' + this.msg.close + '" ' +
         'style="position:absolute;top:1.25rem;right:1.5rem;background:transparent;' +
         'border:0;color:#fff;font-size:2rem;line-height:1;cursor:pointer;">×</button>' +
         '<div style="color:#fff;font-family:var(--font-heading);font-weight:600;' +
         'font-size:1.1rem;margin-bottom:1rem;text-align:center;" ' +
         'data-overlay-name></div>' +
-        '<img alt="Enlarged photo" data-overlay-img ' +
+        '<img alt="' + this.msg.enlarged_photo + '" data-overlay-img ' +
         'style="max-width:90vw;max-height:80vh;border-radius:12px;' +
         'box-shadow:0 8px 32px rgba(0,0,0,0.5);">' +
         '<div style="color:rgba(255,255,255,0.6);font-size:.8rem;margin-top:1rem;">' +
-        'Click outside or press ESC to close</div>';
+        this.msg.photo_close_hint + '</div>';
       document.body.appendChild(overlay);
 
       const close = () => {
@@ -288,8 +288,8 @@ export default class extends Controller {
       const denied = err?.name === "NotAllowedError" || /permission/i.test(err?.message || err || "");
       await this.closeCamera();
       this._setCameraMessage(denied
-        ? "Kamera a bloke. Pèmèt kamera a nan navigatè a, oswa antre 6 karaktè yo."
-        : "Kamera a pa disponib. Antre 6 dènye karaktè BonID la.");
+        ? this.msg.camera_denied
+        : this.msg.camera_unavailable);
     }
   }
 

@@ -229,7 +229,9 @@ export default class extends Controller {
       modalName.textContent = personName;
 
       if (status && statusEl && statusContainer) {
-        statusEl.textContent = status;
+        // data-status stays English (picks the colour); data-status-label is
+        // the translated word shown
+        statusEl.textContent = photo.dataset.statusLabel || status;
         let statusBadgeClass = 'bg-secondary';
         let statusIconClass = 'text-secondary';
         const statusLower = status.toLowerCase();
@@ -277,7 +279,7 @@ export default class extends Controller {
   // ── Camera ──────────────────────────────────────────────────
 
   async initCameraOptions() {
-    this.setOutput("Requesting camera…", "info");
+    this.setOutput(this.msg.camera_requesting, "info");
     this.showSpinner();
 
     try {
@@ -290,7 +292,7 @@ export default class extends Controller {
       cameraSelect.innerHTML = [
         `<option value="" disabled selected>Select a camera</option>`,
         ...this.cameras.map(
-          (cam, i) => `<option value="${cam.id}">${cam.label || `Camera ${i + 1}`}</option>`
+          (cam, i) => `<option value="${cam.id}">${cam.label || this.msg.camera_label.replace("%{n}", i + 1)}</option>`
         )
       ].join("");
 
@@ -305,18 +307,18 @@ export default class extends Controller {
     } catch (err) {
       console.error("Camera init error:", err);
       if (err.name === "NotAllowedError" || err.message.toLowerCase().includes("permission")) {
-        this.setOutput("Camera permission denied. Switching to manual lookup mode.", "warning");
+        this.setOutput(this.msg.camera_denied, "warning");
         this.showManualSection();
         this.bonidInputTarget?.focus();
         return;
       }
       if (err.message.toLowerCase().includes("no cameras") || err.name === "NotFoundError") {
-        this.setOutput("No camera detected. Please use manual lookup instead.", "warning");
+        this.setOutput(this.msg.camera_none, "warning");
         this.showManualSection();
         this.bonidInputTarget?.focus();
         return;
       }
-      this.setOutput(`Camera unavailable. Using manual lookup.`, "warning");
+      this.setOutput(this.msg.camera_unavailable, "warning");
       this.showManualSection();
     } finally {
       this.hideSpinner();
@@ -343,11 +345,11 @@ export default class extends Controller {
         (decodedText) => this.handleScan(decodedText),
         (errorMsg) => this.handleError(errorMsg)
       );
-      this.setOutput("Ready to scan QR code.", "info");
+      this.setOutput(this.msg.camera_ready, "info");
       this.wasScanned = false;
       this.scanErrorCount = 0;
       this.hideScanToast();
-      this.setGuidance("Position QR code within the frame");
+      this.setGuidance(this.msg.position_qr);
 
       // Remove library's built-in overlay — we use our own .scan-overlay
       const shadedRegion = document.getElementById("qr-shaded-region");
@@ -367,7 +369,7 @@ export default class extends Controller {
       }
     } catch (err) {
       console.error("Camera start error:", err);
-      this.setOutput("Camera failed to start. Using manual lookup.", "warning");
+      this.setOutput(this.msg.camera_failed, "warning");
       this.showManualSection();
     }
   }
@@ -391,7 +393,7 @@ export default class extends Controller {
     const track = tracks?.[0];
 
     if (!track) {
-      this.setOutput("No active camera found.", "warning");
+      this.setOutput(this.msg.camera_no_active, "warning");
       event.target.checked = false;
       return;
     }
@@ -399,14 +401,14 @@ export default class extends Controller {
     if (track.getCapabilities().torch) {
       try {
         await track.applyConstraints({ advanced: [{ torch: isOn }] });
-        this.setOutput(`Flashlight ${isOn ? "enabled" : "disabled"}.`, "info");
+        this.setOutput(isOn ? this.msg.flash_on : this.msg.flash_off, "info");
       } catch (err) {
-        this.setOutput("Failed to toggle flashlight.", "warning");
+        this.setOutput(this.msg.flash_failed, "warning");
         event.target.checked = false;
         event.target.disabled = true;
       }
     } else {
-      this.setOutput("Flashlight not available on this camera.", "warning");
+      this.setOutput(this.msg.flash_unavailable, "warning");
       event.target.checked = false;
       event.target.disabled = true;
     }
@@ -417,14 +419,14 @@ export default class extends Controller {
   async scanImage(event) {
     const file = event.target.files[0];
     if (!file) {
-      this.setOutput("No image selected.", "danger");
+      this.setOutput(this.msg.no_image, "danger");
       this.playSound("beep-sound-error");
       return;
     }
 
     const allowedTypes = ["image/png", "image/jpeg", "image/jpg"];
     if (!allowedTypes.includes(file.type)) {
-      this.setOutput("Please upload a PNG or JPEG image.", "danger");
+      this.setOutput(this.msg.image_type, "danger");
       this.playSound("beep-sound-error");
       return;
     }
@@ -722,7 +724,7 @@ export default class extends Controller {
     const confirmed = button.dataset.confirmed;
 
     if (!url) {
-      this.setOutput("Confirmation failed: missing URL", "danger");
+      this.setOutput(this.msg.confirm_failed, "danger");
       return;
     }
 
@@ -748,10 +750,10 @@ export default class extends Controller {
         if (html.includes("turbo-stream")) {
           Turbo.renderStreamMessage(html);
           if (confirmed === "true") {
-            this.setOutput("Identity confirmed.", "success");
+            this.setOutput(this.msg.identity_confirmed, "success");
             this.playSound("beep-sound-success");
           } else {
-            this.setOutput("Identity mismatch reported.", "warning");
+            this.setOutput(this.msg.mismatch_reported, "warning");
           }
         } else {
           throw new Error("Unexpected server response.");
@@ -759,7 +761,8 @@ export default class extends Controller {
       })
       .catch(err => {
         console.error("Confirmation error:", err);
-        this.setOutput(`Confirmation failed: ${err.message}`, "danger");
+        console.error("[partner-scanner] confirm failed:", err);
+        this.setOutput(this.msg.confirm_failed, "danger");
         this.playSound("beep-sound-error");
         button.disabled = false;
         button.innerHTML = originalHtml;
@@ -925,12 +928,12 @@ export default class extends Controller {
       if (msg.includes("no qr code") || msg.includes("no multi-format")) {
         this.scanErrorCount++;
         if (this.scanErrorCount > 20) {
-          this.setGuidance("Move closer to the QR code");
+          this.setGuidance(this.msg.move_closer);
         } else if (this.scanErrorCount > 10) {
-          this.setGuidance("Hold steady \u2014 scanning...");
+          this.setGuidance(this.msg.hold_steady);
         }
       } else if (msg.includes("dimensions") || msg.includes("too small")) {
-        this.setGuidance("Move closer to the QR code");
+        this.setGuidance(this.msg.move_closer);
       }
     }
 
