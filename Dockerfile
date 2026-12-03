@@ -1,6 +1,8 @@
 # === Stage 1: Base Ruby image with build dependencies ===
-ARG RUBY_VERSION=3.2.2
-FROM ruby:${RUBY_VERSION} AS base
+# Same Ruby as .ruby-version (dev + CI). Pinned to bookworm, the Debian the
+# 3.2.2 image used, so the apt package names below don't change.
+ARG RUBY_VERSION=3.3.14
+FROM ruby:${RUBY_VERSION}-bookworm AS base
 
 ENV BUNDLER_VERSION=2.5.6 \
     RAILS_ENV=production \
