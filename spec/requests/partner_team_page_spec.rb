@@ -209,6 +209,25 @@ RSpec.describe "Team invite: where each role signs in", type: :request do
     put team_invitation_accept_path, params: { invitation_token: raw, user: { password: "" } }
     expect(response.location).to include("/partner_portal")
     expect(person.reload.invitation_accepted_at).to be_present
+    # Signed in to the Partner Portal itself, not just redirected there
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include("partner_admins/sign_in")
+  end
+
+  # Opening the link in a browser where someone else is signed in (here the
+  # inviting admin) used to stack a second sign-in on their session and
+  # overflow the session cookie. The invitee gets a fresh session instead.
+  it "starts a clean session for the invitee, keeping only the language" do
+    sign_in admin, scope: :partner_admin
+    person, raw = invite("partner_agent")
+    get accept_team_invitation_path(invitation_token: raw, lang: "fr")
+    put team_invitation_accept_path(lang: "fr"), params: { invitation_token: raw, user: { password: "" } }
+    expect(session["warden.user.partner_admin.key"]).to be_nil
+    expect(session["warden.user.user.key"]).to be_nil
+    expect(session[:lang] || session["lang"]).to eq("fr")
+    get partner_portal_team_index_path
+    expect(response).to redirect_to(%r{partner_admins/sign_in})
   end
 end
 

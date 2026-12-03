@@ -32,8 +32,18 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
 
     @user.update!(invitation_accepted_at: Time.current)
 
-    # Sign them in
-    sign_in(:user, @user)
+    # A new person on this browser: start a clean session (only the language
+    # carries over). Opening the link where the inviting admin, or anyone
+    # else, was signed in used to stack a second sign-in on their session
+    # and overflow the 4 KB session cookie (CookieOverflow).
+    lang = session[:lang]
+    reset_session
+    session[:lang] = lang if lang.present?
+
+    # Admins go straight into the Partner Portal. Agents sign in to the
+    # Agent portal with an email code, so no sign-in here. (This used to
+    # sign everyone in to the citizen scope, which neither portal uses.)
+    sign_in(:partner_admin, @user) if partner_admin_invitee?
 
     # Audit — route through log! so plain-User invitees (unified BonID
     # invite path → rolify, no STI promotion) don't trip the admin_user
@@ -78,9 +88,12 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
   # use the Agent portal with an email code; admins the Partner Portal with
   # a password. Sending agents to the partner dashboard bounced them to a
   # password sign-in they can't pass.
+  def partner_admin_invitee?
+    @user.has_role?(:partner_admin)
+  end
+
   def after_accept_path
-    agent = (@user.roles.pluck(:name) & ::GovernmentRoleConstants.agent_role_keys).any?
-    return ajan_otp_sign_in_path if agent && !@user.has_role?(:partner_admin)
+    return ajan_otp_sign_in_path unless partner_admin_invitee?
 
     sector = @user.partner&.department_sector || @user.partner&.sector
     case sector&.downcase
