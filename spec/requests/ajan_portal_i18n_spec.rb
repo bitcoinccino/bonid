@@ -124,6 +124,49 @@ RSpec.describe "Agent Portal languages", type: :request do
       expect(body).to include(%(class="an-td-agent is-mine"), "Vous", "Marie Joseph")
     end
 
+    it "filters to the agent's own scans" do
+      scan!(manual: false, at: 2.hours.ago).update_column(:metadata, { "staff_id" => agent.id, "staff_name" => agent.full_name })
+      scan!(manual: false, at: 1.hour.ago).update_column(:metadata, { "staff_id" => 999_999, "staff_name" => "Marie Joseph" })
+      get ajan_analytics_path(lang: "fr", mode: "mine")
+      expect(response.body.scan('class="an-tr" role="row"').size).to eq(1)
+      expect(body).to include("Vous", 'class="an-filter is-active"')
+      expect(body).not_to include("Marie Joseph")
+    end
+
+    it "marks typed lookups the agent confirmed on the photo" do
+      scan!(manual: true, at: 2.hours.ago).update_column(:metadata, { "via" => "manual", "confirmed_at" => Time.current.iso8601 })
+      scan!(manual: true, at: 1.hour.ago).update_column(:metadata, { "via" => "manual" })
+      get ajan_analytics_path(lang: "fr")
+      expect(response.body.scan('class="an-pill-sub"').size).to eq(1)
+      expect(body).to include("Photo")
+    end
+
+    it "lists failed attempts and mismatches, without charging or adding scans" do
+      LookupAttemptLog.record!(partner: partner, staff: agent, input: "zz-999xxx", via: "manual", status: :not_found)
+      LookupAttemptLog.record!(partner: partner, staff: agent, input: "x", via: "manual", status: :multiple_matches) # a step, not a failure
+      PartnerAuditLog.log!(partner, agent, "identity_mismatch", { bonid: citizen.bonid, citizen_name: citizen.full_name, staff_id: agent.id, staff_name: agent.full_name })
+      expect(QrScan.count).to eq(0)
+
+      get ajan_analytics_path(lang: "fr")
+      expect(body).to include("•••••• 999XXX", "Code introuvable", "Introuvable", "Non concordant", "DL-****-*-**-697C56")
+      expect(body).not_to include("DL-1988")
+      expect(response.body.scan('class="an-tr an-tr--attempt" role="row"').size).to eq(2)
+
+      get ajan_analytics_path(lang: "fr", mode: "qr")
+      expect(response.body).not_to include("an-tr--attempt\"")
+    end
+
+    it "logs a failed typed lookup in the security log: no scan, no charge" do
+      balance = partner.reload.credit_balance
+      expect {
+        post ajan_bonid_lookups_path(format: :turbo_stream), params: { bonid_lookup: { bonid: "zz9q7w" } }
+      }.to change { PartnerAuditLog.where(partner: partner, event: "lookup_failed").count }.by(1)
+      expect(QrScan.count).to eq(0)
+      expect(partner.reload.credit_balance).to eq(balance)
+      log = PartnerAuditLog.where(event: "lookup_failed").last
+      expect(log.metadata).to include("via" => "manual", "attempted" => "ZZ9Q7W", "staff_id" => agent.id, "status" => "not_found")
+    end
+
     # Evening scans in Haiti are already the next day in UTC
     it "puts each scan on its Haiti date in the chart" do
       scan!(manual: false, at: Time.zone.now.beginning_of_day - 2.days + 22.hours)

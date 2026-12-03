@@ -96,7 +96,7 @@
     <div class="an-card-head an-card-head--row">
       <h2 id="an-recent-title" class="an-card-title"><%= a.(:recent_scans) %></h2>
       <nav class="an-filters" aria-label="<%= a.(:mode) %>">
-        <% [ [ "all", a.(:filter_all) ], [ "qr", "QR" ], [ "manual", a.(:manual) ] ].each do |value, text| %>
+        <% [ [ "all", a.(:filter_all) ], [ "mine", a.(:filter_mine) ], [ "qr", "QR" ], [ "manual", a.(:manual) ] ].each do |value, text| %>
           <%= link_to text, ajan_analytics_path(mode: (value == "all" ? nil : value)),
                 class: "an-filter #{'is-active' if @mode == value}",
                 aria: { current: (@mode == value ? "true" : nil) } %>
@@ -113,23 +113,42 @@
           <span role="columnheader"><%= a.(:agent) %></span>
           <span role="columnheader"><%= a.(:mode) %></span>
         </div>
-        <% @recent_scans.each do |scan| %>
-          <% sub = scan.identity_submission %>
-          <%# Who scanned: every scan stores staff_id / staff_name (agent
-              portal and partner dashboard alike) %>
-          <% meta = scan.metadata || {} %>
-          <% mine = meta["staff_id"].to_s == current_agent.id.to_s || meta["agent_id"].to_s == current_agent.id.to_s %>
-          <% by = mine ? a.(:you) : meta["staff_name"].presence %>
-          <div class="an-tr" role="row">
-            <span class="an-td-time"><%= l(scan.created_at, format: "%d %b %H:%M") %></span>
-            <span class="an-td-bonid"><%= mask_bonid(sub&.bonid) %></span>
-            <span class="an-td-name"><%= sub&.user&.full_name.presence || "—" %></span>
+        <%# Rows are scans, failed attempts and mismatches (AnalyticsController
+            #recent_activity). Who: staff_id / staff_name on every row. %>
+        <% @recent_scans.each do |row| %>
+          <% mine = row.staff_id.present? && row.staff_id == current_agent.id.to_s %>
+          <% by = mine ? a.(:you) : row.staff_name.presence %>
+          <div class="an-tr<%= ' an-tr--attempt' unless row.kind == :scan %>" role="row">
+            <span class="an-td-time"><%= l(row.at, format: "%d %b %H:%M") %></span>
+            <span class="an-td-bonid">
+              <% if row.kind == :failed %>
+                <%= row.attempted.present? ? "•••••• #{row.attempted}" : "—" %>
+              <% else %>
+                <%= mask_bonid(row.bonid) %>
+              <% end %>
+            </span>
+            <span class="an-td-name">
+              <% if row.kind == :failed %>
+                <span class="an-muted"><%= a.(:code_not_found) %></span>
+              <% else %>
+                <%= row.citizen.presence || "—" %>
+              <% end %>
+            </span>
             <span class="an-td-agent <%= 'is-mine' if mine %>"><i class="ri-user-line" aria-hidden="true"></i><%= by || "—" %></span>
             <span class="an-td-mode">
-              <% if scan.manual? %>
-                <span class="an-pill an-pill--manual"><i class="ri-keyboard-line" aria-hidden="true"></i><%= a.(:manual) %></span>
+              <% case row.kind %>
+              <% when :mismatch %>
+                <span class="an-pill an-pill--fail"><i class="ri-user-unfollow-line" aria-hidden="true"></i><%= a.(:pill_mismatch) %></span>
+              <% when :failed %>
+                <span class="an-pill an-pill--fail"><i class="ri-close-circle-line" aria-hidden="true"></i><%= row.status == "not_found" ? a.(:pill_not_found) : a.(:pill_failed) %></span>
               <% else %>
-                <span class="an-pill"><i class="ri-qr-code-line" aria-hidden="true"></i>QR</span>
+                <% if row.manual %>
+                  <%# Typed lookups are the weakest channel: say when the agent
+                      confirmed the face on the photo screen %>
+                  <span class="an-pill an-pill--manual"><i class="ri-keyboard-line" aria-hidden="true"></i><%= a.(:manual) %><% if row.photo_confirmed %><span class="an-pill-sub"> · <i class="ri-check-line" aria-hidden="true"></i><%= a.(:photo_ok) %></span><% end %></span>
+                <% else %>
+                  <span class="an-pill"><i class="ri-qr-code-line" aria-hidden="true"></i>QR</span>
+                <% end %>
               <% end %>
             </span>
           </div>
@@ -190,7 +209,7 @@
 
   /* Recent scans: table on desktop, two-line rows on phones */
   .an-table { border-top: 1px solid #E5E7E9; }
-  .an-tr { display: grid; grid-template-columns: 130px 200px minmax(0, 1fr) minmax(0, 0.8fr) 110px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #F1F3F5; font-size: 0.85rem; color: #000C1F; }
+  .an-tr { display: grid; grid-template-columns: 120px 190px minmax(0, 1fr) minmax(0, 0.8fr) 170px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #F1F3F5; font-size: 0.85rem; color: #000C1F; }
   .an-tr:last-child { border-bottom: 0; }
   .an-tr--head { font-size: 0.72rem; font-weight: 600; color: #525D70; text-transform: uppercase; letter-spacing: 0.04em; background: #F9FAFB; }
   .an-td-time { color: #525D70; font-variant-numeric: tabular-nums; }
@@ -202,6 +221,11 @@
   .an-tr--head .an-td-agent i { display: none; }
   .an-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 9999px; background: #F4F6F9; color: #000C1F; border: 1px solid #E5E7E9; }
   .an-pill--manual { background: #FEF3C7; color: #92400E; border-color: #FDE68A; }
+  .an-pill-sub { font-weight: 600; }
+  .an-pill-sub i { font-size: 0.8rem; }
+  /* Failed attempt / mismatch: muted civic red */
+  .an-pill--fail { background: #FDECEE; color: #D90416; border-color: #F8C9CE; }
+  .an-muted { color: #525D70; font-weight: 500; }
   .an-empty { color: #525D70; font-size: 0.875rem; padding: 0 18px 18px; margin: 0; }
 
   @media (max-width: 991.98px) {

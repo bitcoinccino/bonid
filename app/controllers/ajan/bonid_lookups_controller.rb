@@ -135,6 +135,10 @@ module Ajan
             end
           else
             increment_failure_count
+            # Security log (not a scan): who tried what, nothing charged, no citizen told
+            LookupAttemptLog.record!(partner: current_partner, staff: current_agent, input: bonid,
+                                     via: (token.present? || signature.present?) ? "qr" : "manual",
+                                     status: result.status || :server_error, request: request)
             render_invalid(result.status || :server_error, result.error || t("ajan.portal.err_lookup"), bonid)
           end
         end

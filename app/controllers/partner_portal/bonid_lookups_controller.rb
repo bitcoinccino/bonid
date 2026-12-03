@@ -146,6 +146,10 @@ module PartnerPortal
               )
             else
               increment_failure_count
+              # Security log (not a scan): who tried what, nothing charged, no citizen told
+              LookupAttemptLog.record!(partner: current_partner, staff: current_portal_user, input: bonid,
+                                       via: (token.present? || signature.present?) ? "qr" : "manual",
+                                       status: result.status || :server_error, request: request)
               render_invalid(result.status || :server_error, result.error || "An unexpected error occurred.", bonid)
             end
           end
