@@ -97,7 +97,7 @@ RSpec.describe "Partner developer console", type: :request do
 
       get partner_portal_verifications_path(tab: "consents", lang: "en")
 
-      expect(response.body).to include("Consents", "Active", "1 consents · 1 active")
+      expect(response.body).to include("Consents", "Active", "1 consent · 1 active")
       expect(response.body).not_to include("Generate test token")
     end
 

@@ -3,6 +3,7 @@
 class ConsentGrant < ApplicationRecord
   belongs_to :citizen, class_name: "User"
   belongs_to :partner
+  belongs_to :revoked_by, class_name: "User", optional: true
 
   # ======================================================
   # 🔢 Status Enum
@@ -135,15 +136,21 @@ class ConsentGrant < ApplicationRecord
   # ======================================================
   # 🔴 Revoke Consent (Centralized Logic)
   # ======================================================
-  def revoke!(reason: nil)
+  # by: :citizen (default: the citizen portal, OAuth deny, API) or :partner
+  # (a Partner Admin disconnecting the citizen from Verifications → Consents,
+  # with the staff member as actor).
+  def revoke!(reason: nil, by: :citizen, actor: nil)
+    by = by.to_s == "partner" ? "partner" : "citizen"
     update!(
       status: :revoked,
       revoked_at: Time.current,
+      revoked_by_id: (by == "citizen" ? citizen_id : actor&.id),
       change_reason: reason,
-      metadata: metadata.merge({ revoked_reason: reason }.compact)
+      metadata: metadata.merge({ "revoked_reason" => reason, "revoked_by" => by,
+                                 "revoked_by_name" => (actor&.full_name if by == "partner") }.compact)
     )
 
-    append_audit!("revoked", reason: reason)
+    append_audit!("revoked", reason: reason, by: by)
 
     # 1. Immediately invalidate all active tokens for this citizen + partner
     revoked_count = invalidate_partner_tokens!
@@ -152,8 +159,13 @@ class ConsentGrant < ApplicationRecord
     PartnerAuditLog.create!(
       partner: partner,
       event: "consent_revoked",
-      details: "Citizen revoked consent (#{citizen.email}). #{revoked_count} token(s) invalidated.",
-      metadata: { grant_id: id, reason: reason, tokens_revoked: revoked_count }
+      details: (if by == "partner"
+                  "#{actor&.full_name || 'Partner'} disconnected #{citizen.full_name}. #{revoked_count} token(s) invalidated."
+                else
+                  "Citizen revoked consent (#{citizen.email}). #{revoked_count} token(s) invalidated."
+                end),
+      metadata: { grant_id: id, reason: reason, tokens_revoked: revoked_count, revoked_by: by,
+                  staff_id: actor&.id, staff_name: actor&.full_name }.compact
     )
 
     # 3. Fire consent.revoked webhook (async — includes data erasure request)

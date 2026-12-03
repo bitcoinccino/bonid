@@ -33,6 +33,13 @@ module ConsentScopeLabelsHelper
     I18n.t("citizen_portal.consents.scope_labels.#{scope.to_s.tr(':', '_')}", default: fallback)
   end
 
+  # The same labels in the Partner Portal, minus the citizen's "your" / "you"
+  # (partner_portal.verifications.scope_labels.* override the few that need it)
+  def partner_scope_label(scope)
+    key = scope.to_s.tr(":", "_")
+    I18n.t("partner_portal.verifications.scope_labels.#{key}", default: consent_scope_label(scope))
+  end
+
   def visible_consent_scopes(scopes)
     Array(scopes).map(&:to_s) - HIDDEN_SCOPES
   end

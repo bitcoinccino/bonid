@@ -831,6 +831,10 @@ end
       member { post :confirm }
     end
     resources :verifications, only: [ :index ]
+    # Verifications → Consents: a Partner Admin disconnects a citizen
+    resources :consents, only: [] do
+      member { patch :revoke }
+    end
 
     # ── DGI Forms (Cashier Flow) ──────────────────────────
     # Fiscal receipts (general)

@@ -1,8 +1,13 @@
-<%# Verifications → Consents: citizens who granted this partner access.
-    (Moved from the API page. No token button here: test tokens are minted
-    in the API page's Test Console, and audited.) %>
+<%# Verifications → Consents: the partner's consent register. Search by name
+    or BonID code, status pills, readable scope labels, last API access, how
+    each consent ended, and (Partner Admins) Disconnect + Export CSV.
+    No token button here: test tokens are minted in the API page's Test
+    Console, and audited. %>
 <% v = ->(key, **o) { t("partner_portal.verifications.#{key}", **o) } %>
 <% content_for(:title) { v.(:tab_consents) } %>
+<% reg = @register %>
+<% grants = reg.grants %>
+<% keep = { tab: "consents", q: reg.query.presence, lang: params[:lang].presence }.compact %>
 
 <div class="vh-page">
   <div class="vh-header">
@@ -10,16 +15,49 @@
       <h1 class="vh-title"><i class="ri-shield-user-line" aria-hidden="true"></i><%= v.(:title) %></h1>
       <p class="vh-subtitle"><%= v.(:consents_subtitle) %></p>
     </div>
+    <%# Partner Admins only; every row matching the search + status, logged %>
+    <% if @can_manage_consents && reg.counts["all"].positive? %>
+      <%= link_to partner_portal_verifications_path(keep.merge(status: (reg.status unless reg.status == "all"), format: :csv).compact),
+                  class: "vh-btn vh-export", data: { turbo: false } do %>
+        <i class="ri-download-2-line me-1" aria-hidden="true"></i><%= v.(:export) %>
+      <% end %>
+    <% end %>
   </div>
 
   <%= render "partner_portal/verifications/tabs", active: "consents" %>
 
+  <div class="vh-cbar">
+    <%= form_tag partner_portal_verifications_path, method: :get, class: "vh-search", role: "search", data: { turbo: false } do %>
+      <%= hidden_field_tag :tab, "consents" %>
+      <%= hidden_field_tag :status, reg.status unless reg.status == "all" %>
+      <%= hidden_field_tag :lang, params[:lang] if params[:lang].present? %>
+      <i class="ri-search-line" aria-hidden="true"></i>
+      <%= search_field_tag :q, reg.query, placeholder: v.(:consents_search), "aria-label": v.(:consents_search), autocomplete: "off" %>
+      <% if reg.query.present? %>
+        <%= link_to partner_portal_verifications_path(keep.except(:q).merge(status: (reg.status unless reg.status == "all")).compact),
+                    class: "vh-search-clear", title: v.(:reset), "aria-label": v.(:reset) do %><i class="ri-close-line" aria-hidden="true"></i><% end %>
+      <% end %>
+    <% end %>
+    <nav class="vh-pills" aria-label="<%= v.(:col_status) %>">
+      <% ConsentRegister::STATUSES.each do |st| %>
+        <%= link_to partner_portal_verifications_path(keep.merge(status: (st unless st == "all")).compact),
+                    class: "vh-fpill #{'is-active' if reg.status == st}", aria: { current: (reg.status == st ? "page" : nil) } do %>
+          <%= v.(st == "all" ? :all : :"consent_#{st}") %> <span class="vh-fpill-n"><%= reg.counts[st] %></span>
+        <% end %>
+      <% end %>
+    </nav>
+  </div>
+
   <div class="vh-card">
-    <% if @consent_grants.empty? %>
+    <% if grants.empty? %>
       <div class="vh-empty">
         <i class="ri-shield-user-line" aria-hidden="true"></i>
-        <h2><%= v.(:consents_empty_title) %></h2>
-        <p><%= v.(:consents_empty_body) %></p>
+        <% if reg.query.present? || reg.status != "all" %>
+          <h2><%= v.(:consents_none_match) %></h2>
+        <% else %>
+          <h2><%= v.(:consents_empty_title) %></h2>
+          <p><%= v.(:consents_empty_body) %></p>
+        <% end %>
       </div>
     <% else %>
       <div class="vh-table-wrap">
@@ -31,52 +69,124 @@
               <th><%= v.(:col_status) %></th>
               <th><%= v.(:col_granted) %></th>
               <th><%= v.(:col_expires) %></th>
+              <th><%= v.(:col_last_accessed) %></th>
+              <% if @can_manage_consents %><th><span class="visually-hidden"><%= v.(:col_actions) %></span></th><% end %>
             </tr>
           </thead>
           <tbody>
-            <% @consent_grants.each do |grant| %>
+            <% grants.each do |grant| %>
               <% citizen = grant.citizen %>
-              <% sub = citizen&.identity_submissions&.select(&:status_approved?)&.last %>
-              <% active = grant.status.to_s == "approved" && grant.expires_at.present? && grant.expires_at > Time.current %>
+              <% bonid = citizen&.identity_submissions&.select(&:status_approved?)&.last&.bonid || citizen&.bonid %>
+              <% state = ConsentRegister.state(grant) %>
               <tr>
                 <td>
                   <div class="vh-citizen"><%= citizen&.full_name || "—" %></div>
-                  <% if sub&.bonid.present? %><div class="vh-bonid"><%= mask_bonid(sub.bonid) %></div><% end %>
+                  <% if bonid.present? %><div class="vh-bonid"><%= mask_bonid(bonid) %></div><% end %>
                 </td>
                 <td>
+                  <%# Readable label; the OAuth scope on hover %>
                   <div class="vh-scopes">
-                    <% Array(grant.granted_scopes.presence || grant.requested_scopes).each do |scope| %>
-                      <span class="vh-scope"><%= scope %></span>
+                    <% visible_consent_scopes(grant.granted_scopes.presence || grant.requested_scopes).each do |scope| %>
+                      <span class="vh-scope" title="<%= scope %>"><%= partner_scope_label(scope) %></span>
                     <% end %>
                   </div>
                 </td>
                 <td>
-                  <% if active %>
-                    <span class="vh-pill vh-pill--ok"><%= v.(:consent_active) %></span>
-                  <% elsif grant.status.to_s == "pending" %>
-                    <span class="vh-pill vh-pill--pending"><%= v.(:consent_pending) %></span>
-                  <% elsif grant.status.to_s == "approved" %>
-                    <span class="vh-pill vh-pill--muted"><%= v.(:consent_expired) %></span>
-                  <% else %>
-                    <span class="vh-pill vh-pill--bad"><%= v.(:consent_revoked) %></span>
+                  <% pill = { "active" => "ok", "pending" => "pending", "expired" => "muted", "revoked" => "bad" }[state] %>
+                  <span class="vh-pill vh-pill--<%= pill %>"><%= v.(:"consent_#{state}") %></span>
+                  <% if state == "revoked" %>
+                    <% by = ConsentRegister.revoked_by(grant) %>
+                    <div class="vh-sub">
+                      <%= by == :citizen ? v.(:by_citizen) : by == :partner ? (grant.metadata["revoked_by_name"].presence || v.(:by_your_team)) : nil %><%= " · " if by %><%= l(grant.revoked_at.to_date, format: "%d %b %Y") if grant.revoked_at %>
+                    </div>
+                  <% elsif state == "expired" && grant.expires_at %>
+                    <div class="vh-sub"><%= v.(:ended_on, date: l(grant.expires_at.to_date, format: "%d %b %Y")) %></div>
                   <% end %>
                 </td>
                 <td class="vh-nowrap"><%= l((grant.granted_at || grant.created_at).to_date, format: "%d %b %Y") %></td>
                 <td class="vh-nowrap"><%= grant.expires_at ? l(grant.expires_at.to_date, format: "%d %b %Y") : "—" %></td>
+                <td class="vh-nowrap">
+                  <% if grant.last_accessed_at %>
+                    <time datetime="<%= grant.last_accessed_at.iso8601 %>" title="<%= l(grant.last_accessed_at, format: '%d %b %Y %H:%M') %>"><%= v.(:ago, time: time_ago_in_words(grant.last_accessed_at)) %></time>
+                    <div class="vh-sub"><%= v.(:api_calls, count: grant.access_count.to_i) %></div>
+                  <% else %>
+                    <span class="vh-sub"><%= v.(:never_read) %></span>
+                  <% end %>
+                </td>
+                <% if @can_manage_consents %>
+                  <td class="vh-right">
+                    <% if state == "active" %>
+                      <button type="button" class="vh-icon-btn" data-bs-toggle="modal" data-bs-target="#vhRevokeModal"
+                              title="<%= v.(:disconnect) %>" aria-label="<%= v.(:disconnect) %> <%= citizen&.full_name %>"
+                              data-vh-url="<%= revoke_partner_portal_consent_path(grant, status: (reg.status unless reg.status == 'all'), q: reg.query.presence, lang: params[:lang].presence) %>"
+                              data-vh-name="<%= citizen&.full_name %>">
+                        <i class="ri-link-unlink-m" aria-hidden="true"></i>
+                      </button>
+                    <% end %>
+                  </td>
+                <% end %>
               </tr>
             <% end %>
           </tbody>
         </table>
       </div>
       <div class="vh-footer">
-        <span class="vh-muted"><%= v.(:consents_total, count: @consent_grants.total_count, active: @active_consents) %> · <%= v.(:page, page: @consent_grants.current_page, pages: [@consent_grants.total_pages, 1].max) %></span>
+        <span class="vh-muted"><%= v.(:consents_count, count: grants.total_count) %> · <%= v.(:active_count, count: reg.counts["active"]) %> · <%= v.(:page, page: grants.current_page, pages: [grants.total_pages, 1].max) %></span>
         <div class="vh-pager">
-          <% unless @consent_grants.first_page? %><%= link_to v.(:prev), partner_portal_verifications_path(tab: "consents", page: @consent_grants.prev_page), class: "vh-btn" %><% end %>
-          <% unless @consent_grants.last_page? %><%= link_to v.(:next), partner_portal_verifications_path(tab: "consents", page: @consent_grants.next_page), class: "vh-btn" %><% end %>
+          <% pkeep = keep.merge(status: (reg.status unless reg.status == "all")).compact %>
+          <% unless grants.first_page? %><%= link_to v.(:prev), partner_portal_verifications_path(pkeep.merge(page: grants.prev_page)), class: "vh-btn" %><% end %>
+          <% unless grants.last_page? %><%= link_to v.(:next), partner_portal_verifications_path(pkeep.merge(page: grants.next_page)), class: "vh-btn" %><% end %>
         </div>
       </div>
     <% end %>
   </div>
 </div>
+
+<% if @can_manage_consents %>
+  <%# Disconnect: same effect as the citizen removing access %>
+  <div class="modal fade vh-modal" id="vhRevokeModal" tabindex="-1" aria-labelledby="vh-revoke-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <%= form_tag "#", method: :patch, id: "vhRevokeForm" do %>
+          <div class="vh-m-head">
+            <h2 id="vh-revoke-title" class="vh-m-title"><%= v.(:disconnect_title) %> <span data-vh-name></span></h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= v.(:cancel) %>"></button>
+          </div>
+          <div class="vh-m-body">
+            <ul class="vh-m-list">
+              <li><i class="ri-key-2-line" aria-hidden="true"></i><%= v.(:disconnect_tokens) %></li>
+              <li><i class="ri-mail-line" aria-hidden="true"></i><%= v.(:disconnect_email) %></li>
+              <li><i class="ri-webhook-line" aria-hidden="true"></i><%= v.(:disconnect_webhook) %></li>
+              <li><i class="ri-arrow-go-back-line" aria-hidden="true"></i><%= v.(:disconnect_again) %></li>
+            </ul>
+            <fieldset class="vh-m-reasons">
+              <legend><%= v.(:disconnect_reason) %></legend>
+              <% PartnerPortal::ConsentsController::REASONS.each_with_index do |r, i| %>
+                <label><%= radio_button_tag :reason, r, i.zero? %> <%= v.(:"reason_#{r}") %></label>
+              <% end %>
+            </fieldset>
+          </div>
+          <div class="vh-m-foot">
+            <button type="button" class="vh-btn" data-bs-dismiss="modal"><%= v.(:cancel) %></button>
+            <button type="submit" class="vh-btn vh-btn--danger"><%= v.(:disconnect) %></button>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var modal = document.getElementById("vhRevokeModal");
+      if (!modal || modal.dataset.bound === "1") return;
+      modal.dataset.bound = "1";
+      modal.addEventListener("show.bs.modal", function (e) {
+        var btn = e.relatedTarget;
+        if (!btn) return;
+        document.getElementById("vhRevokeForm").action = btn.getAttribute("data-vh-url");
+        modal.querySelector("[data-vh-name]").textContent = btn.getAttribute("data-vh-name") || "";
+      });
+    })();
+  </script>
+<% end %>
 
 <%= render "partner_portal/verifications/styles" %>
