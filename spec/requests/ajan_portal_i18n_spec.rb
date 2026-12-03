@@ -32,9 +32,9 @@ RSpec.describe "Agent Portal languages", type: :request do
   end
 
   {
-    "fr" => [ "Vérifier un citoyen", "Scans aujourd'hui", "Statistiques", "Changer d'e-mail", "Saisie manuelle" ],
-    "en" => [ "Verify a citizen", "Scans today", "Stats", "Change email", "Manual entry" ],
-    "ht" => [ "Verifye Sitwayen", "Eskanaj Jodi a", "Analitik", "Chanje Imel", "Antre alamen" ]
+    "fr" => [ "Vérifier un citoyen", "Scans aujourd'hui", "Statistiques", "Changer d'e-mail", "Scanner un BonID" ],
+    "en" => [ "Verify a citizen", "Scans today", "Stats", "Change email", "Scan BonID" ],
+    "ht" => [ "Verifye Sitwayen", "Eskanaj Jodi a", "Analitik", "Chanje Imel", "Eskane BonID" ]
   }.each do |lang, (scan_card, metric, stats_nav, settings_card, manual)|
     it "renders every page in #{lang}" do
       sign_in_agent
@@ -48,10 +48,17 @@ RSpec.describe "Agent Portal languages", type: :request do
       expect(response).to have_http_status(:ok)
       get ajan_settings_path(lang: lang)
       expect(body).to include(settings_card, "Kreyòl Ayisyen")
+      # The scan card is the Partner Portal's (scan first, camera in the card);
+      # the sidebar's Scan link opens its camera. The old camera page redirects there.
+      get ajan_tablo_path(lang: lang)
+      expect(body).to include(manual, 'data-lookup-modal-open-camera-value="false"', %(href="#{ajan_tablo_path(scan: 1, lang: lang)}"))
+      expect(response.body).to include(%(data-lookup-modal-url-value="#{ajan_bonid_lookups_path}"))
+      get ajan_tablo_path(scan: 1, lang: lang)
+      expect(response.body).to include('data-lookup-modal-open-camera-value="true"')
       get ajan_scans_path(lang: lang)
-      expect(body).to include(manual)
+      expect(response).to redirect_to(ajan_tablo_path(scan: 1, lang: lang))
 
-      [ ajan_tablo_path(lang: lang), ajan_analytics_path(lang: lang), ajan_settings_path(lang: lang), ajan_scans_path(lang: lang) ].each do |path|
+      [ ajan_tablo_path(lang: lang), ajan_analytics_path(lang: lang), ajan_settings_path(lang: lang) ].each do |path|
         get path
         expect(response.body).not_to include("translation missing"), path
       end

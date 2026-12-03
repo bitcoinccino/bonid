@@ -15,7 +15,7 @@ import { parseBonidQr } from "../lib/bonid_qr_payload";
 import { scanMessages, scanOutcome, isVoterEligible } from "../lib/scan_status";
 
 export default class extends Controller {
-  static values = { url: String };
+  static values = { url: String, openCamera: Boolean };
   static targets = [
     "modal", "status", "statusText", "result", "dialog", "content", "header", "floatingClose",
     "visual", "entry", "camera", "reader", "cameraMessage"
@@ -33,6 +33,15 @@ export default class extends Controller {
       this.resultTarget.addEventListener("click", this._onResultClick);
       this._onResultSubmit = this._handleResultSubmit.bind(this);
       this.resultTarget.addEventListener("submit", this._onResultSubmit);
+    }
+
+    // Opened from a "Scan BonID" link (?scan=1): start the camera, and drop
+    // the flag from the address so a reload doesn't reopen it.
+    if (this.openCameraValue) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("scan");
+      window.history.replaceState(window.history.state, "", url.toString());
+      requestAnimationFrame(() => this.openCamera());
     }
   }
 

@@ -44,79 +44,9 @@
   </div>
 <% end %>
 
-<%# ── SCAN CENTER — mirrors partner_portal/dashboard/_scan_center.html.erb,
-     scoped to ajan_bonid_lookups_path + ajan_scans_path (QR camera). %>
-<div data-controller="lookup-modal"
-     data-scan-messages="<%= scan_status_messages_json %>"
-     data-lookup-modal-url-value="<%= ajan_bonid_lookups_path %>">
-  <div class="dgi-scan-center">
-    <div class="dgi-scan-card">
-      <div class="dgi-scan-visual">
-        <div class="dgi-scan-ring">
-          <div class="dgi-scan-ring-inner">
-            <i class="ri-qr-scan-2-line"></i>
-          </div>
-        </div>
-        <h2 class="dgi-scan-title"><%= t("ajan.portal.verify_citizen") %></h2>
-        <p class="dgi-scan-desc"><%= t("ajan.portal.verify_citizen_sub") %></p>
-
-        <form class="dgi-scan-form"
-              data-action="submit->lookup-modal#submitManual">
-          <div class="dgi-scan-input-wrap">
-            <input type="text" name="bonid" class="dgi-scan-input"
-                   placeholder="Ex: 697XDS" maxlength="6" pattern="[A-Za-z0-9]{6}"
-                   aria-label="<%= t("ajan.portal.bonid_last6") %>" autocomplete="off" autofocus>
-            <button type="submit" class="dgi-scan-submit" aria-label="<%= t("ajan.portal.search") %>">
-              <i class="ri-search-line"></i>
-            </button>
-          </div>
-        </form>
-
-        <div class="dgi-scan-divider"><span><%= t("ajan.portal.or_") %></span></div>
-
-        <%= link_to ajan_scans_path, class: "dgi-scan-qr-btn" do %>
-          <i class="ri-qr-scan-2-line me-2"></i><%= t("ajan.portal.scan_bonid") %>
-        <% end %>
-      </div>
-    </div>
-  </div>
-
-  <%# Lookup modal — progressive status + result injection %>
-  <div class="modal fade" id="bonidLookupModal" tabindex="-1" aria-labelledby="bonidLookupModalLabel" aria-hidden="true"
-       data-bs-backdrop="static" data-bs-keyboard="false"
-       data-lookup-modal-target="modal">
-    <div class="modal-dialog modal-fullscreen" data-lookup-modal-target="dialog">
-      <div class="modal-content" data-lookup-modal-target="content"
-           style="background:linear-gradient(135deg,#0d132d 0%,#1a2340 50%,#0d132d 100%);border:0;">
-        <div class="modal-header d-none" data-lookup-modal-target="header"
-             style="background:#fff;border-bottom:1px solid #e5e7eb;">
-          <h5 class="modal-title" id="bonidLookupModalLabel" style="color:#0F172A;">
-            <i class="ri-shield-check-line me-2" style="color:#525D70;"></i><%= t("ajan.portal.bonid_check") %>
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= t("ajan.portal.close") %>"></button>
-        </div>
-        <button type="button" class="btn-close btn-close-white"
-                data-bs-dismiss="modal" aria-label="<%= t("ajan.portal.close") %>"
-                data-lookup-modal-target="floatingClose"
-                style="position:absolute;top:1rem;right:1.25rem;z-index:10;"></button>
-        <div class="modal-body p-0" style="display:flex;flex-direction:column;">
-          <div data-lookup-modal-target="status"
-               class="text-center"
-               style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:2rem;min-height:60vh;">
-            <div class="spinner-border mb-4" role="status"
-                 style="width:3.5rem;height:3.5rem;color:#fff;border-width:.35rem;"></div>
-            <div data-lookup-modal-target="statusText"
-                 style="font-family:var(--font-heading);font-weight:400;font-size:1.5rem;color:#fff;letter-spacing:.01em;">
-              <%= t("ajan.portal.searching") %>
-            </div>
-          </div>
-          <div id="scan_result_frame" data-lookup-modal-target="result"
-               class="d-none"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+<%# ── SCAN CARD ── the same card as the partner dashboard (scan first,
+     camera inside the card), looking up through the Agent portal. %>
+<%= render "partner_portal/dashboard/scan_card", lookup_url: ajan_bonid_lookups_path, open_camera: params[:scan] == "1" %>
 
 <%# ── METRIC CARDS ── %>
 <div class="dgi-metrics">
