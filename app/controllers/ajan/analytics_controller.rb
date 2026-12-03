@@ -21,16 +21,19 @@ module Ajan
         mismatches:    @partner.partner_audit_logs.where(event: "identity_mismatch").count
       }
 
-      @scans_by_day = scans
-        .where("created_at >= ?", 14.days.ago)
-        .group("DATE(created_at)")
-        .order("DATE(created_at)")
-        .count
+      # Every one of the last 14 days, quiet days included (0), so the chart
+      # shows the trend. Groupdate buckets by the local (Haiti) date, like
+      # "Scans today" and the table times; a plain DATE(created_at) is the
+      # UTC date and put evening scans on the next day.
+      @scans_by_day = scans.group_by_day(:created_at, last: 14).count.to_a
 
-      @recent_scans = scans
-        .includes(identity_submission: :user)
-        .order(created_at: :desc)
-        .limit(20)
+      # Recent scans, optionally only QR or only manual lookups (manual ones
+      # carry more risk of a visual-check mistake)
+      @mode = params[:mode].presence_in(%w[qr manual]) || "all"
+      recent = scans.includes(identity_submission: :user).order(created_at: :desc)
+      recent = recent.where(manual: true) if @mode == "manual"
+      recent = recent.where(manual: [ false, nil ]) if @mode == "qr"
+      @recent_scans = recent.limit(20)
 
       return unless current_sector == "cep"
 

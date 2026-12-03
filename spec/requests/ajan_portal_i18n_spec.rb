@@ -87,6 +87,53 @@ RSpec.describe "Agent Portal languages", type: :request do
     expect(body).to include("bonid-toast-success", "Language saved.")
   end
 
+  describe "Analytics" do
+    let(:citizen) { create(:user, :verified, bonid: "DL-1988-M-OU-P8697-C56") }
+    let(:sub) { citizen.identity_submissions.approved.first.tap { |s| s.update_column(:bonid, citizen.bonid) } }
+
+    def scan!(manual:, at:)
+      QrScan.create!(identity_submission: sub, partner: partner, verified_by: "Partner", manual: manual, scanned_at: at, created_at: at)
+    end
+
+    before do
+      allow_any_instance_of(QrScan).to receive(:set_geo_info)
+      sign_in_agent
+      post ajan_oath_accept_path, params: { confirmed: "1" }
+    end
+
+    it "masks BonIDs, shows all 14 days, and filters QR / manual" do
+      scan!(manual: false, at: 3.days.ago)
+      scan!(manual: true, at: 1.hour.ago)
+      get ajan_analytics_path(lang: "fr")
+      expect(body).to include("Activité des vérifications", "DL-****-*-**-697C56", "an-pill--manual")
+      expect(body).not_to include("DL-1988-M-OU-P8697-C56", "1988")
+      expect(response.body.scan('class="an-col"').size).to eq(14)
+
+      get ajan_analytics_path(lang: "fr", mode: "manual")
+      expect(response.body.scan('class="an-tr" role="row"').size).to eq(1)
+      expect(response.body).to include('class="an-filter is-active"', "an-pill--manual")
+      get ajan_analytics_path(lang: "fr", mode: "qr")
+      expect(response.body.scan('class="an-tr" role="row"').size).to eq(1)
+      expect(response.body).not_to include('class="an-pill an-pill--manual"')
+    end
+
+    # Evening scans in Haiti are already the next day in UTC
+    it "puts each scan on its Haiti date in the chart" do
+      scan!(manual: false, at: Time.zone.now.beginning_of_day - 2.days + 22.hours)
+      get ajan_analytics_path(lang: "en")
+      day = I18n.l(Time.zone.today - 2, format: "%d %b", locale: :en)
+      expect(body).to include("<tr><td>#{day}</td><td>1</td></tr>")
+    end
+
+    it "only turns mismatches red when there are some" do
+      get ajan_analytics_path(lang: "en")
+      expect(response.body).not_to include("an-kpi-num an-kpi-num--alert")
+      PartnerAuditLog.log!(partner, agent, "identity_mismatch", {})
+      get ajan_analytics_path(lang: "en")
+      expect(response.body).to include("an-kpi-num an-kpi-num--alert")
+    end
+  end
+
   it "sends the sign-in code email in the agent's saved language" do
     agent.update_column(:preferred_locale, "fr")
     mail = Ajan::AjanMailer.with(user: agent, otp: "123456").otp_login
