@@ -91,6 +91,10 @@ class TransactionConsent < ApplicationRecord
   # Crypto assets — accepted only on crypto_* transaction types.
   CRYPTO_CURRENCIES = %w[BTC ETH USDC USDT].freeze
   CRYPTO_TYPES = %w[crypto_buy crypto_sell crypto_transfer crypto_swap crypto_kyc].freeze
+
+  # High-risk types: approval needs the live face check, no 6-digit code
+  # fallback (a stolen phone + email session must not be enough).
+  FACE_CHECK_ONLY_TYPES = (%w[wire_transfer] + CRYPTO_TYPES).freeze
   # Max decimal places: cents for fiat, satoshis (8) for crypto.
   FIAT_DECIMALS   = 2
   CRYPTO_DECIMALS = 8
@@ -331,6 +335,49 @@ class TransactionConsent < ApplicationRecord
   # ============================================================
   # SUMMARY (for API responses)
   # ============================================================
+  # Face check is the only way to approve when the partner asked for
+  # identity:verify (it paid for liveness proof) or the type is high-risk.
+  # Declining never needs it.
+  def face_check_required?
+    Array(scopes).map(&:to_s).include?("identity:verify") ||
+      FACE_CHECK_ONLY_TYPES.include?(transaction_type)
+  end
+
+  # Plain-language reason shown to the citizen ("To open or verify your
+  # account"), by type group. Key under transaction_consents.purpose.*
+  PURPOSE_GROUPS = {
+    "account"  => %w[kyc_check lending_kyc account_opening loan_application balance_inquiry card_issuance],
+    "money"    => MONEY_MOVEMENT_TYPES - CRYPTO_TYPES,
+    "crypto"   => CRYPTO_TYPES,
+    "medical"  => %w[medical_consultation pharmacy_check health_screening organ_donor_check blood_type_check],
+    "consular" => %w[passport_renewal visa_processing consular_id diaspora_verify citizen_services]
+  }.freeze
+
+  # Government services each get their own reason (key = the type itself)
+  GOVERNMENT_PURPOSE_TYPES = %w[civil_registry tax_service identity_issuance land_registry voter_status judicial_record].freeze
+
+  def purpose_key
+    return transaction_type if GOVERNMENT_PURPOSE_TYPES.include?(transaction_type)
+
+    PURPOSE_GROUPS.find { |_, types| types.include?(transaction_type) }&.first || "default"
+  end
+
+  # Why the face check is required, for the citizen-facing explanation:
+  # :identity_verify (partner asked for it), :wire_transfer or :crypto. Nil if not required.
+  def face_check_reason
+    return :identity_verify if Array(scopes).map(&:to_s).include?("identity:verify")
+    return :wire_transfer if transaction_type == "wire_transfer"
+    return :crypto if CRYPTO_TYPES.include?(transaction_type)
+    nil
+  end
+
+  # How the citizen approved: "biometric" (live face check) or "otp"
+  # (6-digit code). Nil until approved.
+  def verification_method
+    return nil unless approved?
+    biometric_verified_at.present? ? "biometric" : "otp"
+  end
+
   def summary
     {
       consent_token: consent_token,
@@ -342,6 +389,7 @@ class TransactionConsent < ApplicationRecord
       currency: currency,
       reference_id: reference_id,
       signature: signature,
+      verification_method: verification_method,
       decided_at: decided_at&.iso8601,
       expires_at: expires_at.iso8601,
       created_at: created_at.iso8601
@@ -393,6 +441,26 @@ class TransactionConsent < ApplicationRecord
   # One SQL UPDATE that only succeeds while the count is still 0, so two
   # simultaneous requests can't both get the data. Returns true for the
   # request that wins, false for every other one.
+  # Billing: true once this consent's data read has been charged.
+  def billed?
+    metadata.is_a?(Hash) && metadata["billed_at"].present?
+  end
+
+  # Atomically mark the consent as charged. True only for the one request
+  # that wins, so parallel reads can't each be charged (or each skip it).
+  def claim_billing!
+    now = Time.current.iso8601
+    claimed = self.class
+      .where(id: id)
+      .where("metadata->>'billed_at' IS NULL")
+      .update_all([ "metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('billed_at', ?::text)", now ]) == 1
+    if claimed
+      self.metadata = (metadata || {}).merge("billed_at" => now)
+      clear_attribute_change(:metadata)
+    end
+    claimed
+  end
+
   def claim_single_read!
     claimed = self.class
       .where(id: id, data_access_count: 0)

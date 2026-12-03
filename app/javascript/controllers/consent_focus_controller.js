@@ -14,6 +14,9 @@ export default class extends Controller {
   static values = {
     expiresAt: String,
     soundUrl: { type: String, default: "" },
+    // "Expires in %{time}" / "Expired" (transaction_consents.expires_in / expired_label)
+    expiresInLabel: { type: String, default: "Expires in %{time}" },
+    expiredLabel: { type: String, default: "Expired" },
     // Translated by the view (transaction_consents.connection_*)
     liveLabel: { type: String, default: "Live" },
     reconnectingLabel: { type: String, default: "Reconnecting..." }
@@ -53,11 +56,8 @@ export default class extends Controller {
     if (this.hasCountdownTarget) {
       const mins = Math.floor(remaining / 60)
       const secs = remaining % 60
-      if (mins > 0) {
-        this.countdownTarget.textContent = `${mins}m ${secs}s remaining`
-      } else {
-        this.countdownTarget.textContent = `${secs}s remaining`
-      }
+      const time = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`
+      this.countdownTarget.textContent = this.expiresInLabelValue.replace("%{time}", time)
     }
 
     if (remaining <= 0) {
@@ -72,7 +72,7 @@ export default class extends Controller {
       this.focusCardTarget.style.pointerEvents = "none"
     }
     if (this.hasCountdownTarget) {
-      this.countdownTarget.textContent = "Expired"
+      this.countdownTarget.textContent = this.expiredLabelValue
     }
   }
 

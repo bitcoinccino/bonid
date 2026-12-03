@@ -38,7 +38,7 @@
       <%= turbo_stream_from "citizen_#{@citizen.id}_consents" %>
 
       <%# ── Filter Chips with Counts (centered) ── %>
-      <div class="d-flex align-items-center gap-2 mb-3 flex-wrap justify-content-center">
+      <div class="consent-chip-strip mb-3">
         <%= link_to citizens_transaction_consents_path(status: "pending"),
                     class: "consent-chip text-decoration-none #{current_filter == 'pending' ? 'consent-chip--active' : ''}" do %>
           <i class="ri-time-line me-1"></i><%= t("transaction_consents.tabs.pending") %>
@@ -174,13 +174,13 @@
 
       <%# OTP fallback link %>
       <% first_pending = @pending_consents&.first %>
-      <% if first_pending %>
+      <% if first_pending && !first_pending.face_check_required? %>
         <div class="consent-liveness-fallback">
           <a href="#"
              onclick="document.getElementById('consent-liveness-mount').classList.add('d-none'); document.body.classList.remove('liveness-active');"
              data-bs-toggle="modal"
              data-bs-target="#otpModal-<%= first_pending.consent_token %>">
-            <i class="ri-key-2-line me-1"></i>Itilize kòd pito / Use code instead
+            <i class="ri-key-2-line me-1"></i><%= t("transaction_consents.use_code_instead") %>
           </a>
         </div>
       <% end %>

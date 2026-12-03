@@ -37,10 +37,17 @@ class CreditLedgerEntry < ApplicationRecord
   # PREMIUM_COST below). 1 credit = $1.00.
   #
   #   Standard:      $0.10 — basic lookups (QR scan, status, portal lookup)
-  #   Verification:  $0.45 — identity data, consent requests (no liveness),
-  #                          and sector-authorized health, physical, civil,
-  #                          social and emergency-contact data (with consent)
-  #   Premium:       $0.85 — liveness + face match, crime, incidents, crypto
+  #   Verification:  $0.45 — identity details read with a consent (no face
+  #                          check), and sector-authorized health, physical,
+  #                          civil, social and emergency-contact data
+  #   Premium:       $0.85 — consents that need the face check
+  #                          (identity:verify, wire_transfer, crypto_*),
+  #                          crime, incidents
+  #
+  # Transaction consents are charged ONCE: on the partner's first successful
+  # read of the approved data (IdentityController#show with consent_token).
+  # Sending the request is free, so declined/expired requests cost nothing,
+  # and later reads with the same consent are free.
   # ============================================================
   # One-time trial: each partner's first 25 dashboard lookups (partner + agent
   # portals) are free, once, for onboarding. Counted from the ledger's
@@ -89,7 +96,8 @@ class CreditLedgerEntry < ApplicationRecord
 
     # ── Verification ──
     "Api::V1::IdentityController#show"              => VERIFICATION_COST,
-    "Api::V1::TransactionConsentsController#create"  => VERIFICATION_COST,
+    # Free to send; the consent is charged on its first read (see above)
+    "Api::V1::TransactionConsentsController#create"  => BigDecimal("0"),
     "Api::V1::ConsentsController#request_consent"    => VERIFICATION_COST,
 
     # ── Premium ──
@@ -137,14 +145,34 @@ class CreditLedgerEntry < ApplicationRecord
 
   CREDIT_TIERS = {
     "Standard"           => { cost: STANDARD_COST, endpoints: "QR scan, BonID status check, portal lookup" },
-    "Verification"       => { cost: VERIFICATION_COST, endpoints: "Full identity, consent requests, and sector-authorized health, civil, social and emergency-contact data" },
-    "Premium"            => { cost: PREMIUM_COST, endpoints: "Liveness, crime status, incident reports, crypto" }
+    "Verification"       => { cost: VERIFICATION_COST, endpoints: "Identity details with consent (charged once per consent), and sector-authorized health, civil, social and emergency-contact data" },
+    "Premium"            => { cost: PREMIUM_COST, endpoints: "Consents with a face check (identity:verify, wire transfer, crypto), crime status, incident reports" }
   }.freeze
 
   # ============================================================
   # LOOKUPS
   # ============================================================
+  # Endpoints that are always free, whatever the type or scopes
+  FREE_ENDPOINTS = %w[Api::V1::TransactionConsentsController#create].freeze
+
+  # Price of reading a transaction consent's data (charged once per consent)
+  def self.consent_read_cost(consent)
+    return PREMIUM_COST if consent.face_check_required? # identity:verify, wire_transfer, crypto_*
+
+    cost_for("Api::V1::IdentityController#show",
+             transaction_type: consent.transaction_type, scopes: consent.scopes)
+  end
+
+  # Tier name for a price ("Premium" for 0.85…)
+  def self.tier_for_cost(cost)
+    return "Free" if cost.to_d.zero?
+
+    CREDIT_TIERS.find { |_, tier| tier[:cost] == cost.to_d }&.first || "Premium"
+  end
+
   def self.cost_for(controller_action_key, transaction_type: nil, scopes: nil)
+    return BigDecimal("0") if FREE_ENDPOINTS.include?(controller_action_key)
+
     # Crypto transactions always cost Premium
     return CRYPTO_CREDIT_COST if transaction_type.present? && CRYPTO_TRANSACTION_TYPES.include?(transaction_type)
 

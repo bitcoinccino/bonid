@@ -87,11 +87,11 @@ module Citizens
       respond_to do |format|
         format.turbo_stream do
           flash.now[:notice] = decision == "approve" ?
-            "Transaction approved for #{@consent.partner.name}." :
-            "Transaction denied for #{@consent.partner.name}."
+            t("transaction_consents.approved_message", partner: @consent.partner.name) :
+            t("transaction_consents.denied_message", partner: @consent.partner.name)
         end
         format.html do
-          msg = decision == "approve" ? "Transaction approved." : "Transaction denied."
+          msg = t("transaction_consents.#{decision == "approve" ? "approved" : "denied"}_message", partner: @consent.partner.name)
           redirect_to citizens_transaction_consents_path, notice: msg
         end
       end
@@ -104,6 +104,9 @@ module Citizens
 
     rescue TransactionConsentService::InvalidOtpError => e
       respond_with_error(e.message)
+
+    rescue TransactionConsentService::FaceCheckRequiredError
+      respond_with_error(t("transaction_consents.face_check_required"))
     end
 
     # ================================================================

@@ -153,6 +153,8 @@ module Api
         render json: { error: "Too many failed attempts. Request a new consent." }, status: :too_many_requests
       rescue TransactionConsentService::InvalidOtpError => e
         render json: { error: e.message }, status: :unauthorized
+      rescue TransactionConsentService::FaceCheckRequiredError => e
+        render json: { error: e.message, reason: "face_check_required" }, status: :forbidden
       rescue => e
         Rails.logger.error("[TransactionConsents#decide] #{e.class}: #{e.message}")
         render json: { error: "Internal error" }, status: :internal_server_error

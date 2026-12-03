@@ -245,6 +245,7 @@ class BonidNotifier
         amount: consent.amount&.to_s,
         currency: consent.currency,
         signature: consent.signature,
+        verification_method: consent.verification_method, # "biometric" | "otp" | nil
         decided_at: consent.decided_at&.iso8601,
         expires_at: consent.expires_at.iso8601,
         timestamp: Time.current.iso8601
