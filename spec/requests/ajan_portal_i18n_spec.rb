@@ -32,8 +32,8 @@ RSpec.describe "Agent Portal languages", type: :request do
   end
 
   {
-    "fr" => [ "Vérifier un citoyen", "Scans aujourd'hui", "Statistiques", "Changer d'e-mail", "Scanner un BonID" ],
-    "en" => [ "Verify a citizen", "Scans today", "Stats", "Change email", "Scan BonID" ],
+    "fr" => [ "Vérifier un citoyen", "Scans aujourd'hui", "Analytique", "Changer d'e-mail", "Scanner un BonID" ],
+    "en" => [ "Verify a citizen", "Scans today", "Analytics", "Change email", "Scan BonID" ],
     "ht" => [ "Verifye Sitwayen", "Eskanaj Jodi a", "Analitik", "Chanje Imel", "Eskane BonID" ]
   }.each do |lang, (scan_card, metric, stats_nav, settings_card, manual)|
     it "renders every page in #{lang}" do
@@ -48,10 +48,12 @@ RSpec.describe "Agent Portal languages", type: :request do
       expect(response).to have_http_status(:ok)
       get ajan_settings_path(lang: lang)
       expect(body).to include(settings_card, "Kreyòl Ayisyen")
-      # The scan card is the Partner Portal's (scan first, camera in the card);
-      # the sidebar's Scan link opens its camera. The old camera page redirects there.
+      # The scan card is the Partner Portal's (scan first, camera in the card),
+      # and it's the only scan entry: no separate Scan link in the sidebar.
+      # The old camera page redirects to the card with the camera open.
       get ajan_tablo_path(lang: lang)
-      expect(body).to include(manual, 'data-lookup-modal-open-camera-value="false"', %(href="#{ajan_tablo_path(scan: 1, lang: lang)}"))
+      expect(body).to include(manual, 'data-lookup-modal-open-camera-value="false"')
+      expect(body).not_to include(%(href="#{ajan_tablo_path(scan: 1, lang: lang)}"))
       expect(response.body).to include(%(data-lookup-modal-url-value="#{ajan_bonid_lookups_path}"))
       get ajan_tablo_path(scan: 1, lang: lang)
       expect(response.body).to include('data-lookup-modal-open-camera-value="true"')
