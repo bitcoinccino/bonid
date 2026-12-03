@@ -19,6 +19,7 @@ module Ajan
     layout "ajan"
 
     before_action :require_ajan_user!
+    before_action :ensure_active_agent
     before_action :ensure_agent_role
     before_action :ensure_partner
     before_action :ensure_bonid_verified
@@ -49,6 +50,16 @@ module Ajan
 
       redirect_to ajan_otp_sign_in_path,
                   alert: t("ajan.portal.need_sign_in")
+    end
+
+    # Suspended from the team (Team → Suspend sets active: false): end the
+    # session, including one that was open when the suspension happened.
+    def ensure_active_agent
+      return if current_agent.active?
+
+      sign_out(:agent) if agent_signed_in?
+      session.delete(:ajan_user_id)
+      redirect_to ajan_otp_sign_in_path, alert: t("alerts.access.account_suspended")
     end
 
     def ensure_agent_role

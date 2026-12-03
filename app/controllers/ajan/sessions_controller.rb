@@ -197,6 +197,9 @@ module Ajan
     def agent_account?(user)
       return false unless user
 
+      # Suspended members (Team → Suspend) get no code, with the same reply
+      return false unless user.active?
+
       agent_keys = ::GovernmentRoleConstants.agent_role_keys
       (user.roles.pluck(:name) & agent_keys).any?
     end

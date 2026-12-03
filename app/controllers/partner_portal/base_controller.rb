@@ -57,14 +57,19 @@ module PartnerPortal
         return redirect_to new_partner_admin_session_path,
                            alert: t("partner_portal.signin.please_sign_in")
       end
-      return if current_partner_admin.has_role?(:partner_admin)
+      unless current_partner_admin.has_role?(:partner_admin)
+        # Signed in to this scope without the partner_admin role (e.g. a
+        # session from before the sign-in guard signed the right scope out).
+        Rails.logger.warn "⚠️ Partner portal: user ##{current_partner_admin.id} has no partner_admin role; signing out"
+        sign_out(:partner_admin)
+        return redirect_to new_partner_admin_session_path,
+                           alert: t("partner_portal.signin.not_authorized")
+      end
+      return if current_partner_admin.active?
 
-      # Signed in to this scope without the partner_admin role (e.g. a
-      # session from before the sign-in guard signed the right scope out).
-      Rails.logger.warn "⚠️ Partner portal: user ##{current_partner_admin.id} has no partner_admin role; signing out"
+      # Suspended from the team (Team → Suspend sets active: false)
       sign_out(:partner_admin)
-      redirect_to new_partner_admin_session_path,
-                  alert: t("partner_portal.signin.not_authorized")
+      redirect_to new_partner_admin_session_path, alert: t("alerts.access.account_suspended")
     end
 
     # The navbar language switch adds remember_lang=1: save the choice as the
