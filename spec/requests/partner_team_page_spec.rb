@@ -65,6 +65,30 @@ RSpec.describe "Partner team page", type: :request do
     expect(body).to include(suspend_partner_portal_team_path(agent), partner_portal_team_path(agent))
   end
 
+  it "masks BonIDs and puts member actions behind one … button and a modal" do
+    agent = create(:user, :verified, partner: partner, first_name: "Paul", last_name: "Agent",
+                                     bonid: "PA-1988-M-OU-P8697-C56").tap { |u| u.add_role(:partner_agent) }
+    get partner_portal_team_index_path(lang: "fr")
+    body = CGI.unescapeHTML(response.body)
+    expect(body).to include("PA-****-*-**-697C56")
+    expect(body).not_to include("PA-1988-M-OU-P8697-C56")
+    # No icon buttons that act straight away (no button_to suspend in the row): one … per manageable row
+    expect(response.body).not_to include(%(action="#{suspend_partner_portal_team_path(agent)}"))
+    expect(response.body.scan('class="tm-icon-btn tm-more-btn"').size).to eq(1) # not on the admin's own row
+    expect(body).to include('id="tmActionsModal"', "Suspendre", "Retirer", "Confirmer",
+                            %("key":"suspend","url":"#{suspend_partner_portal_team_path(agent)}","method":"patch"),
+                            %("key":"remove","url":"#{partner_portal_team_path(agent)}","method":"delete"))
+    expect(body).not_to include("translation missing")
+  end
+
+  it "offers Reactivate (not Suspend) for a suspended member" do
+    agent = create(:user, partner: partner, active: false).tap { |u| u.add_role(:partner_agent) }
+    get partner_portal_team_index_path(lang: "en")
+    body = CGI.unescapeHTML(response.body)
+    expect(body).to include(%("key":"reactivate","url":"#{reactivate_partner_portal_team_path(agent)}"))
+    expect(body).not_to include(%("key":"suspend","url":"#{suspend_partner_portal_team_path(agent)}"))
+  end
+
   { "en" => "Members", "ht" => "Manm" }.each do |lang, heading|
     it "is translated (#{lang})" do
       get partner_portal_team_index_path(lang: lang)

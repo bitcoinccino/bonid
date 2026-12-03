@@ -75,4 +75,72 @@
   </script>
 <% end %>
 
+<%# Team actions modal: filled from the row's "…" button (data-tm-actions).
+    Pick an action (icon + text), then Confirm submits it. %>
+<% if is_admin || is_supervisor %>
+  <div class="modal fade tm-actions-modal" id="tmActionsModal" tabindex="-1" aria-labelledby="tm-actions-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="tm-am-head">
+          <h2 id="tm-actions-title" class="tm-am-title"></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= t("scan_result.close") %>"></button>
+        </div>
+        <%= form_tag "#", method: :patch, id: "tmActionsForm", class: "tm-am-body" do %>
+          <div class="tm-am-options" role="radiogroup" aria-labelledby="tm-actions-title">
+            <% { "suspend" => "ri-pause-circle-line", "reactivate" => "ri-play-circle-line", "remove" => "ri-delete-bin-line" }.each do |key, icon| %>
+              <label class="tm-am-option <%= 'tm-am-option--danger' if key == 'remove' %>" data-tm-option="<%= key %>">
+                <input type="radio" name="tm_action" value="<%= key %>">
+                <span class="tm-am-icon"><i class="<%= icon %>" aria-hidden="true"></i></span>
+                <span>
+                  <span class="tm-am-name"><%= tm.(key) %></span>
+                  <span class="tm-am-desc"><%= tm.(:"#{key}_desc", partner: @partner.name) %></span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+          <div class="tm-foot">
+            <button type="button" class="tm-btn tm-btn--link" data-bs-dismiss="modal"><%= tm.(:cancel) %></button>
+            <button type="submit" class="tm-btn tm-btn--primary" id="tmActionsConfirm" disabled><%= tm.(:confirm_action) %></button>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var modal = document.getElementById("tmActionsModal");
+      if (!modal || modal.dataset.bound === "1") return;
+      modal.dataset.bound = "1";
+      var form = document.getElementById("tmActionsForm");
+      var confirmBtn = document.getElementById("tmActionsConfirm");
+      var actions = [];
+
+      modal.addEventListener("show.bs.modal", function (e) {
+        var btn = e.relatedTarget;
+        if (!btn) return;
+        actions = JSON.parse(btn.getAttribute("data-tm-actions") || "[]");
+        modal.querySelector(".tm-am-title").textContent = btn.getAttribute("data-tm-name");
+        modal.querySelectorAll("[data-tm-option]").forEach(function (opt) {
+          var allowed = actions.some(function (a) { return a.key === opt.dataset.tmOption; });
+          opt.hidden = !allowed;
+          opt.querySelector("input").checked = false;
+        });
+        confirmBtn.disabled = true;
+        confirmBtn.classList.remove("tm-btn--danger");
+      });
+
+      form.addEventListener("change", function (e) {
+        if (e.target.name !== "tm_action") return;
+        var a = actions.find(function (x) { return x.key === e.target.value; });
+        if (!a) return;
+        form.action = a.url;
+        var m = form.querySelector('input[name="_method"]');
+        if (m) m.value = a.method;
+        confirmBtn.disabled = false;
+        confirmBtn.classList.toggle("tm-btn--danger", a.key === "remove");
+      });
+    })();
+  </script>
+<% end %>
+
 <%= render "partner_portal/team/team_styles" %>
