@@ -65,7 +65,9 @@ RSpec.describe "Public BonID verification page", type: :request do
   end
 
   it "shows Expired with the date, still with name for the person checking" do
-    submission.update_columns(expires_at: Date.new(2026, 1, 5).to_time)
+    # Midday Haiti time: Date#to_time uses the machine zone (UTC on CI), which
+    # shows as 4 Jan in Port-au-Prince
+    submission.update_columns(expires_at: Time.zone.local(2026, 1, 5, 12))
     visit_page
     expect(response.body).to include("Expired")
     expect(response.body).to include("Jan 5, 2026") # card_date, same as the wallet card
