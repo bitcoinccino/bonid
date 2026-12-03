@@ -47,8 +47,8 @@ RSpec.describe "Partner Services (paused for v1)", type: :request do
     it "shows a verification-only dashboard" do
       get partner_portal_dashboard_path
 
-      expect(response.body).not_to include(partner_portal_services_path, "Sèvis Aktif", "Sitwayen Sèvi", "annatant revizyon")
-      expect(response.body).to include("Eskanaj Mwa sa a", "Pa Matche Jodi a")
+      expect(response.body).not_to include(partner_portal_services_path, "Active services", "Citizens served", "awaiting review")
+      expect(response.body).to include("Scans this month", "Mismatches today")
     end
 
     it "shows no services on the verified scan card" do
@@ -66,7 +66,7 @@ RSpec.describe "Partner Services (paused for v1)", type: :request do
       expect(response).to have_http_status(:ok)
 
       get partner_portal_dashboard_path
-      expect(response.body).to include(partner_portal_services_path, "Sèvis Aktif")
+      expect(response.body).to include(partner_portal_services_path, "Active services")
     end
 
     it "brings back the services box on the verified scan card" do

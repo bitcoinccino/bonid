@@ -143,3 +143,27 @@ RSpec.describe "Partner language preference", type: :request do
     expect(admin.reload.preferred_locale).to eq("en")
   end
 end
+
+RSpec.describe "Partner dashboard tiles in each language", type: :request do
+  let(:partner) do
+    create(:partner, name: "Banque Test", sector: "finance", department_sector: "commercial_bank", verified_at: Time.current,
+                     guidelines_accepted_at: Time.current, description: "Bank", contact_person: "Jean", phone_number: "+50912345678",
+                     guidelines_version: PartnerPortal::GuidelinesAcceptanceController::CURRENT_VERSION)
+  end
+  let(:admin) do
+    create(:user, partner: partner, first_name: "Ana", guidelines_confirmed_at: Time.current).tap { |u| u.add_role(:partner_admin) }
+  end
+  before { sign_in admin, scope: :partner_admin }
+
+  { "fr" => [ "Scans aujourd'hui", "Scans ce mois-ci", "Crédits", "Vérifier un citoyen" ],
+    "en" => [ "Scans today", "Scans this month", "Credits", "Verify a citizen" ],
+    "ht" => [ "Eskanaj Jodi a", "Eskanaj Mwa sa a", "Kredi", "Verifye Sitwayen" ] }.each do |lang, texts|
+    it "shows the dashboard tiles and scan card in #{lang}" do
+      get partner_portal_dashboard_path(lang: lang)
+      body = CGI.unescapeHTML(response.body)
+      expect(body).to include(*texts)
+      expect(body).not_to include("translation missing")
+    end
+  end
+end
+

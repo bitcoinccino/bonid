@@ -119,6 +119,34 @@ RSpec.describe "Team invite: where each role signs in", type: :request do
     expect(person.reload.invitation_accepted_at).to be_present
   end
 
+  { "fr" => [ "Accepter l'invitation", "Vous avez déjà un compte BonID" ],
+    "en" => [ "Accept the invitation", "You already have a BonID account" ],
+    "ht" => [ "Aksepte Envitasyon", "Ou gen deja yon kont BonID" ] }.each do |lang, texts|
+    it "shows the acceptance page in the sign-in look (#{lang})" do
+      _person, raw = invite("partner_agent")
+      get accept_team_invitation_path(invitation_token: raw, lang: lang)
+      expect(response).to have_http_status(:ok)
+      body = CGI.unescapeHTML(response.body)
+      expect(body).to include("citizen-auth", "login-card", "auth-lang-toggle", "Zelltest", *texts)
+      expect(body).not_to include("translation missing")
+    end
+  end
+
+  it "says a bad link is invalid, in the page language" do
+    get accept_team_invitation_path(invitation_token: "nope", lang: "fr")
+    follow_redirect!
+    expect(CGI.unescapeHTML(response.body)).to include("Ce lien d'invitation est invalide")
+  end
+
+  it "emails the invitation in the invitee's language, with the link in it" do
+    person = create(:user, :verified, preferred_locale: "fr")
+    mail = TeamMailer.invitation(user: person, partner: partner, role: "partner_agent", token: "tok123")
+    expect(mail.subject).to eq("BonID : invitation d'équipe — Zelltest (Agent)")
+    text = mail.text_part.body.to_s
+    expect(text).to include("Bonjour", "Zelltest", "invitation_token=tok123", "lang=fr")
+    expect(mail.html_part.body.to_s).not_to include("translation missing")
+  end
+
   it "sends an accepted admin to the Partner Portal" do
     person, raw = invite("partner_admin")
     put team_invitation_accept_path, params: { invitation_token: raw, user: { password: "" } }

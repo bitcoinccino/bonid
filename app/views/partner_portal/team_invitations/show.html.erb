@@ -1,55 +1,44 @@
-<div class="container py-5">
-  <div class="row justify-content-center">
-    <div class="col-lg-5">
-      <div class="text-center mb-4">
-        <h2 class="fw-bold">Aksepte Envitasyon</h2>
-        <p class="text-muted">
-          Ou envite pou rantre nan ekip
-          <strong><%= @user.partner&.name %></strong>
-        </p>
+<%# Team invitation acceptance, in the citizen_auth layout (same look and
+    language switch as the sign-in pages). No left panel. %>
+<% iv = ->(key, **o) { t("partner_portal.invitation.#{key}", **o) } %>
+<% content_for :title, iv.(:page_title) %>
+
+<div class="login-card">
+  <div class="auth-brand text-center mb-4">
+    <h1 class="auth-brand-title"><%= iv.(:title) %></h1>
+    <p class="auth-brand-sub"><%= iv.(:sub_html, partner: @user.partner&.name) %></p>
+  </div>
+
+  <%= form_for @user, url: accept_team_invitation_path(invitation_token: @raw_token), method: :put,
+               html: { data: { turbo: false } } do |f| %>
+    <% if @user.encrypted_password.blank? %>
+      <%# New user: set a password %>
+      <p class="pp-signin-note"><%= iv.(:create_password) %></p>
+
+      <div class="form-floating mb-3">
+        <%= f.password_field :password, required: true, autofocus: true, autocomplete: "new-password",
+                             placeholder: iv.(:password), class: "form-control" %>
+        <%= f.label :password, iv.(:password) %>
       </div>
 
-      <div class="card shadow-sm border-0 rounded-4">
-        <div class="card-body p-4">
-          <%= form_for @user, url: accept_team_invitation_path(invitation_token: @raw_token), method: :put do |f| %>
-
-            <% if @user.encrypted_password.blank? %>
-              <%# === NEW USER: SET PASSWORD === %>
-              <p class="text-muted small mb-3">
-                Kreye yon modpas pou kont ou:
-              </p>
-
-              <div class="mb-3">
-                <label class="form-label fw-semibold">Modpas</label>
-                <%= f.password_field :password,
-                    class: "form-control form-control-lg",
-                    required: true,
-                    autofocus: true,
-                    style: "font-size: 16px; min-height: 48px;" %>
-              </div>
-
-              <div class="mb-4">
-                <label class="form-label fw-semibold">Konfime Modpas</label>
-                <%= f.password_field :password_confirmation,
-                    class: "form-control form-control-lg",
-                    required: true,
-                    style: "font-size: 16px; min-height: 48px;" %>
-              </div>
-            <% else %>
-              <%# === EXISTING USER: JUST ACCEPT === %>
-              <p class="text-muted mb-4">
-                Ou gen deja yon kont BonID. Klike anba a pou aksepte envitasyon an.
-              </p>
-            <% end %>
-
-            <div class="d-grid">
-              <button type="submit" class="btn btn-primary btn-lg" style="min-height: 48px;">
-                <i class="ri-check-line me-1"></i> Aksepte Envitasyon
-              </button>
-            </div>
-          <% end %>
-        </div>
+      <div class="form-floating mb-3">
+        <%= f.password_field :password_confirmation, required: true, autocomplete: "new-password",
+                             placeholder: iv.(:password_confirm), class: "form-control" %>
+        <%= f.label :password_confirmation, iv.(:password_confirm) %>
       </div>
-    </div>
+    <% else %>
+      <%# Existing account: just accept %>
+      <p class="pp-signin-note"><%= iv.(:existing) %></p>
+    <% end %>
+
+    <button type="submit" class="btn btn-haitian-primary w-100 mt-2">
+      <i class="ri-check-line me-1" aria-hidden="true"></i><%= iv.(:accept) %>
+    </button>
+  <% end %>
+
+  <div class="auth-help-link">
+    <a href="mailto:support@verifyem.ht"><%= t("partner_portal.signin.help") %></a>
   </div>
 </div>
+
+<%= render "partner_portal/partner_admins/shared/signin_styles" %>

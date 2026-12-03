@@ -12,6 +12,7 @@
 #   4. Redirect to partner portal dashboard
 
 class PartnerPortal::TeamInvitationsController < ApplicationController
+  layout "citizen_auth"
   before_action :find_user_by_token
 
   # GET /team/invitation/accept?invitation_token=xxx
@@ -24,8 +25,8 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
     submitted_password = params.dig(:user, :password)
     if @user.encrypted_password.blank? || submitted_password.present?
       unless @user.update(password_params)
-        flash[:error] = @user.errors.full_messages.join(", ")
-        return render :show
+        flash.now[:alert] = @user.errors.full_messages.join(", ")
+        return render :show, status: :unprocessable_entity
       end
     end
 
@@ -46,7 +47,7 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
       ip:    request.remote_ip
     )
 
-    flash[:success] = "Byenveni nan ekip #{@user.partner&.name}!"
+    flash[:notice] = t("partner_portal.invitation.welcome", partner: @user.partner&.name)
     redirect_to after_accept_path
   end
 
@@ -69,7 +70,7 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
   end
 
   def redirect_with_error
-    flash[:error] = "Lyen envitasyon an pa valid oswa li ekspire. Mande administratè ou voye yon nouvo envitasyon."
+    flash[:alert] = t("partner_portal.invitation.invalid")
     redirect_to root_path
   end
 

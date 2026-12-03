@@ -22,15 +22,18 @@ class TeamMailer < ApplicationMailer
     @token   = token
 
     sector = partner.department_sector || partner.sector
-    @role_label = GovernmentRoleConstants.role_label(sector, role)
     @sector_label = PartnerSectorConstants.human_sector_label(sector)
 
-    @accept_url = accept_team_invitation_url(invitation_token: token)
+    # In the invitee's saved language; the link opens the page in it too
+    I18n.with_locale(user.portal_locale) do
+      @role_label = GovernmentRoleConstants.translated_label(sector, role)
+      @accept_url = accept_team_invitation_url(invitation_token: token, lang: I18n.locale)
 
-    mail(
-      to:      user.email,
-      subject: "BonID: Envitasyon Ekip — #{partner.name} (#{@role_label})"
-    )
+      mail(
+        to:      user.email,
+        subject: t("partner_portal.invitation.mail_subject", partner: partner.name, role: @role_label)
+      )
+    end
   end
 
   # Revocation notice — sent when a team member is removed
