@@ -12,9 +12,10 @@
       <p class="tm-subtitle"><%= tm.(:subtitle, partner: @partner.name) %></p>
     </div>
     <% if is_admin %>
-      <%= link_to new_partner_portal_team_path, class: "tm-btn tm-btn--primary" do %>
+      <%# Opens the invite steps in a modal over this list %>
+      <button type="button" class="tm-btn tm-btn--primary" data-bs-toggle="modal" data-bs-target="#tmInviteModal">
         <i class="ri-user-add-line" aria-hidden="true"></i><%= tm.(:invite) %>
-      <% end %>
+      </button>
     <% end %>
   </header>
 
@@ -43,5 +44,35 @@
     <% end %>
   </section>
 </div>
+
+<% if is_admin %>
+  <%# Invite modal: the invite steps (team/new → lookup → confirm) load in the
+      team_invite frame; each opening starts again at step 1. %>
+  <div class="modal fade tm-invite-modal" id="tmInviteModal" tabindex="-1" aria-labelledby="tm-invite-title" aria-hidden="true"
+       data-invite-url="<%= new_partner_portal_team_path %>">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <div class="modal-content">
+        <button type="button" class="btn-close tm-modal-close" data-bs-dismiss="modal" aria-label="<%= t("scan_result.close") %>"></button>
+        <%= turbo_frame_tag "team_invite" do %>
+          <div class="tm-modal-loading"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span></div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var modal = document.getElementById("tmInviteModal");
+      if (!modal || modal.dataset.bound === "1") return;
+      modal.dataset.bound = "1";
+      modal.addEventListener("show.bs.modal", function () {
+        var frame = modal.querySelector("turbo-frame#team_invite");
+        if (!frame) return;
+        frame.removeAttribute("src");
+        frame.innerHTML = '<div class="tm-modal-loading"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span></div>';
+        frame.setAttribute("src", modal.dataset.inviteUrl);
+      });
+    })();
+  </script>
+<% end %>
 
 <%= render "partner_portal/team/team_styles" %>

@@ -146,10 +146,40 @@ class TeamInvitationService
     nil
   end
 
-  # Find user by last 6 chars of BonID (stripped of dashes)
+  # Letters and digits only: no dashes, and no LIKE wildcards (% or _),
+  # which used to match whoever came first.
+  def self.clean_suffix(suffix)
+    suffix.to_s.upcase.gsub(/[^A-Z0-9]/, "")
+  end
+
+  # Everyone whose BonID ends with these characters (6 or more, or the full
+  # BonID). birth_year narrows it like the dashboard lookup: the year is part
+  # of the BonID (DV-1989-M-…).
+  def self.matches_for(suffix, birth_year: nil)
+    cleaned = clean_suffix(suffix)
+    return User.none if cleaned.length < 6
+
+    scope = User.where("REPLACE(UPPER(bonid), '-', '') LIKE ?", "%#{cleaned}")
+    year = birth_year.to_s.strip
+    scope = scope.where("bonid LIKE ?", "%-#{year}-%") if year.match?(/\A(19|20)\d{2}\z/)
+    scope
+  end
+
+  # [status, user]: :found (exactly one), :multiple (ask for the birth
+  # year), or :not_found.
+  def self.resolve(suffix, birth_year: nil)
+    users = matches_for(suffix, birth_year: birth_year).limit(2).to_a
+    return [ :not_found, nil ] if users.empty?
+    return [ :multiple, nil ] if users.size > 1
+
+    [ :found, users.first ]
+  end
+
+  # The one user whose BonID ends with these characters; nil when none, or
+  # when several do (never guess between people).
   def self.find_by_suffix(suffix)
-    cleaned = suffix.delete("-")
-    User.where("REPLACE(UPPER(bonid), '-', '') LIKE ?", "%#{cleaned}").first
+    status, user = resolve(suffix)
+    status == :found ? user : nil
   end
 
   # Search by email OR BonID (unique identifiers — no fuzzy name matching).
@@ -159,14 +189,15 @@ class TeamInvitationService
     q = query.to_s.strip
     return User.none if q.blank?
 
-    suffix    = q.delete("-").upcase
+    suffix    = clean_suffix(q)
+    return User.none if suffix.blank? && !q.include?("@")
     admin_ids = (User.with_role(:partner_admin).ids + User.with_role(:admin_user).ids).uniq
 
     User
       .where(id: IdentitySubmission.approved.select(:user_id)) # verified BonID only
       .where.not(id: admin_ids)                                # not a partner/system admin
       .where("email ILIKE :q OR REPLACE(UPPER(bonid), '-', '') LIKE :suffix",
-             q: "%#{q}%", suffix: "%#{suffix}")
+             q: "%#{User.sanitize_sql_like(q)}%", suffix: "%#{suffix.presence || '-'}")
       .limit(limit)
   end
 

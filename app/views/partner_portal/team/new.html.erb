@@ -1,5 +1,9 @@
-<%# Invite step 1: find the person by the last 6 characters of their BonID. %>
+<%# Invite step 1: find the person by the last 6 characters of their BonID.
+    Runs in the Team page's invite modal (team_invite frame) or on its own
+    at /team/new. When several BonIDs end with the code, it asks for the
+    birth year (same as the dashboard lookup). %>
 <% tm = ->(key, **o) { t("partner_portal.team_page.#{key}", **o) } %>
+<%= turbo_frame_tag "team_invite" do %>
 <div class="tm-page tm-narrow">
   <section class="tm-card" aria-labelledby="tm-invite-title">
     <div class="tm-card-head">
@@ -11,14 +15,21 @@
         <div><strong><%= tm.(:invite_notice_title) %></strong><%= tm.(:invite_notice) %></div>
       </div>
 
+      <% if @lookup_error.present? %>
+        <div class="tm-notice tm-notice--warn" role="alert">
+          <i class="ri-error-warning-line" aria-hidden="true"></i>
+          <div><%= @lookup_error %></div>
+        </div>
+      <% end %>
+
       <%= form_tag lookup_partner_portal_team_index_path, method: :post do %>
         <%# Same entry as the dashboard's manual BonID lookup: the last 6
             characters, no dash, search button in the box %>
         <div class="tm-field">
           <label for="bonid" class="tm-label"><%= tm.(:bonid_label) %></label>
           <div class="tm-lookup">
-            <%= text_field_tag :bonid, params[:bonid], class: "tm-lookup-input", placeholder: "Ex: 697XDS",
-                               required: true, autofocus: true, autocomplete: "off", maxlength: 6, pattern: "[A-Za-z0-9]{6}",
+            <%= text_field_tag :bonid, (@bonid.presence && @bonid.last(6)) || params[:bonid], class: "tm-lookup-input", placeholder: "Ex: 697XDS",
+                               required: true, autofocus: !@needs_birth_year, autocomplete: "off", maxlength: 6, pattern: "[A-Za-z0-9]{6}",
                                aria: { describedby: "bonid-hint" } %>
             <button type="submit" class="tm-lookup-submit" aria-label="<%= tm.(:find_person) %>" title="<%= tm.(:find_person) %>">
               <i class="ri-search-line" aria-hidden="true"></i>
@@ -26,8 +37,20 @@
           </div>
           <span id="bonid-hint" class="tm-hint"><%= tm.(:bonid_hint) %></span>
         </div>
+
+        <% if @needs_birth_year %>
+          <div class="tm-field">
+            <label for="birth_year" class="tm-label"><%= tm.(:birth_year_label) %></label>
+            <%= text_field_tag :birth_year, @birth_year, class: "tm-input", placeholder: "Ex: 1988", required: true,
+                               autofocus: true, autocomplete: "off", inputmode: "numeric", maxlength: 4, pattern: "(19|20)[0-9]{2}" %>
+          </div>
+          <button type="submit" class="tm-btn tm-btn--primary tm-btn--block">
+            <i class="ri-search-line" aria-hidden="true"></i><%= tm.(:find_person) %>
+          </button>
+        <% end %>
       <% end %>
     </div>
   </section>
 </div>
 <%= render "partner_portal/team/team_styles" %>
+<% end %>

@@ -25,7 +25,7 @@ RSpec.describe "Partner team page", type: :request do
     expect(response).to have_http_status(:ok)
     body = response.body
     expect(body).to include("Équipe", "Membres", "Ana Admin", "Paul Agent", "Administrateur", "Agent", "Vous")
-    expect(body).to match(%r{</i>\s*Inviter\s*</a>})
+    expect(body).to match(%r{</i>\s*Inviter\s*</button>})
     expect(body).not_to include("Inviter un membre")
     expect(body).not_to include("Ajan Bank", "Kesye", "Agent bancaire", "Caissier", "translation missing")
     expect(body).to include(suspend_partner_portal_team_path(agent), partner_portal_team_path(agent))
@@ -42,7 +42,8 @@ RSpec.describe "Partner team page", type: :request do
   it "says when the admin is alone, with one invite action (the button)" do
     get partner_portal_team_index_path(lang: "en")
     expect(response.body).to include("Only you so far.", "Invite people with their verified BonID.")
-    expect(response.body.scan(%(href="#{new_partner_portal_team_path(lang: 'en')}")).size).to eq(1)
+    expect(response.body.scan('data-bs-target="#tmInviteModal"').size).to eq(1)
+    expect(response.body).not_to include(%(href="#{new_partner_portal_team_path(lang: 'en')}"))
   end
 end
 
@@ -145,6 +146,60 @@ RSpec.describe "Team invite: where each role signs in", type: :request do
     text = mail.text_part.body.to_s
     expect(text).to include("Bonjour", "Zelltest", "invitation_token=tok123", "lang=fr")
     expect(mail.html_part.body.to_s).not_to include("translation missing")
+  end
+
+  it "opens the invite steps in a modal on the Team page" do
+    sign_in admin, scope: :partner_admin
+    get partner_portal_team_index_path(lang: "en")
+    expect(response.body).to include('data-bs-target="#tmInviteModal"', 'id="tmInviteModal"', '<turbo-frame id="team_invite"',
+                                     %(data-invite-url="#{new_partner_portal_team_path(lang: 'en')}"))
+    get new_partner_portal_team_path(lang: "en")
+    expect(response.body).to include('<turbo-frame id="team_invite"', "tm-lookup-input")
+  end
+
+  it "sends the invitation outside the modal frame" do
+    sign_in admin, scope: :partner_admin
+    person = create(:user, :verified)
+    post lookup_partner_portal_team_index_path(lang: "en"), params: { bonid: person.bonid.delete("-").last(6) }
+    expect(response.body).to include('data-turbo-frame="_top"')
+  end
+
+  it "logs every invite lookup in the security log, free of charge" do
+    sign_in admin, scope: :partner_admin
+    person = create(:user, :verified)
+    balance = partner.reload.credit_balance
+    expect {
+      post lookup_partner_portal_team_index_path(lang: "en"), params: { bonid: person.bonid.delete("-").last(6) }
+    }.to change { PartnerAuditLog.where(partner: partner, event: "team_invite_lookup").count }.by(1)
+    expect(partner.reload.credit_balance).to eq(balance)
+    log = PartnerAuditLog.where(event: "team_invite_lookup").last
+    expect(log.metadata).to include("result" => "found", "matched_user_id" => person.id, "looked_up_by_id" => admin.id)
+  end
+
+  it "ignores wildcards instead of matching whoever comes first" do
+    sign_in admin, scope: :partner_admin
+    create(:user, :verified)
+    post lookup_partner_portal_team_index_path(lang: "en"), params: { bonid: "%%%%%%" }
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response.body).not_to include(%(class="tm-person-name"))
+    expect(TeamInvitationService.search("%")).to be_empty
+  end
+
+  it "asks for the birth year when several BonIDs end with the code, and never guesses" do
+    sign_in admin, scope: :partner_admin
+    a = create(:user, :verified, bonid: "MO-1968-M-OUEST-P-77AB12")
+    b = create(:user, :verified, bonid: "MO-1991-F-OUEST-P-77AB12")
+    expect(TeamInvitationService.find_by_suffix("77AB12")).to be_nil
+
+    post lookup_partner_portal_team_index_path(lang: "fr"), params: { bonid: "77ab12" }
+    expect(response).to have_http_status(:unprocessable_entity)
+    body = CGI.unescapeHTML(response.body)
+    expect(body).to include("Plusieurs BonID se terminent", 'name="birth_year"')
+    expect(body).not_to include(%(class="tm-person-name"), a.bonid, b.bonid)
+
+    post lookup_partner_portal_team_index_path(lang: "fr"), params: { bonid: "77AB12", birth_year: "1991" }
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include(%(class="tm-person-name"), %(value="#{b.bonid}"))
   end
 
   it "sends an accepted admin to the Partner Portal" do

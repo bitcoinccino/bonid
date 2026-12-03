@@ -70,35 +70,18 @@ module PartnerPortal
       @role_options = role_options
       return unless params[:bonid].present?
 
-      @bonid = params[:bonid].to_s.strip
-      @person = TeamInvitationService.lookup(@bonid)
-      return if @person.nil? || !@person[:verified]
-
-      load_electoral_offices_for_cep
-      render :confirm
+      run_lookup
     end
 
     # === BONID LOOKUP (AJAX or form post) ===
     # Partner admin enters a BonID code → we return the person's name + masked email
     # so they can confirm before sending the invitation.
+    # Free (it's the partner's own staff), but every lookup is in the
+    # security log. When several BonIDs end with the code, ask for the birth
+    # year like the dashboard does; never guess between people.
     def lookup
-      @bonid = params[:bonid].to_s.strip
-      @person = TeamInvitationService.lookup(@bonid)
       @role_options = role_options
-
-      if @person.nil?
-        flash.now[:error] = tt(:msg_no_bonid, bonid: @bonid)
-        return render :new
-      end
-
-      unless @person[:verified]
-        flash.now[:error] = tt(:msg_not_verified, name: @person[:full_name])
-        return render :new
-      end
-
-      # Render the confirmation step with person details
-      load_electoral_offices_for_cep
-      render :confirm
+      run_lookup
     end
 
     # === SEND INVITATION ===
@@ -295,6 +278,49 @@ module PartnerPortal
     end
 
     private
+
+    # Shared by #new (?bonid= links) and #lookup (the form). Errors stay in
+    # the invite step (shown in the modal), not as toasts.
+    def run_lookup
+      @bonid      = TeamInvitationService.clean_suffix(params[:bonid])
+      @birth_year = params[:birth_year].to_s.strip.presence
+      status, user = TeamInvitationService.resolve(@bonid, birth_year: @birth_year)
+      audit_invite_lookup(status, user)
+
+      case status
+      when :multiple
+        @needs_birth_year = true
+        @lookup_error = @birth_year ? tt(:msg_multi_after_year) : tt(:msg_multi)
+        return render :new, status: :unprocessable_entity
+      when :not_found
+        @needs_birth_year = @birth_year.present?
+        @lookup_error = tt(:msg_no_bonid, bonid: @bonid)
+        return render :new, status: :unprocessable_entity
+      end
+
+      @person = TeamInvitationService.profile(user)
+      unless @person && @person[:verified]
+        @lookup_error = tt(:msg_not_verified, name: user.full_name)
+        return render :new, status: :unprocessable_entity
+      end
+
+      load_electoral_offices_for_cep
+      render :confirm
+    end
+
+    def audit_invite_lookup(status, user)
+      PartnerAuditLog.log!(@partner, current_user, "team_invite_lookup", {
+        bonid_suffix:    @bonid.last(6),
+        birth_year:      @birth_year.present?,
+        result:          status.to_s,
+        matched_user_id: user&.id,
+        looked_up_by:    current_user.full_name,
+        looked_up_by_id: current_user.id,
+        ip:              request.remote_ip
+      })
+    rescue StandardError => e
+      Rails.logger.error("[TeamController] invite lookup audit failed: #{e.class}: #{e.message}")
+    end
 
     def tt(key, **opts)
       t("partner_portal.team_page.#{key}", **opts)

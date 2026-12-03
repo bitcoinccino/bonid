@@ -5,6 +5,7 @@
 <% sector = (@partner.department_sector || @partner.sector).to_s.downcase %>
 <% role_keys = @role_options.map(&:last) %>
 <% default_role = role_keys.find { |k| k != "partner_admin" } || role_keys.first %>
+<%= turbo_frame_tag "team_invite" do %>
 <div class="tm-page tm-narrow">
   <%= link_to new_partner_portal_team_path, class: "tm-back" do %><i class="ri-arrow-left-line" aria-hidden="true"></i><%= tm.(:find_another) %><% end %>
 
@@ -31,7 +32,8 @@
         </div>
       </div>
 
-      <%= form_tag partner_portal_team_index_path, method: :post do %>
+      <%# Sending leaves the modal: the Team list reloads with the toast %>
+      <%= form_tag partner_portal_team_index_path, method: :post, data: { turbo_frame: "_top" } do %>
         <%= hidden_field_tag :bonid, @person[:bonid] %>
 
         <p class="tm-section-label"><i class="ri-shield-user-line" aria-hidden="true"></i><%= tm.(:role_heading) %></p>
@@ -97,7 +99,7 @@
         </div>
 
         <div class="tm-foot">
-          <%= link_to tm.(:cancel), partner_portal_team_index_path, class: "tm-btn tm-btn--link" %>
+          <%= link_to tm.(:cancel), partner_portal_team_index_path, class: "tm-btn tm-btn--link", data: { turbo_frame: "_top" } %>
           <button type="submit" class="tm-btn tm-btn--primary"><i class="ri-send-plane-line" aria-hidden="true"></i><%= tm.(:send_invitation) %></button>
         </div>
       <% end %>
@@ -135,4 +137,5 @@
       }
     })();
   </script>
+<% end %>
 <% end %>
