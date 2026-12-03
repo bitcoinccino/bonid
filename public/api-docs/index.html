@@ -266,6 +266,24 @@
     /* Tables */
     .table-wrap { overflow-x: auto; margin-top: 10px; }
     table.simple { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    /* ── Sign in with BonID button (also published as a copy-paste snippet) ── */
+    .bonid-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; min-width: 220px; padding: 0 20px; box-sizing: border-box; border-radius: 12px; font: 600 15px/1 "Montserrat", system-ui, sans-serif; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+    .bonid-btn--block { display: flex; width: 100%; }
+    .bonid-btn__mark { width: 24px; height: 24px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font: 700 14px/1 "Montserrat", system-ui, sans-serif; }
+    .bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }
+    .bonid-btn--blue:hover { background: #032B77; border-color: #032B77; color: #FFFFFF; }
+    .bonid-btn--blue .bonid-btn__mark { background: #FFFFFF; color: #00209F; }
+    .bonid-btn--light { background: #FFFFFF; color: #000C1F; border: 1.5px solid #E5E7E9; }
+    .bonid-btn--light:hover { background: #F4F6F9; border-color: #CBD5E1; color: #000C1F; }
+    .bonid-btn--light .bonid-btn__mark { background: #00209F; color: #FFFFFF; }
+    .bonid-btn:focus-visible { outline: 3px solid rgba(0, 32, 159, .35); outline-offset: 2px; }
+    .bonid-btn-caption { margin: 8px 0 0; font-size: 12px; color: #525D70; text-align: center; }
+    .bonid-btn-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 16px 0 8px; }
+    .bonid-btn-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px 16px 14px; border: 1px solid var(--border); border-radius: 12px; background: #FFFFFF; }
+    .bonid-btn-stage--tinted { background: #00209F; border-color: #00209F; }
+    .bonid-btn-label { font-size: 0.75rem; color: #64748b; }
+    .bonid-btn-stage--tinted .bonid-btn-label { color: rgba(255,255,255,.8); }
+
     table.simple th, table.simple td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
     table.simple th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 
@@ -499,6 +517,7 @@
     <h4>Guides</h4>
     <a href="#verify"><i class="ri-user-search-line"></i> Verify an identity</a>
     <a href="#consent"><i class="ri-shield-check-line"></i> Ask for consent</a>
+    <a href="#signin-button"><i class="ri-login-box-line"></i> Sign in with BonID button</a>
     <a href="#qr"><i class="ri-qr-scan-2-line"></i> Scan a QR code</a>
     <a href="#webhooks"><i class="ri-link"></i> Webhooks</a>
     <a href="#law"><i class="ri-police-badge-line"></i> Background checks</a>
@@ -692,6 +711,10 @@
       </div>
       <p style="font-size:0.9rem;color:var(--text-muted);margin:10px 0 0;">Ask only for what the transaction needs. Citizens are more likely to approve a short list.</p>
 
+      <h3>When a face check is required</h3>
+      <p style="font-size:0.9rem;color:var(--text-muted);margin:0;">If your <code>scopes</code> include <code>identity:verify</code>, or the <code>transaction_type</code> is <code>wire_transfer</code> or <code>crypto_*</code>, the citizen can approve only with a live face check in BonID. Approving with a 6-digit code returns <code>403</code> with <code>"reason": "face_check_required"</code>. Declining with a code still works.</p>
+      <p style="font-size:0.9rem;color:var(--text-muted);margin:10px 0 0;">Once approved, the consent and the webhook carry <code>verification_method</code>: <code>"biometric"</code> (face check) or <code>"otp"</code> (6-digit code). It is <code>null</code> until the consent is approved. Use it to decide how much assurance you got.</p>
+
       <h3>What your sector allows</h3>
       <p style="font-size:0.9rem;color:var(--text-muted);margin:0;">Your partner sector decides which transaction types you can use and which details you can ask for. Asking for something outside it returns <code>403</code> with the list you're allowed.</p>
       <div class="table-wrap">
@@ -736,7 +759,7 @@
 
       <details class="more">
         <summary>Signing citizens in with BonID (OAuth / OpenID Connect)</summary>
-        <p style="font-size:0.9rem;color:var(--text-muted);margin:10px 0 0;">If you want a "Sign in with BonID" button rather than per-transaction approval, use the OAuth flow: request consent, exchange the code for a token, then read the profile from <code>/userinfo</code>.</p>
+        <p style="font-size:0.9rem;color:var(--text-muted);margin:10px 0 0;">If you want a "Sign in with BonID" button rather than per-transaction approval, use the OAuth flow: request consent, exchange the code for a token, then read the profile from <code>/userinfo</code>. Use the official button from <a href="#signin-button">Sign in with BonID button</a>. Signing in is free; it never uses credits.</p>
         <ul class="endpoints">
           <li><a href="#reference" data-op="OAuth & Consent/requestConsent"><span class="method post">POST</span><span class="path">/request_consent</span><span class="desc">Start sign-in</span></a></li>
           <li><a href="#reference" data-op="OAuth & Consent/exchangeToken"><span class="method post">POST</span><span class="path">/oauth/token</span><span class="desc">Exchange code for token</span></a></li>
@@ -744,6 +767,78 @@
           <li><a href="#reference" data-op="OAuth & Consent/openidDiscovery"><span class="method">GET</span><span class="path">/.well-known/openid-configuration</span><span class="desc">OpenID discovery</span></a></li>
         </ul>
       </details>
+    </section>
+
+
+    <!-- ─────────────── SIGN IN WITH BONID BUTTON ─────────────── -->
+    <section class="doc-section" id="signin-button">
+      <h2><i class="ri-login-box-line"></i> Sign in with BonID button</h2>
+      <p class="lead">Use one of these two buttons to start the OAuth sign-in above. Keeping them the same everywhere lets citizens recognise BonID at a glance, the way they recognise Apple or Google.</p>
+
+      <div class="bonid-btn-preview">
+        <div class="bonid-btn-stage">
+          <a class="bonid-btn bonid-btn--blue" href="#signin-button"><span class="bonid-btn__mark" aria-hidden="true">B</span>Sign in with BonID</a>
+          <span class="bonid-btn-label">A · Brand blue (default)</span>
+        </div>
+        <div class="bonid-btn-stage bonid-btn-stage--tinted">
+          <a class="bonid-btn bonid-btn--light" href="#signin-button"><span class="bonid-btn__mark" aria-hidden="true">B</span>Sign in with BonID</a>
+          <span class="bonid-btn-label">B · Light, for blue or busy pages</span>
+        </div>
+        <div class="bonid-btn-stage">
+          <div style="width:100%;max-width:320px;">
+            <a class="bonid-btn bonid-btn--blue bonid-btn--block" href="#signin-button"><span class="bonid-btn__mark" aria-hidden="true">B</span>Continue with BonID</a>
+            <p class="bonid-btn-caption">🔒 Verified Haitian identity · No paperwork required</p>
+          </div>
+          <span class="bonid-btn-label">Full width, with the optional trust line</span>
+        </div>
+      </div>
+
+      <h3>Copy the button</h3>
+      <p style="font-size:0.9rem;color:var(--text-muted);margin:0;">Self-contained HTML and CSS: paste it into any page. Point the link at <code>/oauth/authorize</code> with your client ID, your registered redirect URI and a fresh <code>state</code>.</p>
+      <pre class="code"><button class="copy-btn" type="button">Copy</button><code>&lt;a class="bonid-btn bonid-btn--blue"
+   href="BONID_BASE_URL/oauth/authorize?client_id=YOUR_CLIENT_ID&amp;redirect_uri=YOUR_REDIRECT_URI&amp;response_type=code&amp;scope=openid&amp;state=RANDOM_STATE"&gt;
+  &lt;span class="bonid-btn__mark" aria-hidden="true"&gt;B&lt;/span&gt;Sign in with BonID
+&lt;/a&gt;
+&lt;!-- Light variant: class="bonid-btn bonid-btn--light" --&gt;
+&lt;!-- Full width:    add class "bonid-btn--block" --&gt;
+
+&lt;style&gt;
+  .bonid-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    height: 48px; min-width: 220px; padding: 0 20px; box-sizing: border-box;
+    border-radius: 12px; font: 600 15px/1 "Montserrat", system-ui, sans-serif;
+    text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .bonid-btn--block { display: flex; width: 100%; }
+  .bonid-btn__mark {
+    width: 24px; height: 24px; border-radius: 50%; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    font: 700 14px/1 "Montserrat", system-ui, sans-serif;
+  }
+  .bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }
+  .bonid-btn--blue:hover { background: #032B77; border-color: #032B77; }
+  .bonid-btn--blue .bonid-btn__mark { background: #FFFFFF; color: #00209F; }
+  .bonid-btn--light { background: #FFFFFF; color: #000C1F; border: 1.5px solid #E5E7E9; }
+  .bonid-btn--light:hover { background: #F4F6F9; border-color: #CBD5E1; }
+  .bonid-btn--light .bonid-btn__mark { background: #00209F; color: #FFFFFF; }
+  .bonid-btn:focus-visible { outline: 3px solid rgba(0, 32, 159, .35); outline-offset: 2px; }
+&lt;/style&gt;</code></pre>
+
+      <h3>Rules</h3>
+      <div class="table-wrap">
+        <table class="simple">
+          <thead><tr><th>Rule</th><th>Use</th></tr></thead>
+          <tbody>
+            <tr><td>Wording</td><td><strong>Sign in with BonID</strong> or <strong>Continue with BonID</strong>. Never "Login via BonID" or "Verify ID".</td></tr>
+            <tr><td>French</td><td>Se connecter avec BonID · Continuer avec BonID</td></tr>
+            <tr><td>Kreyòl</td><td>Konekte ak BonID · Kontinye ak BonID</td></tr>
+            <tr><td>Size</td><td>48px tall (44px at the least on compact forms), at least 220px wide, or full width inside a login card.</td></tr>
+            <tr><td>Space</td><td>At least 12px above and below, between the button and other buttons or an "or" divider.</td></tr>
+            <tr><td>Shape &amp; colour</td><td>Keep the 12px corners, the colours and the round <strong>B</strong> mark as given. Don't stretch the mark, recolour the button or add a shadow.</td></tr>
+            <tr><td>Trust line (optional)</td><td>On sign-up or KYC screens you may add, right below the button: <em>🔒 Verified Haitian identity · No paperwork required</em> (12px, <code>#525D70</code>).</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- ─────────────── QR ─────────────── -->
@@ -792,6 +887,9 @@
           </tbody>
         </table>
       </div>
+
+      <h3>Consent decision fields</h3>
+      <p style="font-size:0.9rem;color:var(--text-muted);margin:0 0 10px;"><code>transaction_consent.*</code> notifications include <code>verification_method</code> (<code>"biometric"</code>, <code>"otp"</code> or <code>null</code>). When it is <code>"biometric"</code>, a <code>biometric_verification</code> block carries the liveness and face-match scores.</p>
 
       <div class="note warn">
         <i class="ri-delete-bin-6-line"></i>

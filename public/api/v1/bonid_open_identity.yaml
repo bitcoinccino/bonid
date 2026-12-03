@@ -779,6 +779,7 @@ paths:
         1. **Partner creates** a consent request with the citizen's BonID, transaction type, and optional amount.
         2. **Citizen receives** a 6-digit OTP via email (and SMS if phone is on file), plus a real-time push notification in their BonID dashboard.
         3. **Citizen decides** — approves (with OTP or face liveness) or denies via `POST /transaction_consents/{token}/decide`.
+           **Face check only:** when `scopes` include `identity:verify`, or `transaction_type` is `wire_transfer` or `crypto_*`, the citizen can approve only with a live face check. Approving with a 6-digit code returns `403` with `reason: "face_check_required"`. Declining with a code still works.
         4. **Partner receives** the result via a signed webhook callback to your `callback_url` (`X-BonID-Signature` header).
 
         ---
@@ -786,6 +787,8 @@ paths:
         ### Transaction Types & TTLs
 
         Each type has a time-to-live (TTL). Shorter TTLs reduce fraud windows.
+
+        **Billing:** sending a consent request is free, so declined or expired requests cost nothing. The consent is charged once, on your first successful read of the approved data (`GET /identity/{bonid}?consent_token=…`): Premium when it needed the face check (`identity:verify`, `wire_transfer`, `crypto_*`), Verification otherwise. Later reads with the same consent are free.
 
         **After approval:** the `consent_token` can fetch identity data for 10 minutes. For money-moving types (transfers, payments, cash in/out, top-ups, crypto buy/sell/transfer/swap) it is single-use: the first fetch spends it and later calls get `410 Gone`.
 
@@ -1070,6 +1073,13 @@ paths:
                 created_at: "2026-03-17T15:30:00Z"
         "401":
           description: Invalid OTP code
+        "403":
+          description: "Face check required. This consent asked for `identity:verify`, or its type is `wire_transfer` or `crypto_*`, so it can't be approved with a code. The citizen must approve with the live face check in BonID. Declining with a code still works. No OTP attempt is used."
+          content:
+            application/json:
+              example:
+                error: "This request can only be approved with a face check."
+                reason: face_check_required
         "404":
           description: Consent not found
         "410":
@@ -1830,6 +1840,11 @@ components:
             HMAC-SHA256 non-repudiation signature. Present only after citizen decides.
             Verify this against your API key digest to confirm authenticity.
           example: "a8f3b2c1d4e5f607..."
+        verification_method:
+          type: [string, "null"]
+          enum: [biometric, otp, null]
+          description: "How the citizen approved: `biometric` (live face check) or `otp` (6-digit code). Null until the consent is approved."
+          example: "biometric"
         decided_at:
           type: string
           format: date-time
@@ -1882,6 +1897,22 @@ components:
           type: string
           description: HMAC-SHA256 non-repudiation proof. Verify with your API key digest.
           example: "a8f3b2c1d4e5f607..."
+        verification_method:
+          type: [string, "null"]
+          enum: [biometric, otp, null]
+          description: "How the citizen approved: `biometric` (live face check) or `otp` (6-digit code). Null until the consent is approved."
+          example: "biometric"
+        biometric_verification:
+          type: object
+          description: Present only when `verification_method` is `biometric`.
+          properties:
+            liveness_passed: { type: boolean, example: true }
+            liveness_confidence: { type: number, example: 99.65 }
+            face_matched: { type: boolean, example: true }
+            face_similarity: { type: number, example: 99.1 }
+            compared_against: { type: string, example: "bonid_selfie" }
+            threshold: { type: number, example: 80.0 }
+            verified_at: { type: string, format: date-time, example: "2026-03-17T15:33:00Z" }
         decided_at:
           type: string
           format: date-time
