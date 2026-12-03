@@ -8,8 +8,18 @@
 <div class="ajan-oath-page">
   <nav class="ajan-oath-topbar">
     <div class="ajan-oath-topbar-inner">
+      <%# The partner's logo (its initial when it has none), like the
+          agent navbar after signing %>
       <div class="ajan-oath-brand">
-        <div class="ajan-oath-monogram">B</div>
+        <% topbar_logo = nil %>
+        <% if @partner&.logo&.attached? %>
+          <% topbar_logo = (url_for(@partner.logo.variant(resize_to_limit: [ 80, 80 ])) rescue url_for(@partner.logo)) %>
+        <% end %>
+        <% if topbar_logo %>
+          <%= image_tag topbar_logo, class: "ajan-oath-partner-mark", alt: @partner.name %>
+        <% else %>
+          <div class="ajan-oath-monogram"><%= (@partner&.name.presence || "B").to_s.strip.first.upcase %></div>
+        <% end %>
         <span class="ajan-oath-brand-sep"></span>
         <span class="ajan-oath-brand-text"><%= t("ajan.portal.portal_name") %></span>
       </div>
@@ -23,9 +33,6 @@
             <%= image_tag url_for(@agent.photo), class: "ajan-oath-user-photo", alt: "", onerror: "this.remove()" %>
           <% end %>
         </div>
-        <span class="ajan-oath-user-name d-none d-md-inline">
-          <%= @agent&.full_name || @agent&.email %>
-        </span>
       </div>
     </div>
   </nav>
@@ -231,9 +238,10 @@
     display: flex; align-items: center; justify-content: space-between;
   }
   .ajan-oath-brand { display: flex; align-items: center; gap: 12px; }
+  .ajan-oath-partner-mark { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #fff; flex: none; }
   .ajan-oath-monogram {
-    width: 34px; height: 34px; border-radius: 8px;
-    background: #FFD700; color: #0d132d;
+    width: 34px; height: 34px; border-radius: 8px; flex: none;
+    background: rgba(255,255,255,0.15); color: #fff; border: 2px solid rgba(255,255,255,0.2);
     display: flex; align-items: center; justify-content: center;
     font-weight: 800; font-size: 1rem;
   }
@@ -250,7 +258,6 @@
     font-weight: 700; font-size: 0.85rem;
   }
   .ajan-oath-user-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .ajan-oath-user-name { font-size: 0.85rem; color: rgba(255,255,255,0.9); }
 
   .ajan-oath-content { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
   .ajan-oath-content > .row { margin-left: 0; margin-right: 0; }
@@ -529,7 +536,6 @@
     .ballot-title { font-size: 1.4rem; }
     .ajan-oath-actions { flex-direction: column-reverse; align-items: stretch; }
     .ajan-oath-actions-form, .ajan-oath-actions-form .ajan-oath-btn, .ajan-oath-btn { width: 100%; }
-    .ajan-oath-user-name { display: none !important; }
   }
 </style>
 
