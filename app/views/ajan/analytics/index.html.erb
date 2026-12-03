@@ -110,14 +110,21 @@
           <span role="columnheader"><%= a.(:time) %></span>
           <span role="columnheader">BonID</span>
           <span role="columnheader"><%= a.(:citizen) %></span>
+          <span role="columnheader"><%= a.(:agent) %></span>
           <span role="columnheader"><%= a.(:mode) %></span>
         </div>
         <% @recent_scans.each do |scan| %>
           <% sub = scan.identity_submission %>
+          <%# Who scanned: every scan stores staff_id / staff_name (agent
+              portal and partner dashboard alike) %>
+          <% meta = scan.metadata || {} %>
+          <% mine = meta["staff_id"].to_s == current_agent.id.to_s || meta["agent_id"].to_s == current_agent.id.to_s %>
+          <% by = mine ? a.(:you) : meta["staff_name"].presence %>
           <div class="an-tr" role="row">
             <span class="an-td-time"><%= l(scan.created_at, format: "%d %b %H:%M") %></span>
             <span class="an-td-bonid"><%= mask_bonid(sub&.bonid) %></span>
             <span class="an-td-name"><%= sub&.user&.full_name.presence || "—" %></span>
+            <span class="an-td-agent <%= 'is-mine' if mine %>"><i class="ri-user-line" aria-hidden="true"></i><%= by || "—" %></span>
             <span class="an-td-mode">
               <% if scan.manual? %>
                 <span class="an-pill an-pill--manual"><i class="ri-keyboard-line" aria-hidden="true"></i><%= a.(:manual) %></span>
@@ -183,12 +190,16 @@
 
   /* Recent scans: table on desktop, two-line rows on phones */
   .an-table { border-top: 1px solid #E5E7E9; }
-  .an-tr { display: grid; grid-template-columns: 140px 220px minmax(0, 1fr) 110px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #F1F3F5; font-size: 0.85rem; color: #000C1F; }
+  .an-tr { display: grid; grid-template-columns: 130px 200px minmax(0, 1fr) minmax(0, 0.8fr) 110px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #F1F3F5; font-size: 0.85rem; color: #000C1F; }
   .an-tr:last-child { border-bottom: 0; }
   .an-tr--head { font-size: 0.72rem; font-weight: 600; color: #525D70; text-transform: uppercase; letter-spacing: 0.04em; background: #F9FAFB; }
   .an-td-time { color: #525D70; font-variant-numeric: tabular-nums; }
   .an-td-bonid { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.75rem; color: #525D70; }
   .an-td-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .an-td-agent { color: #525D70; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .an-td-agent i { font-size: 0.9rem; }
+  .an-td-agent.is-mine { color: #000C1F; font-weight: 600; }
+  .an-tr--head .an-td-agent i { display: none; }
   .an-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 9999px; background: #F4F6F9; color: #000C1F; border: 1px solid #E5E7E9; }
   .an-pill--manual { background: #FEF3C7; color: #92400E; border-color: #FDE68A; }
   .an-empty { color: #525D70; font-size: 0.875rem; padding: 0 18px 18px; margin: 0; }
@@ -201,10 +212,11 @@
     .an-col-date-day { display: inline; }
     .an-bar { width: 12px; }
     .an-tr--head { display: none; }
-    .an-tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name mode" "meta meta"; row-gap: 2px; }
+    .an-tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name mode" "time bonid" "agent agent"; row-gap: 2px; }
     .an-td-name { grid-area: name; }
     .an-td-mode { grid-area: mode; }
-    .an-td-time { grid-area: meta; font-size: 0.78rem; }
-    .an-td-bonid { grid-area: meta; justify-self: end; }
+    .an-td-time { grid-area: time; font-size: 0.78rem; }
+    .an-td-bonid { grid-area: bonid; justify-self: end; }
+    .an-td-agent { grid-area: agent; font-size: 0.78rem; }
   }
 </style>

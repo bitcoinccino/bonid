@@ -117,6 +117,13 @@ RSpec.describe "Agent Portal languages", type: :request do
       expect(response.body).not_to include('class="an-pill an-pill--manual"')
     end
 
+    it "shows who did each scan, and You for the agent's own" do
+      scan!(manual: false, at: 2.hours.ago).update_column(:metadata, { "staff_id" => agent.id, "staff_name" => agent.full_name })
+      scan!(manual: false, at: 1.hour.ago).update_column(:metadata, { "staff_id" => 999_999, "staff_name" => "Marie Joseph" })
+      get ajan_analytics_path(lang: "fr")
+      expect(body).to include(%(class="an-td-agent is-mine"), "Vous", "Marie Joseph")
+    end
+
     # Evening scans in Haiti are already the next day in UTC
     it "puts each scan on its Haiti date in the chart" do
       scan!(manual: false, at: Time.zone.now.beginning_of_day - 2.days + 22.hours)
