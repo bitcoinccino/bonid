@@ -29,7 +29,7 @@ module Ajan
       "done_prive" => [ "ri-file-lock-line", "#059669", %w[ri-eye-off-line ri-database-2-line ri-lock-2-line] ],
       "respe" => [ "ri-hand-heart-line", "#7C3AED", %w[ri-equalizer-line ri-customer-service-2-line ri-accessibility-line] ],
       "rapo" => [ "ri-alarm-warning-line", "#B91C1C", %w[ri-spy-line ri-error-warning-line ri-message-3-line] ],
-      "lwa" => [ "ri-scales-3-line", "#B45309", %w[ri-file-search-line ri-building-4-line ri-scales-2-line ri-quill-pen-line] ],
+      "lwa" => [ "ri-scales-3-line", "#B45309", %w[ri-file-search-line ri-building-4-line ri-scales-2-line ri-quill-pen-line] ]
     }.freeze
 
     # GET /ajan/serman

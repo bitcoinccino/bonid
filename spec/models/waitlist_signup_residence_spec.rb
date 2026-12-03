@@ -10,14 +10,14 @@ RSpec.describe WaitlistSignup, "US state and city" do
   it "keeps state and city for a US diaspora signup" do
     s = build(diaspora: true, country_of_residence: "US", residence_state: "fl", residence_city: "  North  Miami ")
     expect(s).to be_valid
-    expect([s.residence_state, s.residence_city]).to eq(["FL", "North Miami"])
+    expect([ s.residence_state, s.residence_city ]).to eq([ "FL", "North Miami" ])
     expect(s.residence_place).to eq("North Miami, Florida")
   end
 
   it "drops state and city outside the US" do
     s = build(diaspora: true, country_of_residence: "CA", residence_state: "FL", residence_city: "Miami")
     s.valid?
-    expect([s.residence_state, s.residence_city]).to eq([nil, nil])
+    expect([ s.residence_state, s.residence_city ]).to eq([ nil, nil ])
   end
 
   it "drops them for signups in Haiti" do
@@ -39,7 +39,7 @@ RSpec.describe WaitlistSignup, "US state and city" do
   describe "city suggestions" do
     it "puts the curated cities first, then every Census place without duplicates" do
       fl = DiasporaLocations.cities_for("fl")
-      expect(fl.first(3)).to eq(["Miami", "North Miami", "North Miami Beach"])
+      expect(fl.first(3)).to eq([ "Miami", "North Miami", "North Miami Beach" ])
       expect(fl).to include("Miami Gardens", "Hialeah")
       expect(fl.uniq.size).to eq(fl.size)
     end

@@ -62,15 +62,15 @@ module DiasporaLocations
   def self.states
     @states ||= ISO3166::Country[STATE_COUNTRY].subdivisions
                   .select { |_code, s| %w[state district].include?(s.type.to_s) }
-                  .to_h { |code, s| [code, s.name] }
+                  .to_h { |code, s| [ code, s.name ] }
                   .freeze
   end
 
   # Two groups for the State dropdown: priority states, then the rest A→Z
   def self.state_groups
     {
-      priority: PRIORITY_STATES.map { |code| [states[code], code] },
-      other: states.except(*PRIORITY_STATES).map { |code, name| [name, code] }.sort_by(&:first)
+      priority: PRIORITY_STATES.map { |code| [ states[code], code ] },
+      other: states.except(*PRIORITY_STATES).map { |code, name| [ name, code ] }.sort_by(&:first)
     }
   end
 
@@ -78,7 +78,7 @@ module DiasporaLocations
   def self.country_options
     SIGNUP_COUNTRIES.map do |code|
       country = ISO3166::Country[code]
-      [I18n.t("main.signup_form.country_names.#{code}", default: country.common_name || country.name), code]
+      [ I18n.t("main.signup_form.country_names.#{code}", default: country.common_name || country.name), code ]
     end
   end
 

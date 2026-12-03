@@ -24,7 +24,7 @@ module ScanResultHelper
     "An unexpected error occurred." => "err_unexpected",
     "Unexpected server error occurred." => "err_server",
     "Submission not found." => "err_submission_not_found",
-    "Kredi ou pa ase. Rechaje kont ou." => "err_no_credits",
+    "Kredi ou pa ase. Rechaje kont ou." => "err_no_credits"
   }.freeze
 
   def scan_error_text(message)

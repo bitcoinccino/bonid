@@ -101,7 +101,7 @@ RSpec.describe "Waitlist sign-up (/enskri)", type: :request do
                   residence_state: "FL", residence_city: "Miami" })
     expect(JSON.parse(response.body)["ok"]).to be(true)
     signup = WaitlistSignup.find_by(email: "jean@example.com")
-    expect([signup.residence_state, signup.residence_city]).to eq(["FL", "Miami"])
+    expect([ signup.residence_state, signup.residence_city ]).to eq([ "FL", "Miami" ])
   end
 
   it "shows the State and City fields in the form" do
@@ -168,9 +168,9 @@ RSpec.describe "Waitlist sign-up (/enskri)", type: :request do
     end
 
     {
-      "ht" => ["Ou sou lis la!", "Pataje lyen ou", "Kopye lyen"],
-      "fr" => ["Vous êtes inscrit !", "Partager mon lien", "Copier le lien"],
-      "en" => ["You're on the list!", "Share my link", "Copy link"]
+      "ht" => [ "Ou sou lis la!", "Pataje lyen ou", "Kopye lyen" ],
+      "fr" => [ "Vous êtes inscrit !", "Partager mon lien", "Copier le lien" ],
+      "en" => [ "You're on the list!", "Share my link", "Copy link" ]
     }.each do |lang, (title, whatsapp, copy)|
       it "renders in #{lang} only" do
         get enskri_confirmation_path(ref: signup.referral_code, lang: lang)
@@ -181,7 +181,7 @@ RSpec.describe "Waitlist sign-up (/enskri)", type: :request do
         # One Share button whose menu holds copy / WhatsApp / message / X
         expect(body).to include('id="share-btn"', 'id="share-menu"', "wa.me/?text=", "sms:?&body=", "twitter.com/intent/tweet")
         expect(body).not_to include('id="share-link"', "box-shadow: 0 24px 64px")
-        others = %w[ht fr en] - [lang]
+        others = %w[ht fr en] - [ lang ]
         titles = { "ht" => "Ou sou lis la!", "fr" => "Vous êtes inscrit !", "en" => "You're on the list!" }
         others.each { |o| expect(body).not_to include(titles[o]) }
       end

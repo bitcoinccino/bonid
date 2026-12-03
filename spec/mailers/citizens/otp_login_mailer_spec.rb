@@ -10,7 +10,7 @@ RSpec.describe Citizens::CitizenMailer, "#otp_login", type: :mailer do
   end
 
   def bodies(mail)
-    [mail.html_part.body.decoded, mail.text_part.body.decoded]
+    [ mail.html_part.body.decoded, mail.text_part.body.decoded ]
   end
 
   it "sends in the language the citizen was using on the login page" do

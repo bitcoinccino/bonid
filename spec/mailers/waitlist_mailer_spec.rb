@@ -37,15 +37,15 @@ RSpec.describe WaitlistMailer, type: :mailer do
 
   describe "confirmation" do
     {
-      "ht" => ["Ou sou lis la!", "Pataje sou WhatsApp", "Ekip BonID"],
-      "fr" => ["Vous êtes inscrit !", "Partager sur WhatsApp", "L’équipe BonID"],
-      "en" => ["You're on the list!", "Share on WhatsApp", "The BonID Team"]
+      "ht" => [ "Ou sou lis la!", "Pataje sou WhatsApp", "Ekip BonID" ],
+      "fr" => [ "Vous êtes inscrit !", "Partager sur WhatsApp", "L’équipe BonID" ],
+      "en" => [ "You're on the list!", "Share on WhatsApp", "The BonID Team" ]
     }.each do |lang, (subject, whatsapp, signoff)|
       it "is sent in #{lang} only, from noreply@verifyem.ht" do
         signup.update!(locale: lang, first_name: "Rose")
         mail = described_class.confirmation(signup)
         body = CGI.unescapeHTML(html(mail))
-        expect(mail.from).to eq(["noreply@verifyem.ht"])
+        expect(mail.from).to eq([ "noreply@verifyem.ht" ])
         expect(mail.subject).to eq(subject)
         expect(body).to include(whatsapp, signoff)
         others = { "ht" => "Pataje sou WhatsApp", "fr" => "Partager sur WhatsApp", "en" => "Share on WhatsApp" }.except(lang)

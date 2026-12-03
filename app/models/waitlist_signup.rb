@@ -72,7 +72,7 @@ class WaitlistSignup < ApplicationRecord
   # "Miami, Florida" (nil outside the US state/city path)
   def residence_place
     state = DiasporaLocations.state_name(residence_state)
-    [residence_city, state].compact_blank.join(", ").presence
+    [ residence_city, state ].compact_blank.join(", ").presence
   end
 
   # Language for this person's emails (Kreyòl for older rows without one)

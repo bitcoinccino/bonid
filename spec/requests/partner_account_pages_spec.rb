@@ -167,4 +167,3 @@ RSpec.describe "Partner dashboard tiles in each language", type: :request do
     end
   end
 end
-

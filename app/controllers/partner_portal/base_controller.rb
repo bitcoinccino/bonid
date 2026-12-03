@@ -83,7 +83,8 @@ module PartnerPortal
       if user && User::CITIZEN_LOCALES.include?(locale) && user.preferred_locale != locale
         user.update_column(:preferred_locale, locale)
       end
-      redirect_to url_for(request.query_parameters.except("remember_lang")) if request.get?
+      # Only clean the address on page loads (GET or HEAD), never on a form post
+      redirect_to url_for(request.query_parameters.except("remember_lang")) if request.get? || request.head?
     end
 
     def assign_portal_user

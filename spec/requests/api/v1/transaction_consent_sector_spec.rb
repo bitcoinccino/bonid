@@ -45,7 +45,7 @@ RSpec.describe "Transaction consents limited by partner sector", type: :request,
 
       it "is refused scopes outside its sector, and told what it can ask for" do
         outside = (TransactionConsent::CONSENT_SCOPES - allowed_scopes).first
-        body = request_consent(key, type: allowed_types.first, scopes: ["profile", outside])
+        body = request_consent(key, type: allowed_types.first, scopes: [ "profile", outside ])
         expect(response).to have_http_status(:forbidden)
         expect(body["error"]).to include(outside)
         expect(body["allowed_scopes"]).to match_array(allowed_scopes)
@@ -53,7 +53,7 @@ RSpec.describe "Transaction consents limited by partner sector", type: :request,
 
       it "is refused transaction types outside its sector" do
         outside = (TransactionConsent::VALID_TRANSACTION_TYPES - allowed_types).first
-        request_consent(key, type: outside, scopes: ["profile"])
+        request_consent(key, type: outside, scopes: [ "profile" ])
         expect(response).to have_http_status(:forbidden)
       end
     end

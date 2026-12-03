@@ -411,8 +411,6 @@ def generate_secure_qr_payload
     bonid: user.bonid,
     expires_at: expires_at || calculated_expires_at
   )
-
-
 end
 
 

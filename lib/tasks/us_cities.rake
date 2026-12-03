@@ -17,7 +17,7 @@ namespace :us_cities do
   SUFFIX = /\s+(?:#{SUFFIX_WORDS.map { |w| Regexp.escape(w) }.join("|")})(?:\s+\(balance\))?\z|\s+\(balance\)\z/
 
   desc "Build config/data/us_cities.json from a Census Gazetteer places file"
-  task :import, [:path] => :environment do |_t, args|
+  task :import, [ :path ] => :environment do |_t, args|
     path = args[:path].presence or abort "Usage: bin/rails \"us_cities:import[/path/to/Gaz_place_national.txt]\""
     states = DiasporaLocations.states.keys
     cities = Hash.new { |h, k| h[k] = Set.new }
@@ -31,7 +31,7 @@ namespace :us_cities do
       cities[usps] << clean if clean.present?
     end
 
-    data = states.sort.to_h { |code| [code, cities[code].to_a.sort_by { |n| [I18n.transliterate(n).downcase, n] }] }
+    data = states.sort.to_h { |code| [ code, cities[code].to_a.sort_by { |n| [ I18n.transliterate(n).downcase, n ] } ] }
     out = Rails.root.join(DiasporaLocations::CITY_DATA_PATH)
     File.write(out, JSON.generate(data))
     total = data.values.sum(&:size)

@@ -34,7 +34,7 @@ module NavbarHelper
               disabled: true,
               **soon_badge
             }
-          end),
+           end),
           (if bonvote_enabled?
             {
               name: "BonVote",
@@ -43,7 +43,7 @@ module NavbarHelper
               path: "/election/verify",
               **new_badge
             }
-          end),
+           end),
           (if bontouris_enabled?
             {
               name: "BonTouris",
@@ -52,7 +52,7 @@ module NavbarHelper
               path: new_public_visitor_path,
               **new_badge
             }
-          end)
+           end)
         ].compact
       },
       {
