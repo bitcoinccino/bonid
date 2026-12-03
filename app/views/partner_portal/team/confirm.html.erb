@@ -7,10 +7,9 @@
 <% default_role = role_keys.find { |k| k != "partner_admin" } || role_keys.first %>
 <%= turbo_frame_tag "team_invite" do %>
 <div class="tm-page tm-narrow">
-  <%= link_to new_partner_portal_team_path, class: "tm-back" do %><i class="ri-arrow-left-line" aria-hidden="true"></i><%= tm.(:find_another) %><% end %>
-
   <section class="tm-card" aria-labelledby="tm-confirm-title">
     <div class="tm-card-head">
+      <%= link_to new_partner_portal_team_path, class: "tm-back" do %><i class="ri-arrow-left-line" aria-hidden="true"></i><%= tm.(:find_another) %><% end %>
       <h1 id="tm-confirm-title" class="tm-card-title"><%= tm.(:confirm_title) %></h1>
       <p class="tm-subtitle"><%= tm.(:confirm_sub) %></p>
     </div>
@@ -58,15 +57,12 @@
           <% end %>
         </div>
 
-        <p class="tm-section-label"><i class="ri-id-card-line" aria-hidden="true"></i><%= tm.(:assignment_heading) %></p>
-        <div class="tm-grid">
+        <%# Employee ID and a free-text office were asked here but only ever
+            went into the security log; nothing used them. CEP keeps its BEK
+            choice, which CEP agent invites require. %>
+        <% if cep_sector? %>
+          <p class="tm-section-label"><i class="ri-government-line" aria-hidden="true"></i><%= tm.(:cep_office) %></p>
           <div class="tm-field">
-            <label for="employee_id" class="tm-label"><%= tm.(:employee_id) %><small><%= tm.(:optional) %></small></label>
-            <%= text_field_tag :employee_id, nil, class: "tm-input", placeholder: "EMP-0042" %>
-          </div>
-
-          <div class="tm-field">
-            <% if cep_sector? %>
               <div id="biwoAdminPane" style="display:none;">
                 <span class="tm-label"><%= tm.(:cep_office) %></span>
                 <div class="tm-input tm-input--static"><i class="ri-government-line" aria-hidden="true"></i>CEP HQ — Port-au-Prince</div>
@@ -86,12 +82,8 @@
                   </div>
                 <% end %>
               </div>
-            <% else %>
-              <label for="office_code" class="tm-label"><%= tm.(:office_code) %><small><%= tm.(:optional) %></small></label>
-              <%= text_field_tag :office_code, nil, class: "tm-input", placeholder: tm.(:office_ph) %>
-            <% end %>
           </div>
-        </div>
+        <% end %>
 
         <div class="tm-notice" role="note">
           <i class="ri-lock-line" aria-hidden="true"></i>

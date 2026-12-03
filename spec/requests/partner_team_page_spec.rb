@@ -162,6 +162,8 @@ RSpec.describe "Team invite: where each role signs in", type: :request do
     person = create(:user, :verified)
     post lookup_partner_portal_team_index_path(lang: "en"), params: { bonid: person.bonid.delete("-").last(6) }
     expect(response.body).to include('data-turbo-frame="_top"')
+    # Employee ID and free-text office were never used; not asked any more
+    expect(response.body).not_to include('name="employee_id"', 'name="office_code"', "Assignment details")
   end
 
   it "logs every invite lookup in the security log, free of charge" do
