@@ -20,6 +20,7 @@ module Ajan
 
     before_action :require_ajan_user!
     before_action :ensure_active_agent
+    before_action :ensure_current_staff_session
     before_action -> { current_agent&.touch_last_seen! } # Team page: Active now / last activity
     before_action :ensure_agent_role
     before_action :ensure_partner
@@ -51,6 +52,17 @@ module Ajan
 
       redirect_to ajan_otp_sign_in_path,
                   alert: t("ajan.portal.need_sign_in")
+    end
+
+    # The Team page reset this member's sessions (role changed, suspended or
+    # removed): sign in again. Sessions from before this shipped count as 0.
+    def ensure_current_staff_session
+      return if (session[:ajan_session_version] || 0) == current_agent.staff_session_version.to_i
+
+      sign_out(:agent) if agent_signed_in?
+      session.delete(:ajan_user_id)
+      session.delete(:ajan_session_version)
+      redirect_to ajan_otp_sign_in_path, alert: t("ajan.portal.need_sign_in")
     end
 
     # Suspended from the team (Team → Suspend sets active: false): end the

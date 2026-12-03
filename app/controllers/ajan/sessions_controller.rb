@@ -134,8 +134,11 @@ module Ajan
 
     # DELETE /ajan/dekonekte
     def destroy
+      # Team page: "Signed out · 1h ago"
+      User.find_by(id: session[:ajan_user_id])&.record_portal_sign_out! if session[:ajan_user_id].is_a?(Integer)
       signed_out = sign_out(resource_name)
       session.delete(:ajan_user_id)
+      session.delete(:ajan_session_version)
       flash[:notice] = tt(:msg_signed_out) if signed_out
       redirect_to after_sign_out_path_for(resource_name)
     end
@@ -174,6 +177,8 @@ module Ajan
       # can resolve the current agent even when warden's :agent scope fails to
       # rehydrate across redirects (seen in practice on tunnelled ngrok sessions).
       session[:ajan_user_id] = user.id
+      # Team → change role / suspend / remove bumps this and ends the session
+      session[:ajan_session_version] = user.staff_session_version
       session.delete(:pending_agent_id)
 
       redirect_to after_sign_in_path_for(user),

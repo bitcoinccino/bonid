@@ -914,6 +914,8 @@ end
         patch :suspend
         patch :reactivate
         patch :update_role
+        post :resend_invite
+        delete :cancel_invite
       end
     end
 

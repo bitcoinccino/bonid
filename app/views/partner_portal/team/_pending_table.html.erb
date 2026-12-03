@@ -1,0 +1,47 @@
+<%# Pending invitations: who, role, when sent, when the link expires, and
+    Resend (new link) / Cancel invite (withdraw, in the Team actions modal).
+    Locals: pending, tm, is_admin, role_label (->(user) role text). %>
+<div class="tm-table-wrap">
+  <table class="tm-table">
+    <thead>
+      <tr>
+        <th><%= tm.(:col_name) %></th>
+        <th class="tm-col-bonid"><%= tm.(:col_bonid) %></th>
+        <th><%= tm.(:col_role) %></th>
+        <th><%= tm.(:col_sent) %></th>
+        <th><%= tm.(:col_expires) %></th>
+        <th><span class="visually-hidden"><%= tm.(:more_actions) %></span></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% pending.each do |member| %>
+        <% expires = TeamInvitationService.expires_at(member) %>
+        <tr>
+          <td class="tm-name"><%= team_member_name(member) %></td>
+          <td class="tm-col-bonid"><span class="tm-bonid"><%= mask_bonid(member.bonid) %></span></td>
+          <td><span class="tm-badge tm-badge--role"><%= role_label.(member) %></span></td>
+          <td class="tm-seen"><time datetime="<%= member.invitation_sent_at.iso8601 %>" title="<%= l(member.invitation_sent_at, format: '%d %b %Y %H:%M') %>"><%= tm.(:ago, time: time_ago_in_words(member.invitation_sent_at)) %></time></td>
+          <td class="tm-seen">
+            <% if expires.past? %>
+              <span class="tm-badge tm-badge--off"><%= tm.(:invite_expired) %></span>
+            <% else %>
+              <%= tm.(:expires_in, count: [ ((expires - Time.current) / 1.day).ceil, 1 ].max) %>
+            <% end %>
+          </td>
+          <td>
+            <% if is_admin %>
+              <div class="tm-actions">
+                <%= button_to tm.(:resend), resend_invite_partner_portal_team_path(member), method: :post, class: "tm-row-btn",
+                      form: { class: "tm-inline-form" }, "aria-label": tm.(:resend_for, name: team_member_name(member)) %>
+                <button type="button" class="tm-row-btn tm-row-btn--muted" data-bs-toggle="modal" data-bs-target="#tmActionsModal"
+                        data-tm-name="<%= team_member_name(member) %>"
+                        data-tm-actions="<%= [ { key: "cancel_invite", url: cancel_invite_partner_portal_team_path(member), method: "delete" } ].to_json %>"
+                        aria-label="<%= tm.(:cancel_invite_for, name: team_member_name(member)) %>"><%= tm.(:cancel_invite) %></button>
+              </div>
+            <% end %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

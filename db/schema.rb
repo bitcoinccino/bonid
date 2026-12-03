@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_03_044850) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -2286,6 +2286,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
     t.string "notification_channel", default: "email"
     t.boolean "is_diaspora"
     t.integer "session_version", default: 0, null: false
+    t.datetime "signed_out_at"
+    t.integer "staff_session_version", default: 0, null: false
     t.index ["active"], name: "index_users_on_active"
     t.index ["address_id"], name: "index_users_on_address_id"
     t.index ["agent_rank"], name: "index_users_on_agent_rank"

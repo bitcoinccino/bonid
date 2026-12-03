@@ -128,6 +128,43 @@ class TeamInvitationService
   end
 
   # === LOOKUP (for the form preview) ===
+  ALL_ROLE_KEYS = %w[partner_admin partner_agent partner_agent_surveyor partner_agent_notary partner_supervisor
+                     bank_agent bank_teller bank_supervisor].freeze
+
+  # An invitation link works for this long (checked on accept)
+  INVITE_TTL = 7.days
+
+  def self.expires_at(user) = user.invitation_sent_at && (user.invitation_sent_at + INVITE_TTL)
+
+  def self.expired?(user) = user.invitation_sent_at.present? && user.invitation_sent_at < INVITE_TTL.ago
+
+  # Pending invite: new link (the old one stops working), sent again to the
+  # verified email, logged.
+  def self.resend!(user:, partner:, by:)
+    role = ALL_ROLE_KEYS.find { |r| user.has_role?(r) } || "partner_agent"
+    raw_token, digested_token = Devise.token_generator.generate(User, :invitation_token)
+    user.update!(invitation_token: digested_token, invitation_created_at: Time.current, invitation_sent_at: Time.current)
+    TeamMailer.invitation(user: user, partner: partner, role: role, token: raw_token).deliver_later
+    PartnerAuditLog.log!(partner, by, "team_invitation_resent", {
+      invitee_name: user.full_name, invitee_email: user.email, role: role,
+      resent_by: by&.full_name, resent_by_id: by&.id, ip: Current.request&.ip
+    })
+  end
+
+  # Withdraw a pending invite: partner roles and team link removed, the link
+  # no longer works, logged. Their BonID and citizen account are untouched.
+  def self.cancel!(user:, partner:, by:)
+    ActiveRecord::Base.transaction do
+      roles = ALL_ROLE_KEYS.select { |r| user.has_role?(r) }
+      roles.each { |r| user.remove_role(r) }
+      user.update!(partner_id: nil, invitation_token: nil, invitation_sent_at: nil, invitation_created_at: nil)
+      PartnerAuditLog.log!(partner, by, "team_invitation_cancelled", {
+        invitee_name: user.full_name, invitee_email: user.email, roles: roles,
+        cancelled_by: by&.full_name, cancelled_by_id: by&.id, ip: Current.request&.ip
+      })
+    end
+  end
+
   def self.lookup(bonid_suffix)
     suffix = bonid_suffix.to_s.strip.delete("-").upcase
     return nil if suffix.blank?

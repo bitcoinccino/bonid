@@ -4,6 +4,10 @@
 <% tm = ->(key, **o) { t("partner_portal.team_page.#{key}", **o) } %>
 <% is_admin = current_user.has_role?(:partner_admin) %>
 <% is_supervisor = current_user.has_role?(:partner_supervisor) || current_user.has_role?(:bank_supervisor) %>
+<% sector = (@partner.department_sector || @partner.sector).to_s.downcase %>
+<%# Change role offers the Invite modal's list (same sector roles, same v1 hiding) %>
+<% role_choices = role_options.map { |_, key| [ key, GovernmentRoleConstants.translated_label(sector, key) ] } %>
+<% role_label = ->(u) { role_choices.find { |k, _| u.has_role?(k) }&.last || tm.(:role_none) } %>
 
 <div class="tm-page">
   <header class="tm-header">
@@ -22,9 +26,9 @@
   <% if @pending.any? %>
     <section class="tm-card" aria-labelledby="tm-pending-title">
       <div class="tm-card-head">
-        <h2 id="tm-pending-title" class="tm-card-title"><%= tm.(:pending) %> <span class="tm-count"><%= @pending.size %></span></h2>
+        <h2 id="tm-pending-title" class="tm-card-title"><%= tm.(:pending_invites) %> <span class="tm-count"><%= @pending.size %></span></h2>
       </div>
-      <%= render "partner_portal/team/member_table", members: @pending, tm: tm, is_admin: is_admin, is_supervisor: is_supervisor %>
+      <%= render "partner_portal/team/pending_table", pending: @pending, tm: tm, is_admin: is_admin, role_label: role_label %>
     </section>
   <% end %>
 
@@ -32,7 +36,7 @@
     <div class="tm-card-head">
       <h2 id="tm-members-title" class="tm-card-title"><%= tm.(:members) %> <span class="tm-count"><%= @members.size %></span></h2>
     </div>
-    <%= render "partner_portal/team/member_table", members: @members, tm: tm, is_admin: is_admin, is_supervisor: is_supervisor %>
+    <%= render "partner_portal/team/member_table", members: @members, tm: tm, is_admin: is_admin, is_supervisor: is_supervisor, role_choices: role_choices %>
     <% if @members.size <= 1 && @pending.empty? %>
       <div class="tm-empty">
         <p class="tm-empty-title"><%= tm.(:empty) %></p>
@@ -87,8 +91,9 @@
         </div>
         <%= form_tag "#", method: :patch, id: "tmActionsForm", class: "tm-am-body" do %>
           <div class="tm-am-options" role="radiogroup" aria-labelledby="tm-actions-title">
-            <% { "suspend" => "ri-user-forbid-line", "reactivate" => "ri-user-follow-line", "remove" => "ri-delete-bin-line" }.each do |key, icon| %>
-              <label class="tm-am-option <%= 'tm-am-option--danger' if key == 'remove' %>" data-tm-option="<%= key %>">
+            <% { "role" => "ri-user-settings-line", "suspend" => "ri-user-forbid-line", "reactivate" => "ri-user-follow-line",
+                 "remove" => "ri-delete-bin-line", "cancel_invite" => "ri-mail-close-line" }.each do |key, icon| %>
+              <label class="tm-am-option <%= 'tm-am-option--danger' if key.in?(%w[remove cancel_invite]) %>" data-tm-option="<%= key %>">
                 <input type="radio" name="tm_action" value="<%= key %>">
                 <span class="tm-am-icon"><i class="<%= icon %>" aria-hidden="true"></i></span>
                 <span>
@@ -98,6 +103,13 @@
               </label>
             <% end %>
           </div>
+          <%# Change role: the roles to pick from, shown once Change role is chosen %>
+          <fieldset class="tm-am-roles" id="tmRoleChoices" hidden>
+            <legend class="tm-am-roles-label"><%= tm.(:new_role) %></legend>
+            <div class="tm-am-roles-list"></div>
+            <p class="tm-am-hint"><%= tm.(:role_desc_hint) %></p>
+          </fieldset>
+          <p class="tm-am-locked" id="tmLockedNote" hidden><i class="ri-shield-user-line" aria-hidden="true"></i><span><%= tm.(:last_admin_note) %></span></p>
           <div class="tm-foot">
             <button type="button" class="tm-btn tm-btn--link" data-bs-dismiss="modal"><%= tm.(:cancel) %></button>
             <button type="submit" class="tm-btn tm-btn--primary" id="tmActionsConfirm" disabled><%= tm.(:confirm_action) %></button>
@@ -114,6 +126,9 @@
       var form = document.getElementById("tmActionsForm");
       var confirmBtn = document.getElementById("tmActionsConfirm");
       var actions = [];
+      var roleBox = document.getElementById("tmRoleChoices");
+      var roleList = roleBox.querySelector(".tm-am-roles-list");
+      var lockedNote = document.getElementById("tmLockedNote");
 
       modal.addEventListener("show.bs.modal", function (e) {
         var btn = e.relatedTarget;
@@ -125,8 +140,27 @@
           opt.hidden = !allowed;
           opt.querySelector("input").checked = false;
         });
+        roleBox.hidden = true;
+        roleList.innerHTML = "";
+        var roleAction = actions.find(function (a) { return a.key === "role"; });
+        (roleAction ? roleAction.roles : []).forEach(function (r, i) {
+          var label = document.createElement("label");
+          label.className = "tm-am-role";
+          var input = document.createElement("input");
+          input.type = "radio"; input.name = "role"; input.value = r[0]; input.checked = i === 0;
+          var span = document.createElement("span");
+          span.textContent = r[1];
+          label.appendChild(input); label.appendChild(span);
+          roleList.appendChild(label);
+        });
+        lockedNote.hidden = btn.getAttribute("data-tm-locked") !== "true";
         confirmBtn.disabled = true;
         confirmBtn.classList.remove("tm-btn--danger");
+        // One possible action (e.g. Cancel invite): already chosen
+        if (actions.length === 1) {
+          var only = modal.querySelector('[data-tm-option="' + actions[0].key + '"] input');
+          if (only) { only.checked = true; only.dispatchEvent(new Event("change", { bubbles: true })); }
+        }
       });
 
       form.addEventListener("change", function (e) {
@@ -137,7 +171,9 @@
         var m = form.querySelector('input[name="_method"]');
         if (m) m.value = a.method;
         confirmBtn.disabled = false;
-        confirmBtn.classList.toggle("tm-btn--danger", a.key === "remove");
+        confirmBtn.classList.toggle("tm-btn--danger", a.key === "remove" || a.key === "cancel_invite");
+        roleBox.hidden = a.key !== "role";
+        roleList.querySelectorAll("input").forEach(function (i) { i.disabled = a.key !== "role"; });
       });
     })();
   </script>

@@ -30,8 +30,11 @@ module PartnerPortal
 
     before_action :set_partner_alias
     before_action :redirect_law_enforcement
-    before_action :set_member, only: [ :destroy, :suspend, :reactivate, :update_role ]
-    before_action :require_admin!, only: [ :new, :lookup, :create, :destroy, :update_role ]
+    before_action :set_member, only: [ :destroy, :suspend, :reactivate, :update_role, :resend_invite, :cancel_invite ]
+    before_action :require_admin!, only: [ :new, :lookup, :create, :destroy, :update_role, :resend_invite, :cancel_invite ]
+    # The organization always keeps one active Admin (backend guard; the
+    # Team actions modal hides these actions for that member too)
+    before_action :protect_last_admin!, only: [ :destroy, :suspend ]
     before_action :require_admin_or_supervisor!, only: [ :suspend, :reactivate ]
 
     # === LIST TEAM MEMBERS ===
@@ -125,6 +128,7 @@ module PartnerPortal
         # Remove all possible partner roles
         all_partner_role_keys.each { |r| @member.remove_role(r) if @member.has_role?(r) }
         @member.update!(partner_id: nil)
+        @member.reset_staff_sessions!
 
         PartnerAuditLog.create!(
           partner:    @partner,
@@ -169,6 +173,7 @@ module PartnerPortal
 
       ActiveRecord::Base.transaction do
         @member.update!(active: false)
+        @member.reset_staff_sessions!
 
         PartnerAuditLog.create!(
           partner:    @partner,
@@ -231,6 +236,25 @@ module PartnerPortal
       redirect_to partner_portal_team_index_path
     end
 
+    # === PENDING INVITATIONS ===
+    # New link (the old one stops working), sent again to the verified email
+    def resend_invite
+      return redirect_to(partner_portal_team_index_path, alert: tt(:msg_not_pending)) unless invitation_pending?(@member)
+
+      TeamInvitationService.resend!(user: @member, partner: @partner, by: current_user)
+      flash[:success] = tt(:msg_invite_resent, name: member_display_name(@member))
+      redirect_to partner_portal_team_index_path
+    end
+
+    # Withdraw before it's accepted: roles and team link removed, link dead
+    def cancel_invite
+      return redirect_to(partner_portal_team_index_path, alert: tt(:msg_not_pending)) unless invitation_pending?(@member)
+
+      TeamInvitationService.cancel!(user: @member, partner: @partner, by: current_user)
+      flash[:success] = tt(:msg_invite_cancelled, name: member_display_name(@member))
+      redirect_to partner_portal_team_index_path
+    end
+
     # === REASSIGN ROLE ===
     def update_role
       if @member == current_user
@@ -240,7 +264,8 @@ module PartnerPortal
 
       new_role = params[:role].to_s
       sector = partner_sector_key
-      valid_keys = GovernmentRoleConstants.valid_role_keys_for(sector)
+      # Same list as the Invite modal (no hidden v1 roles, no admin for CEP)
+      valid_keys = GovernmentRoleConstants.valid_role_keys_for(sector) & role_options.map(&:last)
 
       unless valid_keys.include?(new_role)
         flash[:error] = tt(:msg_role_invalid, role: new_role)
@@ -248,6 +273,14 @@ module PartnerPortal
       end
 
       old_roles = all_partner_role_keys.select { |r| @member.has_role?(r) }
+      if old_roles == [ new_role ]
+        flash[:warning] = tt(:msg_role_same, name: member_display_name(@member))
+        return redirect_to partner_portal_team_index_path
+      end
+      if new_role != "partner_admin" && last_active_admin?(@member)
+        flash[:error] = tt(:msg_last_admin)
+        return redirect_to partner_portal_team_index_path
+      end
 
       ActiveRecord::Base.transaction do
         # Remove all existing partner roles
@@ -255,6 +288,9 @@ module PartnerPortal
 
         # Assign new role
         @member.add_role(new_role)
+        # Partner Portal (admin) and Agent portal (agents) are different
+        # sign-ins: end open sessions so they sign in under the new role
+        @member.reset_staff_sessions!
 
         new_label = GovernmentRoleConstants.role_label(sector, new_role)
 
@@ -469,6 +505,34 @@ module PartnerPortal
     def all_partner_role_keys
       ALL_PARTNER_ROLES
     end
+
+    def invitation_pending?(user) = user.invitation_sent_at.present? && user.invitation_accepted_at.nil?
+
+    # Active, signed-up Admins (a pending invitee can't sign in yet)
+    def active_admin_ids
+      @active_admin_ids ||= @partner.users.with_role(:partner_admin).where(active: true)
+                                    .where("users.invitation_sent_at IS NULL OR users.invitation_accepted_at IS NOT NULL")
+                                    .pluck(:id)
+    end
+
+    def last_active_admin?(member)
+      member.has_role?(:partner_admin) && active_admin_ids.include?(member.id) && active_admin_ids.size <= 1
+    end
+    helper_method :last_active_admin?
+
+    def protect_last_admin!
+      # Acting on yourself, or a supervisor on an Admin: those checks answer first
+      return if @member == current_user || supervisor_only?
+      return unless last_active_admin?(@member)
+
+      flash[:error] = tt(:msg_last_admin)
+      redirect_to partner_portal_team_index_path
+    end
+
+    def member_display_name(user) = helpers.team_member_name(user)
+
+    # Change role in the Team actions modal: the Invite modal's list
+    helper_method :role_options
 
     helper_method :onaca_sector?, :banking_sector?, :cep_sector?
   end

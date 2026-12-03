@@ -72,6 +72,9 @@ class PartnerPortal::TeamInvitationsController < ApplicationController
     @user = User.find_by(invitation_token: digested)
 
     return redirect_with_error unless @user
+    # Links expire (the Team page shows "Expires in X days"; Resend makes a new one)
+    return redirect_with_error if @user.invitation_accepted_at.nil? && TeamInvitationService.expired?(@user)
+
     @raw_token = token
   end
 

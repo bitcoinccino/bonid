@@ -308,7 +308,28 @@ SUFFIXES = [
     update_column(:last_seen_at, Time.current)
   end
 
-  def online? = last_seen_at.present? && last_seen_at > ONLINE_WINDOW.ago
+  def online? = portal_session_open? && last_seen_at > ONLINE_WINDOW.ago
+
+  # A portal session we know is still open: seen within the Devise idle
+  # timeout (30 min) and no sign-out recorded since. Past that window we
+  # don't claim either way (agent sessions have no idle timeout).
+  def portal_session_open?
+    last_seen_at.present? && last_seen_at > self.class.timeout_in.ago && !signed_out_since_seen?
+  end
+
+  # Signed out (or was signed out by a reset) after their last activity
+  def signed_out_since_seen?
+    signed_out_at.present? && (last_portal_activity_at.nil? || signed_out_at >= last_portal_activity_at)
+  end
+
+  def record_portal_sign_out! = update_column(:signed_out_at, Time.current)
+
+  # Ends this member's open Partner Portal and Agent portal sessions on their
+  # next request (role change, suspension, removal). Citizen sessions are not
+  # touched: that's session_version.
+  def reset_staff_sessions!
+    update_columns(staff_session_version: staff_session_version.to_i + 1, signed_out_at: Time.current)
+  end
 
   # Last time in a portal. Before last_seen_at was tracked there, the last
   # Devise sign-in is the best we have.
