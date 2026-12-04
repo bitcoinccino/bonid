@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_03_044850) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_04_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -47,7 +47,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_03_044850) do
 
   create_table "addresses", force: :cascade do |t|
     t.string "street_address"
-    t.bigint "communal_section_id", null: false
+    t.bigint "communal_section_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "postal_code"
@@ -62,6 +62,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_03_044850) do
     t.bigint "department_id"
     t.bigint "arrondissement_id"
     t.string "plus_code"
+    t.string "street_address_2"
+    t.string "city"
+    t.string "state"
     t.index ["addressable_type", "addressable_id"], name: "index_addresses_on_addressable"
     t.index ["communal_section_id"], name: "index_addresses_on_communal_section_id"
     t.index ["partner_id"], name: "index_addresses_on_partner_id"

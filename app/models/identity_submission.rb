@@ -179,6 +179,34 @@ class IdentitySubmission < ApplicationRecord
     country_of_residence.present? && country_of_residence != "HT"
   end
 
+  # A host-country ID that prints the holder's home address can also serve
+  # as proof of address, when the citizen confirms that address is current
+  # (officer checks it against the address they entered). Otherwise a
+  # separate proof (bill, lease, bank statement) is required.
+  HOST_IDS_WITH_ADDRESS = %w[drivers_license state_id].freeze
+
+  def host_id_covers_address
+    ActiveModel::Type::Boolean.new.cast((metadata || {})["host_id_covers_address"]) || false
+  end
+
+  def host_id_covers_address=(value)
+    self.metadata = (metadata || {}).merge("host_id_covers_address" => ActiveModel::Type::Boolean.new.cast(value) || false)
+  end
+
+  # Living abroad: how they're Haitian. Either way the primary document is
+  # still the Haitian CIN or passport; this is context for the reviewer.
+  DIASPORA_CONNECTIONS = %w[haitian_abroad dual_citizen].freeze
+
+  def diaspora_connection = (metadata || {})["diaspora_connection"]
+
+  def diaspora_connection=(value)
+    self.metadata = (metadata || {}).merge("diaspora_connection" => value.to_s.presence)
+  end
+
+  def host_id_covers_address?
+    diaspora? && host_country_id_type.in?(HOST_IDS_WITH_ADDRESS) && host_id_covers_address
+  end
+
   # === SMART RESUBMISSION: DOCUMENT-ONLY REJECTIONS ==========================
   # These rejection reasons indicate document issues only — the citizen's
   # biometric identity (liveness + face match) is still valid and can be reused.
@@ -237,6 +265,10 @@ class IdentitySubmission < ApplicationRecord
 
   # === DIASPORA VALIDATIONS =====================================================
   validates :country_of_residence, presence: true, unless: :submission_type_visitor?
+  # Always the two-letter code (it becomes the BonID's location for diaspora)
+  before_validation -> { self.country_of_residence = CountryCode.normalize(country_of_residence) || country_of_residence }
+  validates :country_of_residence, format: { with: /\A[A-Z]{2}\z/, message: ->(*) { I18n.t("alerts.validation.identity.country_of_residence") } },
+                                   allow_blank: true, unless: :submission_type_visitor?
   validate :verified_document_unchanged, on: :update
 
   validates :host_country_id_type,
@@ -244,6 +276,9 @@ class IdentitySubmission < ApplicationRecord
             if: :diaspora?
 
   validate :validate_host_country_id_attached, if: :diaspora?
+  validate :validate_diaspora_proof_of_address, if: -> { diaspora? && !submission_type_visitor? }, on: :create
+  validates :diaspora_connection, inclusion: { in: DIASPORA_CONNECTIONS, message: ->(*) { I18n.t("alerts.validation.identity.diaspora_connection") } },
+                                  if: -> { diaspora? && !submission_type_visitor? }, on: :create
 
   before_validation :normalize_document_number
   before_validation :normalize_ninu
@@ -508,6 +543,7 @@ end
     transaction do
       update!(status: :approved, verified_at: Time.current, expires_at: calculated_expires_at)
       user.update!(bonid: user.generate_bonid!) if user.bonid.blank?
+      user.settle_bonid_location_at_first_approval!
       PersonInvolvement.where(user_id: nil, bonid: user.bonid).update_all(user_id: user.id)
       regenerate_combined_qr!
     end
@@ -777,6 +813,14 @@ end
     end
   end
 
+  # Living abroad: a bill/lease/statement, or the license/state ID when the
+  # citizen confirmed its address is current
+  def validate_diaspora_proof_of_address
+    return if diaspora_proof_of_address.attached? || additional_proof.attached? || host_id_covers_address?
+
+    errors.add(:diaspora_proof_of_address, I18n.t("alerts.validation.identity.diaspora_proof_of_address"))
+  end
+
   # ── End document validations ──────────────────────────────────────────────
 
   def ensure_user_bonid_and_qr_if_approved
@@ -784,6 +828,7 @@ end
     return if @regenerating_qr # Don't re-enter during QR regeneration
 
     user.generate_bonid! if user.bonid.blank?
+    user.settle_bonid_location_at_first_approval!
     update_column(:bonid, user.bonid) if bonid.blank?
     update_columns(
       verified_at: (verified_at || Time.current),

@@ -32,6 +32,12 @@ FactoryBot.define do
       unless submission.selfie.attached? || submission.submission_type.to_s == "visitor"
         submission.selfie.attach(io: StringIO.new(png), filename: "selfie.png", content_type: "image/png")
       end
+      # Living abroad: how they're Haitian, and a proof of address
+      submission.diaspora_connection ||= "haitian_abroad" if submission.diaspora? && submission.submission_type.to_s != "visitor"
+      if submission.diaspora? && submission.submission_type.to_s != "visitor" &&
+         !submission.diaspora_proof_of_address.attached? && !submission.additional_proof.attached?
+        submission.diaspora_proof_of_address.attach(io: StringIO.new(png), filename: "bill.png", content_type: "image/png")
+      end
       next unless submission.id_type.to_s == "cin"
 
       %i[cin_front cin_back].each do |side|

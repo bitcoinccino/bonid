@@ -124,7 +124,7 @@ module Citizens
         :document_issuer, :nationality, :ninu,
 
         address_attributes: [
-          :id, :street_address, :postal_code, :locality, :country,
+          :id, :street_address, :street_address_2, :city, :state, :postal_code, :locality, :country,
           :department_id, :arrondissement_id, :commune_id, :communal_section_id
         ],
 

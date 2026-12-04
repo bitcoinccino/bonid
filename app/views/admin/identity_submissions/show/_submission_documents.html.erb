@@ -148,7 +148,8 @@
     "Car Registration" => :car_registration,
     "Car Rental Receipt" => :car_rental_receipt,
     "Other Supporting Document" => :additional_proof,
-    "Host Country ID (Diaspora)" => :host_country_id
+    "Host Country ID (Diaspora)" => :host_country_id,
+    "Proof of Address Abroad (Diaspora)" => :diaspora_proof_of_address
   } %>
 
   <% if supporting_docs.values.any? { |field| submission.send(field)&.attached? } %>
@@ -162,6 +163,17 @@
           These files provide additional context — proof of residence, phone bills, or legal documents.
           They help validate background information during manual review.
         </p>
+
+        <%# Reviewer checklist: the license/state ID stands in for proof of address %>
+        <% if submission.host_id_covers_address? %>
+          <div class="alert alert-info small rounded-3 mb-4">
+            <i class="ri-checkbox-circle-line me-2"></i>
+            <strong>Address proof = the <%= submission.host_country_id_type.to_s.humanize %>.</strong>
+            The citizen confirmed the address printed on it is where they live now, so they uploaded no bill or lease.
+            Check that the <strong>street address on the license</strong> matches the residential address they entered.
+            If it doesn't, reject with <em>Invalid proof of address</em>.
+          </div>
+        <% end %>
 
         <% if submission.birth_certificate&.attached? || submission.additional_proof_type.to_s == "Birth Certificate" %>
           <div class="alert alert-warning small rounded-3 mb-4">

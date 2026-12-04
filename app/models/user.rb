@@ -188,6 +188,8 @@ SUFFIXES = [
 
   def formatted_address
     return unless address.present?
+    return address.formatted_address if address.abroad?
+
     [
       address.street_address,
       address.locality,
@@ -447,18 +449,9 @@ alias name full_name
     # the document number only for older profiles without one.
     id_suffix  = (ninu.presence || id_number).to_s.gsub(/\D/, "")[-4..] || "0000"
 
-    # Location code: ISO country code for diaspora, department code for domestic
-    latest_submission = identity_submissions.order(created_at: :desc).first
-    residence_country = latest_submission&.country_of_residence
-
-    if residence_country.present? && residence_country != "HT"
-      # Diaspora: use ISO country code (US, DO, CA, FR, CL, BR, etc.)
-      location_code = residence_country.upcase
-    else
-      # Domestic: use Haitian department abbreviation
-      dept_name = address&.department&.name&.upcase || "HAITI"
-      location_code = department_abbreviation(dept_name)
-    end
+    # Location: set at the first approved verification and kept after that
+    # (a move doesn't change the BonID); until then, where they live now
+    location_code = (bonid_location_locked? && bonid_location_segment) || bonid_location_code
 
     base_code  = "#{initials}-#{year}-#{sex_code}-#{location_code}-P#{id_suffix}"
 
@@ -480,6 +473,43 @@ alias name full_name
   rescue => e
     Rails.logger.error("❌ Failed to generate BonID for User##{id}: #{e.message}")
     nil
+  end
+
+  # Where the citizen lives, for the BonID: the department code in Haiti
+  # (OU, SD…), the two-letter country code abroad (US, CA, FR…)
+  def bonid_location_code
+    residence = CountryCode.normalize(identity_submissions.order(created_at: :desc).first&.country_of_residence)
+    residence ||= CountryCode.normalize(address&.country) if address&.abroad?
+    return residence if residence.present? && residence != "HT"
+
+    department_abbreviation(address&.department&.name&.upcase || "HAITI")
+  end
+
+  # The location part of the current BonID (4th segment)
+  def bonid_location_segment
+    bonid.to_s.split("-")[3].presence
+  end
+
+  # Fixed once a BonID has been stamped on an approved verification
+  def bonid_location_locked?
+    bonid.present? && identity_submissions.approved.where.not(bonid: [ nil, "" ]).exists?
+  end
+
+  # A BonID is made when the profile is completed, before verification. If
+  # the citizen's residence changed since then, the first approval fixes the
+  # location part; the old code keeps resolving through an alias.
+  def settle_bonid_location_at_first_approval!
+    return if bonid.blank? || bonid_location_locked?
+    return if bonid_location_segment == bonid_location_code
+
+    old_bonid = bonid
+    new_bonid = generate_bonid!
+    return if new_bonid.blank? || new_bonid == old_bonid
+
+    BonidAlias.create!(user: self, old_bonid: old_bonid, new_bonid: new_bonid, reason: "residence_before_first_approval")
+    Rails.cache.delete("api:identity:#{old_bonid}")
+  rescue => e
+    Rails.logger.error("[BonID] settling location for User##{id} failed: #{e.class}: #{e.message}")
   end
 
   def bonid_verified?

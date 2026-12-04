@@ -235,8 +235,8 @@ module Api
       ALWAYS_IDENTITY_FIELDS = %i[bonid masked_bonid id_type verification].freeze
 
       ADDRESS_FIELDS = %i[
-        address department commune street_address locality
-        communal_section arrondissement postal_code country
+        address department commune street_address street_address_2 locality
+        communal_section arrondissement city state postal_code country
         accommodation
       ].freeze
 
@@ -444,7 +444,11 @@ module Api
             # their profile). Guarded by the "address" scope — see
             # ADDRESS_FIELDS in both scope filters.
             street_address: user.address&.street_address,
+            street_address_2: user.address&.street_address_2,
             locality: user.address&.locality,
+            # Abroad only (Haiti uses commune/department): "Miramar", "FL"
+            city: user.address&.city,
+            state: user.address&.state,
             communal_section: user.address&.communal_section&.name,
             arrondissement: (user.address&.arrondissement || user.address&.commune&.arrondissement)&.name,
             postal_code: user.address&.postal_code,

@@ -22,10 +22,24 @@
       <%= t("citizen_portal.submission.proof.diaspora_desc") %>
     </p>
 
-    <div class="row g-3">
+    <%# Only for a Driver's License / State ID (shown by the script below).
+        Unchecked by default: checking it means the address printed on the
+        license is where they live now, so no separate proof is needed. %>
+    <div id="hostIdAddressOption" class="form-check mb-3" style="display: none;">
+      <%= f.check_box :host_id_covers_address, { class: "form-check-input", id: "hostIdCoversAddress" }, "1", "0" %>
+      <label class="form-check-label" for="hostIdCoversAddress" style="font-size: 0.85rem;">
+        <%= t("citizen_portal.submission.proof.host_id_covers_address") %>
+      </label>
+      <div class="text-muted" style="font-size: 0.75rem; margin-top: 2px;">
+        <%= t("citizen_portal.submission.proof.host_id_covers_address_hint") %>
+      </div>
+    </div>
+
+    <div class="row g-3" id="diasporaProofFields">
       <div class="col-12 col-md-6">
         <%= f.input :diaspora_proof_type,
               label: t("citizen_portal.submission.proof.diaspora_type"),
+              required: true,
               collection: [
                 [t("citizen_portal.submission.proof.diaspora_types.utility_bill"), "utility_bill"],
                 [t("citizen_portal.submission.proof.diaspora_types.phone_bill"), "phone_bill"],
@@ -41,6 +55,7 @@
       <div class="col-12 col-md-6">
         <%= f.input :diaspora_proof_of_address,
               as: :file,
+              required: true,
               label: t("citizen_portal.submission.proof.upload_proof"),
               input_html: {
                 accept: "image/*,application/pdf",
@@ -51,9 +66,39 @@
       </div>
     </div>
   </div>
+  <script>
+    (function () {
+      function setup() {
+        var option = document.getElementById("hostIdAddressOption");
+        var box = document.getElementById("hostIdCoversAddress");
+        var fields = document.getElementById("diasporaProofFields");
+        var type = document.querySelector("select[name$='[host_country_id_type]']");
+        if (!option || !box || !fields || option.dataset.wired) return;
+        option.dataset.wired = "1";
+        var withAddress = <%= raw IdentitySubmission::HOST_IDS_WITH_ADDRESS.to_json %>;
+
+        function sync() {
+          var eligible = !!type && withAddress.indexOf(type.value) !== -1;
+          if (!eligible) box.checked = false;
+          option.style.display = eligible ? "" : "none";
+          var covered = eligible && box.checked;
+          fields.style.display = covered ? "none" : "";
+          fields.querySelectorAll("select, input[type=file]").forEach(function (el) { el.required = !covered; });
+        }
+
+        if (type) type.addEventListener("change", sync);
+        box.addEventListener("change", sync);
+        sync();
+      }
+      document.addEventListener("turbo:load", setup);
+      if (document.readyState !== "loading") setup(); else document.addEventListener("DOMContentLoaded", setup);
+    })();
+  </script>
 <% end %>
 
 <%# ── Supporting Document (everyone) ── %>
+<%# Living abroad, the proof of address is the section above, so this one
+    is optional for them (it lists mostly Haitian bills). %>
 <%# Address-proof picker — modal-backed instead of a native grouped
     select. Only documents that show the citizen's name + a current
     address are listed; civil records, standalone IDs, and vehicle
@@ -115,7 +160,7 @@
   </label>
 
   <%= f.hidden_field :additional_proof_type,
-        required: true,
+        required: !is_diaspora,
         data: { "proof-picker-target": "hidden" } %>
 
   <%# Trigger — looks like a form control, opens the modal. %>
@@ -203,7 +248,7 @@
 <div class="mb-3">
   <%= f.input :additional_proof,
         as: :file,
-        required: true,
+        required: !is_diaspora,
         label: t("citizen_portal.submission.id_upload.upload_document"),
         input_html: {
           accept: "image/*,application/pdf",

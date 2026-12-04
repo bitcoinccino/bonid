@@ -1053,7 +1053,8 @@ end
         :document_number, :document_expiry_date, :document_issue_date,        # CIN/Passport number & dates
         :ninu,                                                                 # only when the profile has none
         :country_of_residence, :host_country_id_type, :host_country_id,        # Diaspora fields
-        :diaspora_proof_type, :diaspora_proof_of_address,                     # Diaspora proof of address
+        :diaspora_proof_type, :diaspora_proof_of_address, :host_id_covers_address, # Diaspora proof of address
+        :diaspora_connection,                                                 # Diaspora: Haitian abroad / dual citizen
         :selfie, :proof_of_address, :signature, :signature_drawn,
         :additional_proof, :additional_proof_type,
         address_attributes: [ :id, :street, :city, :state, :postal_code, :country ]

@@ -192,4 +192,21 @@ RSpec.describe "Api::V1::Identity with consent_token", type: :request, real_auth
       end
     end
   end
+
+  context "address abroad" do
+    it "returns city, state and ZIP for a US address, and no Haitian fields" do
+      citizen.address.update!(country: "United States", street_address: "1234 Miramar Pkwy", street_address_2: "Apt 2B",
+                              city: "Miramar", state: "FL", postal_code: "33025")
+
+      fetch(approved_consent("kyc_check", scopes: %w[profile address]))
+
+      identity = JSON.parse(response.body)["identity"]
+      expect(identity).to include(
+        "address" => "1234 Miramar Pkwy, Apt 2B, Miramar, FL 33025, United States",
+        "street_address" => "1234 Miramar Pkwy", "street_address_2" => "Apt 2B",
+        "city" => "Miramar", "state" => "FL", "postal_code" => "33025", "country" => "United States",
+        "commune" => nil, "department" => nil, "communal_section" => nil
+      )
+    end
+  end
 end

@@ -102,36 +102,65 @@ export default class extends Controller {
       }
     }
 
-    // ── Address (Haiti official format) ──
+    // ── Address: Haiti official format, or one line per part abroad ──
     if (this.hasReviewAddressTarget) {
-      const section  = this._sel(el, "user[address_attributes][communal_section_id]")
-      const street   = this._val(el, "user[address_attributes][street_address]")
-      const commune  = this._sel(el, "user[address_attributes][commune_id]")
-      const postal   = this._val(el, "user[address_attributes][postal_code]")
-      const country  = this._sel(el, "user[address_attributes][country]") || "Haiti"
+      const A = (f) => `user[address_attributes][${f}]`
+      const countryEl = this._field(el, A("country"))
+      const countryValue = countryEl?.value || ""
+      const country = this._sel(el, A("country")) || countryValue
+      const isHaiti = countryValue === "" || countryValue === "Haiti" || countryValue === "HT"
+      const lines = []
 
-      if (section || commune || street) {
-        const lines = []
+      if (isHaiti) {
+        const section = this._sel(el, A("communal_section_id"))
+        const street  = this._val(el, A("street_address"))
+        const commune = this._sel(el, A("commune_id"))
+        const postal  = this._val(el, A("postal_code"))
         if (section) lines.push(this._esc(section))
         if (street) lines.push(this._esc(street))
-        if (postal && commune) {
-          lines.push(`${this._esc(postal.toUpperCase())}, ${this._esc(commune.toUpperCase())}`)
-        }
-        lines.push(this._esc(country.toUpperCase()))
+        if (postal && commune) lines.push(`${this._esc(postal.toUpperCase())}, ${this._esc(commune.toUpperCase())}`)
+        if (lines.length) lines.push(this._esc((country || "Haiti").toUpperCase()))
+      } else {
+        // State as its code (FL), as on a US envelope
+        const street  = this._val(el, A("street_address"))
+        const street2 = this._val(el, A("street_address_2"))
+        const city    = this._val(el, A("city"))
+        const state   = this._field(el, A("state"))?.value?.trim() || ""
+        const postal  = this._val(el, A("postal_code"))
+        if (street) lines.push(this._esc(street))
+        if (street2) lines.push(this._esc(street2))
+        const cityLine = [ city, [ state, postal ].filter(Boolean).join(" ") ].filter(Boolean).join(", ")
+        if (cityLine) lines.push(this._esc(cityLine))
+        if (lines.length) lines.push(this._esc(country.toUpperCase()))
+      }
 
+      if (lines.length) {
         this.reviewAddressTarget.innerHTML = `<p class="mb-0 review-data-address">${lines.join("<br>")}</p>`
       }
     }
   }
 
   // ── Helpers ──
+  // The address form has a Haiti block and an abroad block with the same
+  // field names; use the one in the block that is showing (never a
+  // disabled or hidden copy)
+  _field(root, name, selector = "") {
+    const all = Array.from(root.querySelectorAll(`${selector}[name="${name}"]`))
+    const live = (f) => {
+      if (f.disabled) return false
+      const block = f.closest("#haiti_address_fields, #abroad_address_fields, [data-abroad-only]")
+      return !block || block.style.display !== "none"
+    }
+    return all.find(live) || null
+  }
+
   _val(root, name) {
-    const el = root.querySelector(`[name="${name}"]`)
+    const el = this._field(root, name)
     return el?.value?.trim() || ""
   }
 
   _sel(root, name) {
-    const el = root.querySelector(`select[name="${name}"]`)
+    const el = this._field(root, name, "select")
     if (!el || el.selectedIndex < 0) return ""
     const opt = el.options[el.selectedIndex]
     return (opt && opt.value) ? opt.text.trim() : ""
