@@ -123,3 +123,46 @@
 </div>
 
 <%= render "partner_portal/shared/settings_styles" %>
+
+<%# Section links: scroll to the card, mark the link active and outline the
+    card briefly (the last card can't always reach the top of a short page,
+    so the outline shows which one the link opened). Also on load with a #hash. %>
+<script>
+  (function () {
+    function setup() {
+      var nav = document.querySelector(".st-nav");
+      if (!nav || nav.dataset.wired) return;
+      nav.dataset.wired = "1";
+      var links = Array.prototype.slice.call(nav.querySelectorAll('a.st-nav-link[href^="#"]'));
+
+      function show(id, smooth) {
+        var card = document.getElementById(id);
+        if (!card) return;
+        links.forEach(function (l) {
+          var on = l.getAttribute("href") === "#" + id;
+          l.classList.toggle("is-active", on);
+          if (on) l.setAttribute("aria-current", "true"); else l.removeAttribute("aria-current");
+        });
+        card.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+        card.classList.remove("is-target");
+        void card.offsetWidth; // restart the outline animation
+        card.classList.add("is-target");
+      }
+
+      links.forEach(function (link) {
+        link.addEventListener("click", function (e) {
+          e.preventDefault();
+          var id = link.getAttribute("href").slice(1);
+          history.replaceState(null, "", "#" + id);
+          show(id, true);
+        });
+      });
+
+      var start = location.hash.slice(1);
+      if (start && links.some(function (l) { return l.getAttribute("href") === "#" + start; })) show(start, false);
+      else if (links[0]) links[0].classList.add("is-active");
+    }
+    document.addEventListener("turbo:load", setup);
+    if (document.readyState !== "loading") setup(); else document.addEventListener("DOMContentLoaded", setup);
+  })();
+</script>
