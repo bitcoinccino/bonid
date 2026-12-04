@@ -24,8 +24,11 @@ class ApiHealth
   def last_call_at  = counts[:last_call_at]
   def ever_succeeded? = counts[:ever_succeeded]
 
+  # Same 7-day window as the error rate above it, so old errors never sit
+  # next to "0.0% error rate"
   def recent_errors(limit: 5)
     @recent_errors ||= scope.where("status_code >= 400")
+                            .where("COALESCE(requested_at, created_at) >= ?", 7.days.ago)
                             .order(Arel.sql("COALESCE(requested_at, created_at) DESC"))
                             .limit(limit)
                             .pluck(:status_code, :request_method, :endpoint, Arel.sql("COALESCE(requested_at, created_at)"))

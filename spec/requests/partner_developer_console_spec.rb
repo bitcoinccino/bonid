@@ -75,7 +75,7 @@ RSpec.describe "Partner developer console", type: :request do
       health = ApiHealth.new(partner)
       expect([ health.calls_24h, health.calls_7d, health.errors_24h ]).to eq([ 9, 10, 1 ])
       expect(health.error_rate_7d).to eq(10.0)
-      expect(response.body).to include("Recent errors", "404", "DL-****-*-**-697XDS")
+      expect(response.body).to include("Errors, last 7 days", "404", "DL-****-*-**-697XDS")
       expect(response.body).not_to include("DL-1988-M-OU-P8697XDS")
     end
   end
