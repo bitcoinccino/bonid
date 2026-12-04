@@ -39,7 +39,10 @@
       font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
       line-height: 1.6;
     }
-    a { color: var(--bonid-blue); }
+    a { color: var(--bonid-blue); text-decoration: none; }
+    p a, td a, .note a { font-weight: 600; }
+    /* Underline only on hover, and only for links inside text */
+    p a:hover, td a:hover, .note a:hover { text-decoration: underline; text-underline-offset: 2px; }
     code { font-family: var(--mono); font-size: 0.9em; }
     p code, li code, td code, summary code {
       background: var(--bonid-blue-light);
@@ -63,7 +66,7 @@
       width: 30px; height: 30px; border-radius: 50%;
       background: var(--bonid-blue); color: var(--white);
       display: inline-flex; align-items: center; justify-content: center;
-      font: 700 15px/1 'Montserrat', sans-serif;
+      font-size: 18px; line-height: 1;
     }
     .brand-name { font-weight: 700; font-size: 1rem; white-space: nowrap; }
     .version-pill {
@@ -118,6 +121,12 @@
       color: var(--white); background: var(--bonid-blue); border-radius: 999px; white-space: nowrap;
     }
     .partner-link:hover { background: var(--bonid-blue-hover); }
+    .signin-link { font-size: 0.82rem; font-weight: 600; color: var(--bonid-blue); text-decoration: none; white-space: nowrap; padding: 0 4px; }
+    .signin-link:hover { text-decoration: underline; }
+    .tryit-note { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; font-size: 0.86rem; background: var(--bonid-blue-light); }
+    .tryit-note i { color: var(--bonid-blue); font-size: 1.05rem; line-height: 1.4; }
+    .tryit-note.is-production { background: #FDF3E2; }
+    .tryit-note.is-production i { color: var(--amber); }
 
     /* ── Shell: nav | (prose | code) ── */
     .docs-shell {
@@ -136,19 +145,20 @@
       background: var(--white);
     }
     .docs-nav h4 {
-      margin: 20px 10px 6px;
+      margin: 20px 14px 6px;
       font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em;
       color: var(--muted);
     }
     .docs-nav h4:first-child { margin-top: 0; }
     .docs-nav a {
-      display: flex; align-items: center; gap: 9px;
-      padding: 6px 10px; border-radius: 8px;
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 14px; border-radius: 999px;
       color: var(--navy); text-decoration: none; font-weight: 500;
     }
-    .docs-nav a i { color: var(--muted); font-size: 1rem; }
+    /* Same weight in every state: only the colours change */
+    .docs-nav a i { color: var(--muted); font-size: 1.2rem; line-height: 1; width: 20px; text-align: center; flex: none; }
     .docs-nav a:hover { background: var(--surface); }
-    .docs-nav a.is-active { background: var(--bonid-blue-light); color: var(--bonid-blue); font-weight: 600; }
+    .docs-nav a.is-active { background: var(--bonid-blue-light); color: var(--bonid-blue); }
     .docs-nav a.is-active i { color: var(--bonid-blue); }
     .nav-drawer-head { display: none; }
 
@@ -411,7 +421,8 @@
     .type-chip.face { border-color: #F3D9A4; background: #FDF3E2; color: var(--amber); }
 
     /* ── Sign in with BonID button ── */
-    .bonid-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; min-width: 220px; padding: 0 20px; box-sizing: border-box; border-radius: 12px; font: 600 15px/1 "Montserrat", system-ui, sans-serif; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+    .bonid-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; min-width: 220px; padding: 0 24px; box-sizing: border-box; border-radius: 999px; font: 500 15px/1 "Montserrat", system-ui, sans-serif; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+    .bonid-btn__brand { font-weight: 700; }
     .bonid-btn--block { display: flex; width: 100%; }
     .bonid-btn__mark { width: 24px; height: 24px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; font: 700 14px/1 "Montserrat", system-ui, sans-serif; }
     .bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }
@@ -654,6 +665,7 @@
       .search kbd { display: none; }
       .search input { padding-right: 12px; }
       .partner-link span { display: none; }
+      .signin-link { font-size: 0.78rem; }
       .partner-link { padding: 0 12px; }
       .env-select { padding: 0 26px 0 10px; }
       .env-dot { display: none; }
@@ -670,9 +682,9 @@
 <body>
 
 <header class="topbar">
-  <a class="brand" href="#start" aria-label="BonID API docs, top">
-    <span class="brand-mark" aria-hidden="true">B</span>
-    <span class="brand-name">BonID API Docs</span>
+  <a class="brand" href="#start" aria-label="API docs, back to top">
+    <span class="brand-mark" aria-hidden="true"><i class="ri-fingerprint-line"></i></span>
+    <span class="brand-name">API Docs</span>
     <span class="version-pill" id="version-pill">v1</span>
   </a>
 
@@ -688,7 +700,8 @@
   <div class="topbar-right">
     <span class="env-dot" id="env-dot" aria-hidden="true"></span>
     <select class="env-select" id="env-select" aria-label="API environment"></select>
-    <a class="partner-link" href="/partners/login"><span>Partner portal</span><i class="ri-arrow-right-line"></i></a>
+    <a class="signin-link" href="/partners/login">Sign in</a>
+    <a class="partner-link" href="/partners/new"><span>Become a partner</span><i class="ri-arrow-right-line"></i></a>
   </div>
 </header>
 
@@ -708,19 +721,19 @@
 
   <!-- ─────────────── NAV ─────────────── -->
   <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
-    <div class="nav-drawer-head"><span>BonID API Docs</span><button type="button" data-close-drawer aria-label="Close"><i class="ri-close-line"></i></button></div>
+    <div class="nav-drawer-head"><span>API Docs</span><button type="button" data-close-drawer aria-label="Close"><i class="ri-close-line"></i></button></div>
 
     <h4>Get started</h4>
     <a href="#start"><i class="ri-rocket-2-line"></i> Quick start</a>
     <a href="#use-cases"><i class="ri-compass-3-line"></i> What are you building?</a>
 
     <h4>Guides</h4>
-    <a href="#verify"><i class="ri-user-search-line"></i> Verify an identity</a>
-    <a href="#consent"><i class="ri-shield-check-line"></i> Ask for consent</a>
-    <a href="#signin-button"><i class="ri-login-box-line"></i> Sign in with BonID button</a>
-    <a href="#qr"><i class="ri-qr-scan-2-line"></i> Scan a QR code</a>
+    <a href="#verify"><i class="ri-user-search-line"></i> Verify</a>
+    <a href="#consent"><i class="ri-shield-check-line"></i> Consent</a>
+    <a href="#signin-button"><i class="ri-login-box-line"></i> Sign-in</a>
+    <a href="#qr"><i class="ri-qr-scan-2-line"></i> Scan</a>
     <a href="#webhooks"><i class="ri-link"></i> Webhooks</a>
-    <a href="#law"><i class="ri-police-badge-line"></i> Background checks</a>
+    <a href="#law"><i class="ri-police-badge-line"></i> Background</a>
     <a href="#certificates"><i class="ri-file-shield-2-line"></i> Certificates</a>
     <a href="#elections"><i class="ri-checkbox-circle-line"></i> Elections</a>
 
@@ -1140,13 +1153,13 @@
           <table class="simple">
             <thead><tr><th>Rule</th><th>Use</th></tr></thead>
             <tbody>
-              <tr><td>Wording</td><td><strong>Sign in with BonID</strong> or <strong>Continue with BonID</strong>. Never "Login via BonID" or "Verify ID".</td></tr>
-              <tr><td>French</td><td>Se connecter avec BonID · Continuer avec BonID</td></tr>
+              <tr><td>Wording</td><td><strong>Sign in with BonID</strong> or <strong>Continue with BonID</strong>. Never "Login via BonID" or "Verify ID". The words before BonID are medium weight; <strong>BonID</strong> itself is bold.</td></tr>
+              <tr><td>French</td><td>Connecter avec BonID · Continuer avec BonID</td></tr>
               <tr><td>Kreyòl</td><td>Konekte ak BonID · Kontinye ak BonID</td></tr>
               <tr><td>Size</td><td>48px tall (44px at the least on compact forms), at least 220px wide, or full width inside a login card.</td></tr>
               <tr><td>Space</td><td>At least 12px above and below, between the button and other buttons or an "or" divider.</td></tr>
-              <tr><td>Shape &amp; colour</td><td>Keep the 12px corners, the colours and the round <strong>B</strong> mark as given. Don't stretch the mark, recolour the button or add a shadow.</td></tr>
-              <tr><td>Trust line (optional)</td><td>On sign-up or KYC screens you may add, right below the button: <em>🔒 Verified Haitian identity · No paperwork required</em> (12px, <code>#525D70</code>).</td></tr>
+              <tr><td>Shape &amp; colour</td><td>Keep the pill shape (fully rounded ends), the colours and the round <strong>B</strong> mark as given. Don't stretch the mark, recolour the button or add a shadow.</td></tr>
+              <tr><td>Trust line (optional)</td><td>On sign-up or KYC screens you may add, right below the button: <em>Verified identity. Shared with consent.</em> French: <em>Identité vérifiée. Partagée avec accord.</em> Kreyòl: <em>Idantite verifye. Pataje ak akò ou.</em> (12px, <code>#525D70</code>, one line).</td></tr>
             </tbody>
           </table>
         </div>
@@ -1670,6 +1683,7 @@ if not res.ok:
       <div class="doc-prose">
         <h2><i class="ri-book-open-line"></i> All endpoints</h2>
         <p class="lead">The full reference. Click <em>Authorize</em> to enter your API key, open any endpoint, and use <em>Try it out</em> to send a real request to the environment selected at the top.</p>
+        <div class="tryit-note" id="tryit-note"><i class="ri-information-line"></i><span></span></div>
         <div id="swagger-ui"></div>
       </div>
     </section>
@@ -1910,6 +1924,11 @@ if not res.ok:
   function applyEnv() {
     document.querySelectorAll('.base-url').forEach(function (el) { el.textContent = env.url; });
     dot.className = 'env-dot is-' + env.key;
+    var note = document.getElementById('tryit-note');
+    note.classList.toggle('is-production', env.key === 'production');
+    note.querySelector('span').innerHTML = env.key === 'production'
+      ? '<strong>Production is selected.</strong> Try it out sends real requests with your production API key, against real citizens\' data, and uses credits. Switch to Sandbox at the top to experiment.'
+      : 'Try it out sends requests to <strong>' + esc(env.name) + '</strong> (<code>' + esc(env.url) + '</code>). Endpoints that need a key answer <code>401</code> until you click <em>Authorize</em> and enter a key for this environment.';
     applyLang();
     renderButton();
   }
@@ -1937,17 +1956,18 @@ if not res.ok:
 
   // ── Sign in with BonID button playground ──
   var BTN_TEXT = {
-    en: { signin: 'Sign in with BonID', 'continue': 'Continue with BonID', trust: '🔒 Verified Haitian identity · No paperwork required' },
-    fr: { signin: 'Se connecter avec BonID', 'continue': 'Continuer avec BonID', trust: '🔒 Identité haïtienne vérifiée · Aucun papier à fournir' },
-    ht: { signin: 'Konekte ak BonID', 'continue': 'Kontinye ak BonID', trust: '🔒 Idantite ayisyen verifye · Pa bezwen okenn papye' }
+    en: { signin: 'Sign in with BonID', 'continue': 'Continue with BonID', trust: 'Verified identity. Shared with consent.' },
+    fr: { signin: 'Connecter avec BonID', 'continue': 'Continuer avec BonID', trust: 'Identité vérifiée. Partagée avec accord.' },
+    ht: { signin: 'Konekte ak BonID', 'continue': 'Kontinye ak BonID', trust: 'Idantite verifye. Pataje ak akò ou.' }
   };
   var BTN_CSS = [
     '.bonid-btn {',
     '  display: inline-flex; align-items: center; justify-content: center; gap: 10px;',
-    '  height: 48px; min-width: 220px; padding: 0 20px; box-sizing: border-box;',
-    '  border-radius: 12px; font: 600 15px/1 "Montserrat", system-ui, sans-serif;',
+    '  height: 48px; min-width: 220px; padding: 0 24px; box-sizing: border-box;',
+    '  border-radius: 999px; font: 500 15px/1 "Montserrat", system-ui, sans-serif;',
     '  text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s;',
     '}',
+    '.bonid-btn__brand { font-weight: 700; }',
     '.bonid-btn--block { display: flex; width: 100%; }',
     '.bonid-btn__mark {',
     '  width: 24px; height: 24px; border-radius: 50%; flex: none;',
@@ -1978,7 +1998,7 @@ if not res.ok:
     var href = origin + '/oauth/authorize?client_id=YOUR_CLIENT_ID&redirect_uri=YOUR_REDIRECT_URI&response_type=code&scope=openid&state=RANDOM_STATE';
 
     var frame = document.getElementById('pg-frame');
-    frame.innerHTML = '<a class="' + cls + '" href="#signin-button" lang="' + pg.lang + '"><span class="bonid-btn__mark" aria-hidden="true">B</span>' + esc(label) + '</a>' +
+    frame.innerHTML = '<a class="' + cls + '" href="#signin-button" lang="' + pg.lang + '"><span class="bonid-btn__mark" aria-hidden="true">B</span>' + esc(label).replace(/BonID$/, '<span class="bonid-btn__brand">BonID</span>') + '</a>' +
       (pg.trust ? '<p class="bonid-btn-caption">' + esc(t.trust) + '</p>' : '');
     frame.style.alignItems = pg.block ? 'stretch' : 'center';
     document.getElementById('pg-stage').classList.toggle('is-blue-bg', pg.bluebg);
@@ -1987,7 +2007,7 @@ if not res.ok:
     var html = [
       '<a class="' + cls + '"',
       '   href="' + href.replace(/&/g, '&amp;') + '">',
-      '  <span class="bonid-btn__mark" aria-hidden="true">B</span>' + label,
+      '  <span class="bonid-btn__mark" aria-hidden="true">B</span>' + label.replace(/BonID$/, '<span class="bonid-btn__brand">BonID</span>'),
       '</a>'
     ];
     if (pg.trust) html.push('<p class="bonid-btn-caption">' + t.trust + '</p>');
