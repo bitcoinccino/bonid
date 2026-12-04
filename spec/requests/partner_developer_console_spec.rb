@@ -20,6 +20,27 @@ RSpec.describe "Partner developer console", type: :request do
                           status: (status < 300 ? 0 : 1), requested_at: at, response_time_ms: ms)
   end
 
+  describe "Sign in with BonID button" do
+    it "shows both variants and a copyable snippet, escaped, with placeholders before OAuth is set up" do
+      get partner_portal_api_keys_path(lang: "en")
+
+      expect(response.body).to include("Sign in with BonID button", "bonid-btn--blue", "bonid-btn--light")
+      expect(response.body).to include("&lt;a class=&quot;bonid-btn bonid-btn--blue&quot;") # shown as code, not rendered
+      expect(response.body).to include("client_id=YOUR_CLIENT_ID")
+      expect(response.body).to include("Konekte / Kontinye ak BonID", "48px tall", "220px wide", "12px above and below")
+    end
+
+    it "fills in the partner's own client ID and redirect URI" do
+      app = create(:oauth_application, partner: partner, redirect_uri: "https://zellus.example/auth/bonid/callback")
+
+      get partner_portal_api_keys_path(lang: "en")
+
+      expect(response.body).to include("client_id=#{app.uid}")
+      expect(response.body).to include("redirect_uri=#{ERB::Util.url_encode('https://zellus.example/auth/bonid/callback')}")
+      expect(response.body).not_to include("client_id=YOUR_CLIENT_ID")
+    end
+  end
+
   describe "credentials" do
     it "never shows the stored key fingerprint, only its dates" do
       partner.rotate_api_key!

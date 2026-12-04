@@ -262,6 +262,94 @@
   <% end %>
 
   <%# ══════════════════════════════════════════════════════════ %>
+  <%# ── 1c. SIGN IN WITH BONID BUTTON ── the official button, with  %>
+  <%#    this partner's client ID and redirect URI already filled in. %>
+  <%#    Same design and rules as /api-docs#signin-button.             %>
+  <%# ══════════════════════════════════════════════════════════ %>
+  <%
+    bonid_btn_css = <<~CSS
+      .bonid-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+        height: 48px; min-width: 220px; padding: 0 20px; box-sizing: border-box;
+        border-radius: 12px; font: 600 15px/1 "Montserrat", system-ui, sans-serif;
+        text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s;
+      }
+      .bonid-btn--block { display: flex; width: 100%; }
+      .bonid-btn__mark {
+        width: 24px; height: 24px; border-radius: 50%; flex: none;
+        display: inline-flex; align-items: center; justify-content: center;
+        font: 700 14px/1 "Montserrat", system-ui, sans-serif;
+      }
+      .bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }
+      .bonid-btn--blue:hover { background: #032B77; border-color: #032B77; color: #FFFFFF; }
+      .bonid-btn--blue .bonid-btn__mark { background: #FFFFFF; color: #00209F; }
+      .bonid-btn--light { background: #FFFFFF; color: #000C1F; border: 1.5px solid #E5E7E9; }
+      .bonid-btn--light:hover { background: #F4F6F9; border-color: #CBD5E1; color: #000C1F; }
+      .bonid-btn--light .bonid-btn__mark { background: #00209F; color: #FFFFFF; }
+      .bonid-btn:focus-visible { outline: 3px solid rgba(0, 32, 159, .35); outline-offset: 2px; }
+    CSS
+    btn_client_id    = @oauth_app&.uid.presence || "YOUR_CLIENT_ID"
+    btn_redirect_uri = @oauth_app&.redirect_uri.to_s.split(/\s+/).first.presence || "YOUR_REDIRECT_URI"
+    btn_href = "#{request.base_url}/oauth/authorize?client_id=#{ERB::Util.url_encode(btn_client_id)}" \
+               "&redirect_uri=#{ERB::Util.url_encode(btn_redirect_uri)}&response_type=code&scope=openid&state=RANDOM_STATE"
+    btn_snippet = <<~HTML
+      <a class="bonid-btn bonid-btn--blue" href="#{btn_href}">
+        <span class="bonid-btn__mark" aria-hidden="true">B</span>Sign in with BonID
+      </a>
+      <!-- Light variant: class="bonid-btn bonid-btn--light" · Full width: add "bonid-btn--block" -->
+      <!-- Replace RANDOM_STATE with a fresh random value per sign-in, and check it on return. -->
+
+      <style>
+      #{bonid_btn_css.strip}
+      </style>
+    HTML
+  %>
+  <style><%= bonid_btn_css.html_safe %></style>
+  <div class="api-card">
+    <div class="api-card-header api-card-header--collapsible"
+         data-action="click->api-keys#toggleSection"
+         data-api-keys-section-param="signin_button">
+      <h6 class="api-card-title">
+        <i class="ri-login-box-line me-2"></i>Sign in with BonID button
+      </h6>
+      <div class="d-flex align-items-center gap-3">
+        <span class="api-meta-badge"><i class="ri-coins-line me-1"></i>Free, never uses credits</span>
+        <i class="ri-arrow-down-s-line api-collapse-icon" data-api-keys-target="collapseIcon" data-section="signin_button"></i>
+      </div>
+    </div>
+    <div class="api-card-body" data-api-keys-target="section" data-section="signin_button">
+      <p class="signin-btn-lead">Put the official button on your login page. It starts the OAuth sign-in with your client ID. Use it as given so citizens recognise BonID at a glance.</p>
+
+      <div class="signin-btn-preview">
+        <div class="signin-btn-stage">
+          <a class="bonid-btn bonid-btn--blue" href="<%= btn_href %>" tabindex="-1" onclick="return false;"><span class="bonid-btn__mark" aria-hidden="true">B</span>Sign in with BonID</a>
+          <span class="signin-btn-label">Brand blue (default)</span>
+        </div>
+        <div class="signin-btn-stage signin-btn-stage--tinted">
+          <a class="bonid-btn bonid-btn--light" href="<%= btn_href %>" tabindex="-1" onclick="return false;"><span class="bonid-btn__mark" aria-hidden="true">B</span>Sign in with BonID</a>
+          <span class="signin-btn-label">Light, for blue or busy pages</span>
+        </div>
+      </div>
+
+      <div class="signin-btn-code-head">
+        <span class="credential-label">HTML and CSS<% if @oauth_app %>, with your client ID and redirect URI<% end %></span>
+        <button type="button" class="api-copy-btn" onclick="copyToClipboard('bonidButtonSnippet', this)">
+          <i class="ri-file-copy-line me-1"></i>Copy
+        </button>
+      </div>
+      <pre class="signin-btn-code"><code id="bonidButtonSnippet"><%= btn_snippet.strip %></code></pre>
+
+      <ul class="signin-btn-rules">
+        <li><i class="ri-text"></i><span><strong>Wording:</strong> "Sign in with BonID" or "Continue with BonID". French: Se connecter / Continuer avec BonID. Kreyòl: Konekte / Kontinye ak BonID. Never "Login via BonID" or "Verify ID".</span></li>
+        <li><i class="ri-ruler-line"></i><span><strong>Size:</strong> 48px tall (44px at the least on compact forms), at least 220px wide, or full width inside a login card.</span></li>
+        <li><i class="ri-layout-row-line"></i><span><strong>Space:</strong> at least 12px above and below, between the button and other buttons or an "or" divider.</span></li>
+        <li><i class="ri-palette-line"></i><span><strong>Look:</strong> keep the colours, the 12px corners and the round B mark. Don't recolour, stretch or add shadows.</span></li>
+      </ul>
+      <p class="signin-btn-more">All the rules, and the optional trust line for sign-up screens: <a href="/api-docs/index.html#signin-button" target="_blank" rel="noopener">API docs <i class="ri-external-link-line"></i></a></p>
+    </div>
+  </div>
+
+  <%# ══════════════════════════════════════════════════════════ %>
   <%# ── 2. QUICK EXAMPLE (Collapsible + Tabbed) ── %>
   <%# ══════════════════════════════════════════════════════════ %>
   <div class="api-card">
@@ -536,6 +624,21 @@ console.log(data);</code></pre>
   .api-alert-close:hover { color: #475569; }
 
   /* ── Generic Card ── */
+  /* Sign in with BonID button card */
+  .signin-btn-lead { font-size: 0.85rem; color: #64748B; margin: 0 0 16px; }
+  .signin-btn-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .signin-btn-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px 12px; border: 1px solid #E2E8F0; border-radius: 12px; background: #FFFFFF; }
+  .signin-btn-stage--tinted { background: #00209F; border-color: #00209F; }
+  .signin-btn-label { font-size: 0.75rem; color: #64748B; }
+  .signin-btn-stage--tinted .signin-btn-label { color: rgba(255,255,255,.8); }
+  .signin-btn-code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .signin-btn-code { background: #0F172A; color: #E2E8F0; border-radius: 12px; padding: 14px 16px; font-size: 0.75rem; line-height: 1.55; max-height: 280px; overflow: auto; white-space: pre; margin: 0 0 16px; }
+  .signin-btn-rules { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+  .signin-btn-rules li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.82rem; color: #334155; line-height: 1.45; }
+  .signin-btn-rules i { color: #64748B; font-size: 1rem; line-height: 1.3; flex: none; }
+  .signin-btn-more { font-size: 0.8rem; color: #64748B; margin: 0; }
+  .signin-btn-more a { color: #00209F; font-weight: 600; text-decoration: none; }
+
   .api-card {
     background: #FFF;
     border: 1px solid #E2E8F0;
