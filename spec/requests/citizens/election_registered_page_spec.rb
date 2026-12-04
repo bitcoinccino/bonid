@@ -21,14 +21,14 @@ RSpec.describe "Election registration page — registered state", type: :request
   it "shows the banner: election and registered status, with voter number and copy" do
     expect(response).to have_http_status(:ok)
     banner = response.body[%r{<header class="voter-pass__banner">.*?</header>}m]
-    expect(banner).to include(CGI.escapeHTML(election.title))
+    expect(banner).to include(CGI.escapeHTML(I18n.with_locale(:fr) { election.display_title }))
     expect(banner).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.registered_title", locale: :fr)))
     expect(response.body).to include(record.voter_reference)
     expect(response.body).to include("voter-id-card__copy")
   end
 
   it "shows the election name only once and describes the page in the subtitle" do
-    expect(response.body.scan(CGI.escapeHTML(election.title)).size).to eq(1)
+    expect(response.body.scan(CGI.escapeHTML(I18n.with_locale(:fr) { election.display_title })).size).to eq(1)
     expect(response.body).to include(CGI.escapeHTML(I18n.t("citizen_portal.election.enrollment.registered_subtitle", locale: :fr)))
   end
 

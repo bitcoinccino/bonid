@@ -50,6 +50,15 @@ class BonvoteElection < ApplicationRecord
   def runoff?      = round == 2
   def simulation?  = election_type == "simulation"
 
+  # Shown to citizens in their language, built from the type and year
+  # ("Élection présidentielle 2026"); the stored title is the fallback
+  def display_title
+    base = I18n.t("citizen_portal.election.titles.#{election_type}", year: election_date&.year, default: "")
+    return title if base.blank? || election_date.blank?
+
+    round.to_i > 1 ? I18n.t("citizen_portal.election.titles.round", title: base, round: round) : base
+  end
+
   def open!
     update!(status: "open", opened_at: Time.current)
   end
