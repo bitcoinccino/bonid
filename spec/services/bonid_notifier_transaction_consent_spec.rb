@@ -22,7 +22,8 @@ RSpec.describe BonidNotifier, ".notify_transaction_consent signing" do
       signature: nil,
       decided_at: Time.current,
       expires_at: 10.minutes.from_now,
-      biometric_verified_at: nil
+      biometric_verified_at: nil,
+      verification_method: nil
     )
   end
 
@@ -42,6 +43,15 @@ RSpec.describe BonidNotifier, ".notify_transaction_consent signing" do
     expect(sent[:headers]["X-BonID-Signature"]).to eq(expected)
     expect(sent[:headers]["X-BonID-Timestamp"]).to match(/\A\d+\z/)
     expect(sent[:headers]["X-BonID-Event"]).to eq("transaction_consent.denied")
+  end
+
+  it "tells the partner how the citizen approved (verification_method)" do
+    sent = {}
+    allow(described_class).to receive(:send_request) { |_uri, body, _headers| sent[:body] = body; ok }
+    allow(consent).to receive(:verification_method).and_return("otp")
+
+    described_class.notify_transaction_consent(consent)
+    expect(JSON.parse(sent[:body])).to include("verification_method" => "otp")
   end
 
   it "does not send (and logs + audits) when the partner has no webhook secret" do

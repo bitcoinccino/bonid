@@ -20,8 +20,9 @@ RSpec.describe CreditLedgerEntry, "v1 pricing" do
 
   it "charges health, physical, civil, social and emergency-contact data at the Verification price" do
     v = BigDecimal("0.45")
-    expect(described_class.cost_for("Api::V1::TransactionConsentsController#create", transaction_type: "medical_consultation")).to eq(v)
-    expect(described_class.cost_for("Api::V1::TransactionConsentsController#create", transaction_type: "civil_registry")).to eq(v)
+    # Consents are charged on the first read of the data (sending is free)
+    expect(described_class.cost_for("Api::V1::IdentityController#show", transaction_type: "medical_consultation")).to eq(v)
+    expect(described_class.cost_for("Api::V1::IdentityController#show", transaction_type: "civil_registry")).to eq(v)
     expect(described_class.cost_for("Api::V1::ConsentsController#request_consent", scopes: %w[health physical])).to eq(v)
     expect(described_class.cost_for("Api::V1::IdentityController#status", scopes: %w[social])).to eq(v) # never the cheaper endpoint price
     expect(described_class.cost_for("Api::V1::VerificationsController#verify_identity", scopes: %w[civil])).to eq(BigDecimal("0.85")) # nor below it

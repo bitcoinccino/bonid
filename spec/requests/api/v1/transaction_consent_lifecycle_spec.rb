@@ -66,7 +66,9 @@ RSpec.describe "Transaction consent lifecycle", type: :request, real_auth: true 
   end
 
   describe "approving with the 6-digit code" do
-    TransactionConsent::VALID_TRANSACTION_TYPES.each do |type|
+    # wire_transfer and crypto_* can only be approved with the face check
+    # (covered below and in transaction_consent_face_check_spec.rb)
+    (TransactionConsent::VALID_TRANSACTION_TYPES - TransactionConsent::FACE_CHECK_ONLY_TYPES).each do |type|
       it "works end to end for #{type}" do
         token = request_consent(type)
 
@@ -77,6 +79,19 @@ RSpec.describe "Transaction consent lifecycle", type: :request, real_auth: true 
 
         expect(partner_sees_status(token)).to eq("approved")
         expect_approved_details_once_or_reusable(type, token)
+      end
+    end
+
+    TransactionConsent::FACE_CHECK_ONLY_TYPES.each do |type|
+      it "is refused for #{type} (face check only), which stays pending" do
+        token = request_consent(type)
+
+        post "/api/v1/transaction_consents/#{token}/decide",
+             params: { otp: OTP, decision: "approve" }.to_json,
+             headers: { "Content-Type" => "application/json" }
+        expect(response).to have_http_status(:forbidden)
+        expect(JSON.parse(response.body)["reason"]).to eq("face_check_required")
+        expect(partner_sees_status(token)).to eq("pending")
       end
     end
   end
@@ -132,7 +147,7 @@ RSpec.describe "Transaction consent lifecycle", type: :request, real_auth: true 
     end
 
     it "blocks approval if the identity is revoked after the request was sent, but still allows declining" do
-      token = request_consent("wire_transfer")
+      token = request_consent("kyc_check") # a type a code may approve, so the 403 is the revocation
       davidson.identity_submissions.update_all(status: IdentitySubmission.statuses[:revoked])
 
       post "/api/v1/transaction_consents/#{token}/decide",
