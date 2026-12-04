@@ -24,6 +24,9 @@ class UserSerializer < ActiveModel::Serializer
   # === BASIC BONID PROFILE ===
   # ============================
 
+  def sex = ApiValues.sex(object.sex)
+  def nationality = ApiValues.nationality(object.nationality)
+
   def bonid
     object.bonid_profile[:bonid]
   end
@@ -49,7 +52,7 @@ class UserSerializer < ActiveModel::Serializer
   end
 
   def photo_url
-    url_for(object.photo) if object.photo.attached?
+    ExpiringPhotoUrl.for(object.photo, host: Rails.application.config.bonid_base_url)
   end
 
   def qr_verify_url

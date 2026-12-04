@@ -380,9 +380,7 @@ class OauthController < ApplicationController
 
     # Add photo_url if profile scope granted and photo attached
     if access_token.scopes.include?("profile") && citizen.respond_to?(:photo) && citizen.photo.attached?
-      payload[:photo_url] = Rails.application.routes.url_helpers.rails_blob_url(
-        citizen.photo, only_path: false, host: request.base_url
-      )
+      payload[:photo_url] = ExpiringPhotoUrl.for(citizen.photo, host: request.base_url)
     end
 
     # Include granted scopes for client reference

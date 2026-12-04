@@ -86,7 +86,6 @@ RSpec.describe "Api::V1::Identity with consent_token", type: :request, real_auth
 
   context "verification and biometrics" do
     it "never sends the reviewer's name, and hides both biometrics blocks without identity:verify" do
-      # account_opening adds no implicit scopes (kyc_check would add identity:verify)
       fetch(approved_consent("account_opening", scopes: %w[profile]))
       expect(response).to have_http_status(:ok)
 
@@ -139,6 +138,58 @@ RSpec.describe "Api::V1::Identity with consent_token", type: :request, real_auth
       identity = JSON.parse(response.body)["identity"]
       expect(identity).not_to have_key("email")
       expect(identity).not_to have_key("phone")
+    end
+  end
+
+  context "exactly what the citizen approved" do
+    it "adds nothing for the transaction type (kyc_check gets no face data unless asked)" do
+      citizen.update_columns(sex: "male", nationality: "Haïtien")
+      fetch(approved_consent("kyc_check", scopes: %w[profile address]))
+      expect(response).to have_http_status(:ok)
+
+      body = JSON.parse(response.body)
+      expect(body["granted_scopes"]).to eq(%w[profile address])
+      expect(body["identity"].keys & %w[biometrics biometric_verification]).to be_empty # photo is part of profile
+    end
+
+    it "returns canonical sex and nationality whatever was stored" do
+      citizen.update_columns(sex: "female", nationality: "Haïtienne")
+      fetch(approved_consent("account_opening", scopes: %w[profile]))
+
+      identity = JSON.parse(response.body)["identity"]
+      expect(identity["sex"]).to eq("F")
+      expect(identity["nationality"]).to eq("Haitian")
+    end
+  end
+
+  context "photo link" do
+    def photo_path
+      URI(JSON.parse(response.body)["identity"]["photo_url"]).path
+    end
+
+    it "works right away and stops working once it expires" do
+      fetch(approved_consent("account_opening", scopes: %w[profile]))
+      path = photo_path
+
+      get path
+      expect(response).to have_http_status(:redirect)
+
+      travel 11.minutes do
+        get path
+        expect(response).to have_http_status(:not_found)
+      end
+    end
+
+    it "never outlives the consent's data window by more than the 2-minute floor" do
+      consent = approved_consent("account_opening", scopes: %w[profile])
+      consent.update_columns(decided_at: 9.minutes.ago) # about 1 minute of window left
+      fetch(consent)
+      path = photo_path
+
+      travel 3.minutes do
+        get path
+        expect(response).to have_http_status(:not_found)
+      end
     end
   end
 end

@@ -273,42 +273,13 @@ module Api
         identity.keep_if { |k, _| allowed.include?(k.to_sym) }
       end
 
-      # ── Transaction-Type Implicit Scopes ──────────────────────────
-      # Certain transaction types REQUIRE specific data to function.
-      # These scopes are auto-injected regardless of what the partner
-      # explicitly requested — the transaction type itself justifies
-      # the data need.
-      # ────────────────────────────────────────────────────────────────
-      TRANSACTION_TYPE_IMPLICIT_SCOPES = {
-        # Embassy visa processing needs biometrics for facial match
-        "visa_processing"    => %w[identity:verify profile],
-        "diaspora_verify"    => %w[identity:verify profile],
-        "passport_renewal"   => %w[profile],
-        "consular_id"        => %w[profile],
-        # DGI needs NIF (future: nif field on User)
-        "tax_service"        => %w[profile tax],
-        # Archives Nationales needs parent info (future: parent_names on User)
-        "civil_registry"     => %w[profile civil],
-        # KYC always needs profile + identity verification
-        "kyc_check"          => %w[identity:verify profile],
-        # Land registry needs address for property ownership
-        "land_registry"      => %w[profile address],
-        # Judicial record needs identity verification
-        "judicial_record"    => %w[identity:verify profile]
-      }.freeze
-
       # ── Double-Lock: Consent Scope Filtering ────────────────────
-      # Returns ONLY the data the citizen consented to (allow-list).
-      # Transaction-type implicit scopes are auto-injected.
+      # Returns ONLY the data the citizen consented to (allow-list): exactly
+      # consent.scopes, nothing added. The same list drives the approval
+      # card, the face-check rule and the price, so it must never grow here.
       # ───────────────────────────────────────────────────────────────
       def filter_response_by_consent_scopes(payload, consent_scopes)
         scopes = Array(consent_scopes).map(&:to_s)
-
-        # Inject implicit scopes based on transaction type
-        if @consent&.transaction_type.present?
-          implicit = TRANSACTION_TYPE_IMPLICIT_SCOPES[@consent.transaction_type]
-          scopes = (scopes + Array(implicit)).uniq if implicit
-        end
 
         identity = payload[:identity]
         return payload unless identity.is_a?(Hash)
@@ -461,8 +432,8 @@ module Api
             full_name: user.full_name,
             date_of_birth: user.dob&.iso8601,
             age: user.age,
-            sex: user.sex,
-            nationality: user.nationality || "Haitian",
+            sex: ApiValues.sex(user.sex),
+            nationality: ApiValues.nationality(user.nationality) || "Haitian",
             # Contact — guarded by the "email" / "phone" scopes in both filters
             email: user.email.presence,
             phone: user.phone.presence,
@@ -558,8 +529,8 @@ module Api
             full_name: [ visitor.first_name, visitor.middle_name, visitor.last_name ].compact.join(" "),
             date_of_birth: visitor.dob&.iso8601,
             age: visitor.dob.present? ? ((Date.current - visitor.dob.to_date) / 365.25).to_i : nil,
-            sex: visitor.sex,
-            nationality: visitor.nationality,
+            sex: ApiValues.sex(visitor.sex),
+            nationality: ApiValues.nationality(visitor.nationality),
             # Contact — guarded by the "email" / "phone" scopes in both filters
             email: visitor.email.presence,
             phone: visitor.phone.presence,
@@ -624,7 +595,7 @@ module Api
             id_type: "passport",
             verified: visitor.approved?,
             status: visitor.status,
-            nationality: visitor.nationality,
+            nationality: ApiValues.nationality(visitor.nationality),
             expires_at: visitor.expires_at&.iso8601
           }
         end
@@ -788,10 +759,9 @@ module Api
       def photo_url_for(submission)
         return nil unless submission&.selfie&.attached?
 
-        Rails.application.routes.url_helpers.rails_blob_url(
-          submission.selfie,
-          host: Rails.application.config.bonid_base_url || request.base_url
-        )
+        ExpiringPhotoUrl.for(submission.selfie,
+                             host: Rails.application.config.bonid_base_url || request.base_url,
+                             consent: @consent)
       end
 
       # Generate photo URL for visitor submission
@@ -799,10 +769,9 @@ module Api
         attachment = visitor&.selfie&.attached? ? visitor.selfie : visitor&.passport_photo
         return nil unless attachment&.attached?
 
-        Rails.application.routes.url_helpers.rails_blob_url(
-          attachment,
-          host: Rails.application.config.bonid_base_url || request.base_url
-        )
+        ExpiringPhotoUrl.for(attachment,
+                             host: Rails.application.config.bonid_base_url || request.base_url,
+                             consent: @consent)
       end
 
       # Check if token has required scope.

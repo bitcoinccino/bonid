@@ -109,7 +109,7 @@ module Api
         {
           bonid: user.bonid,
           full_name: "#{user.first_name} #{user.last_name}",
-          sex: user.sex,
+          sex: ApiValues.sex(user.sex),
           dob: user.dob,
           id_type: user.id_type,
           id_number: user.id_number,
