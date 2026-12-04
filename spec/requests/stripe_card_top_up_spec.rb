@@ -34,6 +34,7 @@ RSpec.describe "Card (Stripe) top-ups", type: :request do
         product = args[:line_items].first[:price_data][:product_data]
         order = PartnerPayment.find(args[:client_reference_id]).order_id
         expect(product[:name]).to eq("BonID Prepaid Credits")
+        expect(args.dig(:payment_intent_data, :description)).to eq("BonID credits top-up — #{partner.name} (#{order})")
         expect(product[:description]).to eq("50.00 credits ($1.00 USD = 1 credit) · Partner: #{partner.name} · Order #{order}")
         Stripe::Checkout::Session.construct_from(id: "cs_test_abc", url: "https://checkout.stripe.com/c/pay/cs_test_abc")
       end

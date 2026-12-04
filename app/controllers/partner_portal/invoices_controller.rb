@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module PartnerPortal
-  # Download a facture for one of this partner's completed top-ups.
+  # A facture for one of this partner's completed top-ups: opens in the
+  # browser's PDF viewer; ?download=1 saves it instead.
   class InvoicesController < PartnerPortal::BaseController
     before_action :authenticate_partner_admin!
 
@@ -9,7 +10,8 @@ module PartnerPortal
     def show
       invoice = @current_partner.invoices.find(params[:id])
       send_data InvoicePdf.new(invoice).render,
-                filename: invoice.filename, type: "application/pdf", disposition: "attachment"
+                filename: invoice.filename, type: "application/pdf",
+                disposition: params[:download].present? ? "attachment" : "inline"
     rescue ActiveRecord::RecordNotFound
       redirect_to partner_portal_credits_path(tab: "payments"), alert: "Facture introuvable."
     end

@@ -37,6 +37,9 @@ RSpec.describe "Partner invoices", type: :request do
     get partner_portal_invoice_path(invoice, format: :pdf)
 
     expect(response.media_type).to eq("application/pdf")
+    expect(response.headers["Content-Disposition"]).to include("inline", invoice.filename) # opens in the browser
+
+    get partner_portal_invoice_path(invoice, format: :pdf, download: 1)
     expect(response.headers["Content-Disposition"]).to include("attachment", invoice.filename)
   end
 

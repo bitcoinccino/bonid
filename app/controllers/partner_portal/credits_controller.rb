@@ -261,6 +261,8 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
         quantity: 1
       } ],
       mode: "payment",
+      # Shown in the Stripe Dashboard's Description column, for reconciling payouts
+      payment_intent_data: { description: "BonID credits top-up — #{partner.name} (#{payment.order_id})" },
       client_reference_id: payment.id.to_s,
       # {CHECKOUT_SESSION_ID} must reach Stripe unescaped; it fills it in
       success_url: stripe_success_url,
