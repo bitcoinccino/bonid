@@ -96,9 +96,10 @@
   </script>
 <% end %>
 
-<%# ── Supporting Document (everyone) ── %>
-<%# Living abroad, the proof of address is the section above, so this one
-    is optional for them (it lists mostly Haitian bills). %>
+<%# ── Proof of address in Haiti (hidden for diaspora: theirs is the
+    "proof of address abroad" section above; a Haitian bill picker under
+    it looked like a duplicate) ── %>
+<% unless is_diaspora %>
 <%# Address-proof picker — modal-backed instead of a native grouped
     select. Only documents that show the citizen's name + a current
     address are listed; civil records, standalone IDs, and vehicle
@@ -107,45 +108,23 @@
     stay because in Haiti the recipient's address is printed on the
     slip, and remittances are often a household's only address proof. %>
 <%
+  # Seven documents people in Haiti actually have, in three groups (fits
+  # one phone screen). Values are what officers see; older submissions
+  # keep their earlier values (Digicel Bill, Western Union…).
+  pi = ->(key) { t("citizen_portal.submission.proof.items.#{key}") }
   proof_options = [
-    { group: t("citizen_portal.submission.proof.groups.bills"),
-      icon: "ri-file-list-3-line",
-      items: [
-        { value: "DINEPA Bill",   label: t("citizen_portal.submission.proof.items.dinepa"), sub: t("citizen_portal.submission.proof.items.dinepa_sub"),       icon: "ri-drop-line" },
-        { value: "EDH Bill",      label: t("citizen_portal.submission.proof.items.edh"), sub: t("citizen_portal.submission.proof.items.edh_sub"),   icon: "ri-flashlight-line" },
-        { value: "Digicel Bill",  label: t("citizen_portal.submission.proof.items.digicel"), sub: t("citizen_portal.submission.proof.items.phone_bill_sub"),    icon: "ri-smartphone-line" },
-        { value: "Natcom Bill",   label: t("citizen_portal.submission.proof.items.natcom"), sub: t("citizen_portal.submission.proof.items.phone_bill_sub"),    icon: "ri-smartphone-line" },
-        { value: "Internet Bill", label: t("citizen_portal.submission.proof.items.internet"), sub: t("citizen_portal.submission.proof.items.internet_sub"), icon: "ri-wifi-line" }
+    { group: t("citizen_portal.submission.proof.groups.money"), items: [
+        { value: "Remittance Receipt",    label: pi.("remittance_receipt"), sub: pi.("remittance_receipt_sub"), icon: "ri-exchange-funds-line" },
+        { value: "Bank Statement",        label: pi.("bank_statement"),     sub: pi.("bank_statement_sub"),     icon: "ri-bank-line" }
       ] },
-    { group: t("citizen_portal.submission.proof.groups.housing"),
-      icon: "ri-home-2-line",
-      items: [
-        { value: "Lease Agreement",      label: t("citizen_portal.submission.proof.items.lease"), sub: t("citizen_portal.submission.proof.items.lease_sub"),      icon: "ri-home-2-line" },
-        { value: "Property Tax Receipt", label: t("citizen_portal.submission.proof.items.property_tax"), sub: t("citizen_portal.submission.proof.items.property_tax_sub"),             icon: "ri-government-line" }
+    { group: t("citizen_portal.submission.proof.groups.telecom"), items: [
+        { value: "Phone or Internet Bill", label: pi.("phone_internet"), sub: pi.("phone_internet_sub"), icon: "ri-smartphone-line" },
+        { value: "EDH or DINEPA Bill",     label: pi.("utility"),        sub: pi.("utility_sub"),        icon: "ri-flashlight-line" }
       ] },
-    { group: t("citizen_portal.submission.proof.groups.financial"),
-      icon: "ri-bank-line",
-      items: [
-        { value: "Bank Statement", label: t("citizen_portal.submission.proof.items.bank_statement"), sub: t("citizen_portal.submission.proof.items.bank_statement_sub"), icon: "ri-bank-line" }
-      ] },
-    { group: t("citizen_portal.submission.proof.groups.remittance"),
-      icon: "ri-exchange-funds-line",
-      items: [
-        { value: "Western Union", label: "Western Union",            icon: "ri-exchange-funds-line" },
-        { value: "MoneyGram",     label: "MoneyGram",                 icon: "ri-exchange-funds-line" },
-        { value: "Unitransfer",   label: "Unitransfer",               icon: "ri-exchange-funds-line" },
-        { value: "Sendwave",      label: "Sendwave",                  icon: "ri-exchange-funds-line" },
-        { value: "CAM",           label: "CAM (Caribbean Air Mail)", icon: "ri-exchange-funds-line" }
-      ] },
-    { group: t("citizen_portal.submission.proof.groups.government"),
-      icon: "ri-mail-send-line",
-      items: [
-        { value: "Government Letter", label: t("citizen_portal.submission.proof.items.government_letter"), sub: t("citizen_portal.submission.proof.items.government_letter_sub"), icon: "ri-mail-send-line" }
-      ] },
-    { group: t("citizen_portal.submission.proof.groups.other"),
-      icon: "ri-file-line",
-      items: [
-        { value: "Other", label: t("citizen_portal.submission.proof.items.other"), sub: t("citizen_portal.submission.proof.items.other_sub"), icon: "ri-file-line" }
+    { group: t("citizen_portal.submission.proof.groups.housing_official"), items: [
+        { value: "Lease Agreement", label: pi.("lease"),           sub: pi.("lease_sub"),           icon: "ri-home-2-line" },
+        { value: "Official Letter", label: pi.("official_letter"), sub: pi.("official_letter_sub"), icon: "ri-government-line" },
+        { value: "Other",           label: pi.("other"),           sub: pi.("other_sub"),           icon: "ri-file-line" }
       ] }
   ]
 
@@ -166,17 +145,19 @@
   <%# Trigger — looks like a form control, opens the modal. %>
   <button type="button"
           id="proofPickerTrigger"
-          class="form-control form-control-lg d-flex align-items-center text-start"
+          class="form-control form-control-lg d-flex align-items-center text-start pp-trigger <%= 'pp-trigger--selected' if current_item %>"
           data-bs-toggle="modal" data-bs-target="#proofPickerModal"
+          data-proof-picker-target="trigger"
           style="cursor: pointer; min-height: 56px;">
     <i class="<%= current_item ? current_item[:icon] : 'ri-file-list-3-line' %> me-2"
-       style="color: <%= current_item ? 'var(--primary)' : '#9CA3AF' %>;"
+       style="color: <%= current_item ? 'var(--muted, #525D70)' : '#9CA3AF' %>;"
        data-proof-picker-target="icon"></i>
     <span class="<%= current_item ? 'text-dark fw-semibold' : 'text-muted' %>"
           data-proof-picker-target="display">
       <%= current_item ? current_item[:label] : t("citizen_portal.submission.proof.picker_placeholder") %>
     </span>
-    <i class="ri-arrow-down-s-line ms-auto text-muted"></i>
+    <span class="pp-trigger__change ms-auto" data-proof-picker-target="change"><%= t("citizen_portal.submission.proof.change") %></span>
+    <i class="ri-arrow-down-s-line ms-auto text-muted pp-trigger__chevron" aria-hidden="true"></i>
   </button>
 
   <%# The rules live in the step description at the top (supporting_desc). %>
@@ -185,54 +166,35 @@
   <div class="modal fade" id="proofPickerModal" tabindex="-1" aria-hidden="true" aria-labelledby="proofPickerModalLabel">
     <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered">
       <div class="modal-content" style="border-radius: 1rem; border: 0;">
-        <div class="modal-header" style="border-bottom: 1px solid var(--border, #E5E7E9);">
-          <h5 class="modal-title fw-bold" id="proofPickerModalLabel" style="font-size: 1rem;">
-            <%= t("citizen_portal.submission.proof.modal_title") %>
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= t("citizen_portal.common.close") %>"></button>
+        <%# Header stays put while the list scrolls (modal-dialog-scrollable) %>
+        <div class="modal-header pp-head">
+          <span class="pp-handle" aria-hidden="true"></span>
+          <div class="d-flex align-items-center w-100">
+            <h5 class="modal-title fw-bold" id="proofPickerModalLabel" style="font-size: 1rem;">
+              <%= t("citizen_portal.submission.proof.modal_title") %>
+            </h5>
+            <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="<%= t("citizen_portal.common.close") %>"></button>
+          </div>
         </div>
         <div class="modal-body p-3" style="background: var(--surface, #F4F6F9);">
 
+          <%# One list per group: the group name as a small label (no icon,
+              the rows carry one), each document a radio-style row %>
           <% proof_options.each do |group| %>
-            <div class="mb-3">
-              <div class="d-flex align-items-center gap-2 mb-2 px-1">
-                <i class="<%= group[:icon] %>" style="color: var(--primary); font-size: 0.95rem;"></i>
-                <span class="fw-bold text-uppercase"
-                      style="font-size: 0.7rem; letter-spacing: 0.5px; color: var(--ink-2, #334155);">
-                  <%= group[:group] %>
-                </span>
-              </div>
-              <div class="d-grid gap-2">
+            <div class="pp-group" role="radiogroup" aria-label="<%= group[:group] %>">
+              <div class="pp-group__label"><%= group[:group] %></div>
+              <div class="pp-list">
                 <% group[:items].each do |opt| %>
                   <% selected = opt[:value] == current_value %>
-                  <button type="button"
-                          class="btn text-start d-flex align-items-center gap-3 p-3"
-                          style="background: #fff;
-                                 border: 1px solid <%= selected ? 'var(--primary)' : 'var(--border, #E5E7E9)' %>;
-                                 border-radius: 0.75rem;
-                                 <%= 'box-shadow: 0 0 0 3px rgba(0, 32, 159, 0.08);' if selected %>"
+                  <button type="button" class="pp-row" role="radio" aria-checked="<%= selected %>"
                           data-action="click->proof-picker#pick"
-                          data-value="<%= opt[:value] %>"
-                          data-label="<%= opt[:label] %>"
-                          data-icon="<%= opt[:icon] %>">
-                    <span class="d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                          style="width: 40px; height: 40px; border-radius: 50%;
-                                 background: rgba(0, 32, 159, 0.08);">
-                      <i class="<%= opt[:icon] %>" style="color: var(--primary); font-size: 1.1rem;"></i>
+                          data-value="<%= opt[:value] %>" data-label="<%= opt[:label] %>" data-icon="<%= opt[:icon] %>">
+                    <i class="<%= opt[:icon] %> pp-row__icon" aria-hidden="true"></i>
+                    <span class="pp-row__text">
+                      <span class="pp-row__label"><%= opt[:label] %></span>
+                      <% if opt[:sub] %><span class="pp-row__sub"><%= opt[:sub] %></span><% end %>
                     </span>
-                    <span class="flex-grow-1">
-                      <span class="d-block fw-semibold text-dark" style="font-size: 0.9rem; line-height: 1.2;">
-                        <%= opt[:label] %>
-                      </span>
-                      <% if opt[:sub] %>
-                        <span class="d-block text-muted" style="font-size: 0.74rem; margin-top: 2px;">
-                          <%= opt[:sub] %>
-                        </span>
-                      <% end %>
-                    </span>
-                    <% if selected %>
-                      <i class="ri-checkbox-circle-fill" style="color: var(--primary); font-size: 1.2rem;"></i>
-                    <% end %>
+                    <span class="pp-row__radio" aria-hidden="true"></span>
                   </button>
                 <% end %>
               </div>
@@ -243,6 +205,39 @@
       </div>
     </div>
   </div>
+
+  <style>
+    .pp-trigger__change { display: none; font-size: 0.8rem; font-weight: 600; color: #00209F; }
+    .pp-trigger--selected { border-color: #00209F !important; background: #EEF2FF !important; }
+    .pp-trigger--selected .pp-trigger__change { display: inline; }
+    .pp-trigger--selected .pp-trigger__chevron { display: none; }
+    #proofPickerModal .modal-dialog { max-width: 520px; }
+    #proofPickerModal .pp-head { flex-direction: column; align-items: stretch; gap: 0.75rem; border-bottom: 1px solid var(--border, #E5E7E9); padding: 1rem 1rem 0.875rem; }
+    #proofPickerModal .pp-handle { display: none; }
+    /* Phones: a bottom sheet with the close button in thumb reach */
+    @media (max-width: 639.98px) {
+      #proofPickerModal .modal-dialog { margin: 0; max-width: none; min-height: 100%; display: flex; align-items: flex-end; }
+      #proofPickerModal .modal-content { border-radius: 1.25rem 1.25rem 0 0 !important; max-height: 85vh; }
+      #proofPickerModal .pp-handle { display: block; width: 40px; height: 4px; border-radius: 999px; background: #C5CBD3; margin: -0.25rem auto 0.25rem; }
+    }
+    #proofPickerModal .pp-group[hidden] { display: none; }
+    #proofPickerModal .pp-row[hidden] { display: none; }
+    #proofPickerModal .pp-group + .pp-group { margin-top: 1.25rem; }
+    #proofPickerModal .pp-group__label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #525D70); margin: 0 0 0.5rem 0.25rem; }
+    #proofPickerModal .pp-list { background: #fff; border: 1px solid var(--border, #E5E7E9); border-radius: 0.75rem; overflow: hidden; }
+    #proofPickerModal .pp-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 0.875rem; width: 100%; padding: 0.875rem 1rem; cursor: pointer; }
+    #proofPickerModal .pp-row + .pp-row { border-top: 1px solid var(--border, #E5E7E9); }
+    #proofPickerModal .pp-row:hover { background: var(--surface, #F4F6F9); }
+    #proofPickerModal .pp-row:focus-visible { outline: 2px solid #00209F; outline-offset: -2px; }
+    #proofPickerModal .pp-row[aria-checked="true"] { background: #EEF2FF; }
+    #proofPickerModal .pp-row__icon { font-size: 1.2rem; color: var(--muted, #525D70); flex-shrink: 0; }
+    #proofPickerModal .pp-row__text { flex: 1; min-width: 0; }
+    #proofPickerModal .pp-row__label { display: block; font-size: 0.9rem; font-weight: 500; color: var(--ink, #000C1F); line-height: 1.3; }
+    #proofPickerModal .pp-row__sub { display: block; font-size: 0.75rem; color: var(--muted, #525D70); margin-top: 2px; }
+    #proofPickerModal .pp-row__radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #C5CBD3; flex-shrink: 0; position: relative; }
+    #proofPickerModal .pp-row[aria-checked="true"] .pp-row__radio { border-color: #00209F; }
+    #proofPickerModal .pp-row[aria-checked="true"] .pp-row__radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #00209F; }
+  </style>
 </div>
 
 <div class="mb-3">
@@ -257,3 +252,4 @@
         },
         label_html: { class: "form-label fw-semibold" } %>
 </div>
+<% end %>

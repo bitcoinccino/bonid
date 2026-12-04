@@ -596,21 +596,24 @@
               </div>
 
               <div class="gs-step__body">
-                <h2 class="gs-step__title">
-                  <%= st[:title] %>
-                  <% if state == "done" %><span class="visually-hidden">(<%= t("citizen_portal.dashboard.get_started.done") %>)</span><% end %>
-                </h2>
-                <p class="gs-step__desc"><%= st[:desc] %></p>
-
-                <% if state == "current" %>
-                  <% if st[:num] == 2 && @is_diaspora %>
-                    <p class="gs-step__tag">
+                <%# Title on the left; "Demande diaspora" on the right of it %>
+                <div class="gs-step__head">
+                  <h2 class="gs-step__title">
+                    <%= st[:title] %>
+                    <% if state == "done" %><span class="visually-hidden">(<%= t("citizen_portal.dashboard.get_started.done") %>)</span><% end %>
+                  </h2>
+                  <% if state == "current" && st[:num] == 2 && @is_diaspora %>
+                    <span class="gs-step__tag">
                       <i class="ri-global-line" aria-hidden="true"></i> <%= t("citizen_portal.dashboard.get_started.diaspora_application") %>
                       <% if @residence_country && @residence_country != "HT" %>
                         <span>(<%= ISO3166::Country[@residence_country]&.translations&.dig(I18n.locale.to_s == "ht" ? "fr" : I18n.locale.to_s) || @residence_country %>)</span>
                       <% end %>
-                    </p>
+                    </span>
                   <% end %>
+                </div>
+                <p class="gs-step__desc"><%= st[:desc] %></p>
+
+                <% if state == "current" %>
 
                   <% Array(st[:items]).each do |req| %>
                     <div class="gs-row">
