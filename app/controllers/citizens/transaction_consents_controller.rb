@@ -33,13 +33,6 @@ module Citizens
                                   .includes(partner: { logo_attachment: :blob })
                                   .order(created_at: :asc)
 
-      # Recent completed transactions for "peace of mind" section
-      @recent_completed = @citizen.transaction_consents
-                                  .where.not(status: :pending)
-                                  .includes(partner: { logo_attachment: :blob })
-                                  .order(decided_at: :desc)
-                                  .limit(3)
-
       # Apply filter before pagination. No ?status= means Pending, the chip the
       # page shows as active (it used to list every status under "Pending").
       @current_filter = %w[pending approved denied expired].include?(params[:status]) ? params[:status] : "pending"
