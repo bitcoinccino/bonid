@@ -21,12 +21,16 @@ RSpec.describe "Card (Stripe) top-ups", type: :request do
   end
 
   describe "starting a top-up" do
-    before { sign_in admin, scope: :partner_admin }
+    before do
+      sign_in admin, scope: :partner_admin
+      allow(Stripe::Customer).to receive(:retrieve).and_return(Stripe::Customer.construct_from(id: "cus_123"))
+    end
 
     it "saves a pending order with the session id before sending the partner to Stripe" do
       allow(Stripe::Checkout::Session).to receive(:create) do |args|
         expect(args[:client_reference_id]).to be_present
-        expect(args[:success_url]).to end_with("?stripe_session={CHECKOUT_SESSION_ID}")
+        expect(args[:success_url]).to end_with("stripe_session={CHECKOUT_SESSION_ID}")
+        expect(args[:success_url].count("?")).to eq(1)
         product = args[:line_items].first[:price_data][:product_data]
         order = PartnerPayment.find(args[:client_reference_id]).order_id
         expect(product[:name]).to eq("BonID Prepaid Credits")
@@ -40,6 +44,33 @@ RSpec.describe "Card (Stripe) top-ups", type: :request do
       expect(partner.partner_payments.last).to have_attributes(stripe_session_id: "cs_test_abc", amount: BigDecimal("50"), currency: "USD")
       expect(response).to redirect_to("https://checkout.stripe.com/c/pay/cs_test_abc")
       expect(partner.reload.credit_balance).to eq(BigDecimal("10")) # nothing credited yet
+    end
+
+    it "makes a new Stripe customer when the saved one isn't in this Stripe account" do
+      allow(Stripe::Customer).to receive(:retrieve).with("cus_123")
+        .and_raise(Stripe::InvalidRequestError.new("No such customer: 'cus_123'", "id", code: "resource_missing"))
+      allow(Stripe::Customer).to receive(:create).and_return(Stripe::Customer.construct_from(id: "cus_new"))
+      allow(Stripe::Checkout::Session).to receive(:create) do |args|
+        expect(args[:customer]).to eq("cus_new")
+        Stripe::Checkout::Session.construct_from(id: "cs_test_new", url: "https://checkout.stripe.com/c/pay/cs_test_new")
+      end
+
+      post top_up_partner_portal_credits_path, params: { credits: 50, payment_method: "stripe" }
+
+      expect(partner.reload.stripe_customer_id).to eq("cus_new")
+      expect(response).to redirect_to("https://checkout.stripe.com/c/pay/cs_test_new")
+    end
+
+    it "keeps stripe_session readable when the page has ?lang=" do
+      allow(Stripe::Checkout::Session).to receive(:create) do |args|
+        uri = URI(args[:success_url].sub("{CHECKOUT_SESSION_ID}", "cs_x"))
+        expect(Rack::Utils.parse_query(uri.query)).to include("lang" => "en", "stripe_session" => "cs_x")
+        Stripe::Checkout::Session.construct_from(id: "cs_test_lang", url: "https://checkout.stripe.com/c/pay/cs_test_lang")
+      end
+
+      post top_up_partner_portal_credits_path(lang: "en"), params: { credits: 50, payment_method: "stripe" }
+
+      expect(response).to redirect_to("https://checkout.stripe.com/c/pay/cs_test_lang")
     end
 
     it "marks the order failed if Stripe refuses" do

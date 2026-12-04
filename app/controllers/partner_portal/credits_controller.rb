@@ -115,6 +115,12 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
       top_up_moncash(partner, credits, usd_amount)
     when "stripe"
       top_up_stripe(partner, credits, usd_amount)
+    when "stablecoin"
+      if PartnerPayment.stablecoin_enabled?
+        top_up_stripe(partner, credits, usd_amount, stablecoin: true)
+      else
+        redirect_to partner_portal_credits_path, alert: "Peman an stablecoin poko disponib."
+      end
     else
       redirect_to partner_portal_credits_path, alert: "Chwazi yon metòd peman (MonCash oswa Stripe)."
     end
@@ -221,8 +227,10 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
   # Card top-up. The pending order is saved BEFORE the redirect (so it shows
   # under Payments and the webhook can find it); credits are only added by
   # StripeTopUpFulfillment once Stripe reports the session paid.
-  def top_up_stripe(partner, credits, usd_amount)
-    stripe_customer_id = partner.stripe_customer_id || create_stripe_customer!(partner)
+  # stablecoin: true opens the same Checkout with USDC as the only method
+  # (Stripe settles it to the account in USD). Card otherwise.
+  def top_up_stripe(partner, credits, usd_amount, stablecoin: false)
+    stripe_customer_id = stripe_customer_for(partner)
 
     payment = PartnerPayment.create!(
       partner: partner,
@@ -232,12 +240,12 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
       status: "pending",
       payment_type: "top_up",
       metadata: { credits: credits, usd_amount: usd_amount, initiated_at: Time.current.iso8601,
-                  initiated_by: current_partner_admin&.id }
+                  initiated_by: current_partner_admin&.id, rail: (stablecoin ? "stablecoin" : "card") }
     )
 
     session = Stripe::Checkout::Session.create(
       customer: stripe_customer_id,
-      payment_method_types: [ "card" ],
+      payment_method_types: [ stablecoin ? "crypto" : "card" ],
       line_items: [ {
         price_data: {
           currency: "usd",
@@ -255,7 +263,7 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
       mode: "payment",
       client_reference_id: payment.id.to_s,
       # {CHECKOUT_SESSION_ID} must reach Stripe unescaped; it fills it in
-      success_url: "#{partner_portal_credits_url}?stripe_session={CHECKOUT_SESSION_ID}",
+      success_url: stripe_success_url,
       cancel_url: partner_portal_credits_url(cancel: true),
       metadata: { payment_id: payment.id, partner_id: partner.id, credits: credits, type: "credit_top_up" }
     )
@@ -266,6 +274,28 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
     payment&.fail!(reason: e.message)
     Rails.logger.error("[Credits#top_up_stripe] Stripe error: #{e.message}")
     redirect_to partner_portal_credits_path, alert: "Erè Stripe: #{e.message}"
+  end
+
+  # Where Stripe sends the partner back. {CHECKOUT_SESSION_ID} must reach
+  # Stripe unescaped, so it can't go through the URL helper, and the helper's
+  # URL may already have a query (?lang=en): add it with "&" then.
+  def stripe_success_url
+    base = partner_portal_credits_url
+    "#{base}#{base.include?('?') ? '&' : '?'}stripe_session={CHECKOUT_SESSION_ID}"
+  end
+
+  # The saved customer, or a new one if it's gone from this Stripe account
+  # (deleted, or the keys now point to a different account)
+  def stripe_customer_for(partner)
+    if partner.stripe_customer_id.present?
+      begin
+        customer = Stripe::Customer.retrieve(partner.stripe_customer_id)
+        return customer.id unless customer.respond_to?(:deleted) && customer.deleted
+      rescue Stripe::InvalidRequestError => e
+        raise unless e.code.to_s == "resource_missing"
+      end
+    end
+    create_stripe_customer!(partner)
   end
 
   def create_stripe_customer!(partner)

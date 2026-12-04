@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Credits a partner's wallet for a paid Stripe Checkout Session (card top-up).
+# Credits a partner's wallet for a paid Stripe Checkout Session (card or USDC top-up).
 # Called by the Stripe webhook (checkout.session.completed / async succeeded)
 # and, as a fallback, by the Credits page when the partner returns before the
 # webhook arrives. Safe to call any number of times for the same session:
@@ -34,7 +34,7 @@ class StripeTopUpFulfillment
         amount: credits,
         payment_method: "stripe",
         transaction_id: @session.id,
-        description: "+$#{'%.2f' % credits} Credits (Card)"
+        description: "+$#{'%.2f' % credits} Credits (#{payment.stablecoin? ? 'USDC' : 'Card'})"
       )
       rate = CurrencyRate.current(from: "USD", to: "HTG")&.effective_rate
       meta = (payment.metadata.is_a?(Hash) ? payment.metadata : {}).merge("exchange_rate" => rate&.to_s)

@@ -93,6 +93,9 @@
           <div class="cb-methods">
             <label class="cb-method"><input type="radio" name="cb_method" value="stripe" checked> <%= c.(:method_stripe) %></label>
             <label class="cb-method"><input type="radio" name="cb_method" value="moncash"> <%= c.(:method_moncash) %></label>
+            <% if PartnerPayment.stablecoin_enabled? %>
+              <label class="cb-method"><input type="radio" name="cb_method" value="stablecoin"> <%= c.(:method_stablecoin) %></label>
+            <% end %>
           </div>
         </fieldset>
 
@@ -233,7 +236,7 @@
                   <%# Only a completed payment added credits: "+" in green; pending/failed show the amount greyed %>
                   <td class="cb-num <%= payment.completed? ? 'cb-plus' : 'cb-muted' %>"><%= credits.present? ? "#{'+' if payment.completed?}#{money.(credits)}" : "—" %></td>
                   <td class="cb-num"><%= payment.formatted_amount %></td>
-                  <td><%= c.("method_#{payment.payment_method}", default: payment.payment_method.to_s.titleize) %></td>
+                  <td><%= c.("method_#{payment.method_key}", default: payment.payment_method.to_s.titleize) %></td>
                   <td><span class="cb-badge cb-badge--<%= { 'completed' => 'ok', 'pending' => 'wait', 'failed' => 'bad', 'refunded' => 'muted' }[payment.status] || 'muted' %>"><%= c.("status_#{payment.status}", default: payment.status.to_s.humanize) %></span></td>
                   <td class="cb-nowrap">
                     <% if payment.invoice %>

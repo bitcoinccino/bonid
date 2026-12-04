@@ -14,6 +14,23 @@ class PartnerPayment < ApplicationRecord
   PAYMENT_TYPES  = %w[top_up].freeze
   PAYMENT_METHODS = %w[moncash stripe].freeze
 
+  # USDC through Stripe Checkout (Stripe's stablecoin payments). Off until
+  # STRIPE_STABLECOIN_ENABLED=true and Stablecoins is on in the Stripe
+  # Dashboard. Recorded as payment_method "stripe" + metadata rail
+  # "stablecoin", so the webhook and fulfillment stay the same.
+  def self.stablecoin_enabled?
+    ActiveModel::Type::Boolean.new.cast(ENV.fetch("STRIPE_STABLECOIN_ENABLED", false))
+  end
+
+  # What the partner paid with: "stablecoin", "stripe" (card) or "moncash"
+  def method_key
+    stablecoin? ? "stablecoin" : payment_method
+  end
+
+  def stablecoin?
+    payment_method == "stripe" && metadata.is_a?(Hash) && metadata["rail"] == "stablecoin"
+  end
+
   validates :status, inclusion: { in: STATUSES }
   validates :payment_type, inclusion: { in: PAYMENT_TYPES }
   validates :payment_method, inclusion: { in: PAYMENT_METHODS }

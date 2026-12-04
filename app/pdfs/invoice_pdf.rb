@@ -124,7 +124,8 @@ class InvoicePdf < Prawn::Document
   end
 
   def payment_info
-    method = { "stripe" => "carte bancaire (Stripe)", "moncash" => "MonCash" }[@payment.payment_method] || @payment.payment_method
+    method = { "stripe" => "carte bancaire (Stripe)", "stablecoin" => "stablecoin USDC (Stripe)",
+               "moncash" => "MonCash" }[@payment.method_key] || @payment.payment_method
     paid = @payment.paid_at ? @payment.paid_at.in_time_zone.strftime("%d/%m/%Y") : "—"
     text "Payé le #{paid} par #{method}.", size: 9, color: INK
     text "Taux de change : #{rate_text}", size: 9, color: INK if @invoice.currency == "HTG" && @invoice.exchange_rate.present?
