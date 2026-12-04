@@ -3,9 +3,6 @@
 module PartnerPortal
   class BonidLookupsController < PartnerPortal::BaseController
     include PendingLookupGuard
-
-    before_action :authenticate_partner_admin!
-
     MAX_FAILED_LOOKUPS = 5
     REDIS_EXPIRY_TIME = 10.minutes
     PORTAL_LOOKUP_COST = CreditLedgerEntry::CREDIT_COSTS.fetch(CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT)

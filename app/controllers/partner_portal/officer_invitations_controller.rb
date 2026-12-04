@@ -1,5 +1,4 @@
 class PartnerPortal::OfficerInvitationsController < PartnerPortal::BaseController
-  before_action :authenticate_partner_admin!
   before_action :set_partner
 
   def new

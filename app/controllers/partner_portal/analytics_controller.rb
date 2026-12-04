@@ -1,7 +1,6 @@
 # app/controllers/partner_portal/analytics_controller.rb
 module PartnerPortal
   class AnalyticsController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
     before_action :set_partner
 
     # Tax tabs belong to the tax sectors only. "payments" reads every

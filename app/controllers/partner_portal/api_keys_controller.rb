@@ -2,8 +2,6 @@
 
 module PartnerPortal
   class ApiKeysController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
-
     # Developer console: getting-started checklist, credentials (dates, never
     # the stored hash), quick start, API health from the COMPLETE request log
     # (partner_api_logs), and a collapsed test console. Citizen consents live

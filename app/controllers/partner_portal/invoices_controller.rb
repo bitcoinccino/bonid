@@ -4,8 +4,6 @@ module PartnerPortal
   # A facture for one of this partner's completed top-ups: opens in the
   # browser's PDF viewer; ?download=1 saves it instead.
   class InvoicesController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
-
     # GET /partner_portal/invoices/:id(.pdf)
     def show
       invoice = @current_partner.invoices.find(params[:id])

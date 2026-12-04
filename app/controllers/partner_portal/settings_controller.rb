@@ -2,8 +2,6 @@
 
 module PartnerPortal
   class SettingsController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
-
     # GET /partner_portal/settings
     def index
       @partner = @current_partner
