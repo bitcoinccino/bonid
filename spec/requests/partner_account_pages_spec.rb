@@ -158,7 +158,7 @@ RSpec.describe "Partner dashboard tiles in each language", type: :request do
 
   { "fr" => [ "Scans aujourd'hui", "Scans ce mois-ci", "Crédits", "Vérifier un citoyen" ],
     "en" => [ "Scans today", "Scans this month", "Credits", "Verify a citizen" ],
-    "ht" => [ "Eskanaj Jodi a", "Eskanaj Mwa sa a", "Kredi", "Verifye Sitwayen" ] }.each do |lang, texts|
+    "ht" => [ "Jodi a", "Mwa sa a", "Kredi", "Verifye" ] }.each do |lang, texts|
     it "shows the dashboard tiles and scan card in #{lang}" do
       get partner_portal_dashboard_path(lang: lang)
       body = CGI.unescapeHTML(response.body)

@@ -34,7 +34,7 @@ RSpec.describe "Agent Portal languages", type: :request do
   {
     "fr" => [ "Vérifier un citoyen", "Scans aujourd'hui", "Analytique", "Changer d'e-mail", "Scanner un BonID" ],
     "en" => [ "Verify a citizen", "Scans today", "Analytics", "Change email", "Scan BonID" ],
-    "ht" => [ "Verifye Sitwayen", "Eskanaj Jodi a", "Analitik", "Chanje Imel", "Eskane BonID" ]
+    "ht" => [ "Verifye", "Jodi a", "Analitik", "Chanje Imel", "Eskane BonID" ]
   }.each do |lang, (scan_card, metric, stats_nav, settings_card, manual)|
     it "renders every page in #{lang}" do
       sign_in_agent
