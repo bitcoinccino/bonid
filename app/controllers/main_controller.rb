@@ -9,7 +9,7 @@ class MainController < ApplicationController
   # from seeing public pages like home/pricing/faq.
   #
   before_action :redirect_authenticated_user,
-                only: [ :home, :required_documents, :terms, :privacy, :pricing ]
+                only: [ :home, :terms, :privacy, :pricing ]
 
   def home
     @waitlist_signup = WaitlistSignup.new
@@ -68,7 +68,6 @@ class MainController < ApplicationController
   # Cards per sector in the full grouped list.
   SECTION_CARD_CAP = 6
 
-  def required_documents; end
   def terms; end
   def privacy; end
   def cookie_policy; end
