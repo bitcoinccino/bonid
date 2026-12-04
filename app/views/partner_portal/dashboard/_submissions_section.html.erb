@@ -1,42 +1,43 @@
 <%# Services paused for v1 (CITIZEN_SERVICES_ENABLED): nothing to show %>
 <% if services_enabled? %>
+<% ds = ->(key, **opts) { t("partner_portal.dashboard_subs.#{key}", **opts) } %>
 <%# Shared Submissions Section — embedded in every sector dashboard %>
 <%# 4 sections: 1) Pulse Metrics  2) Quick Actions  3) Category Tabs + Filters  4) Submissions Table %>
 
 <% if @sub_active_services&.any? || (@sub_category_counts && @sub_category_counts[:total] > 0) %>
-<section class="dash-submissions-section" aria-label="Soumisyon sitwayen">
+<section class="dash-submissions-section" aria-label="<%= ds.("aria_section") %>">
 
   <%# ================================================================ %>
   <%# 1. THE PULSE — Dynamic Metric Bar %>
   <%# ================================================================ %>
-  <div class="sub-pulse" role="region" aria-label="Metrik">
+  <div class="sub-pulse" role="region" aria-label="<%= ds.("aria_metrics") %>">
     <% if @sub_category == "application" && @sub_pulse %>
       <div class="sub-pulse-card sub-pulse-card--blue">
         <div class="sub-pulse-icon"><i class="ri-time-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:pending_review] %></span>
-          <span class="sub-pulse-label">Ap Tann Revizyon</span>
+          <span class="sub-pulse-label"><%= ds.("pending_review") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--green">
         <div class="sub-pulse-icon"><i class="ri-check-double-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:approved_today] %></span>
-          <span class="sub-pulse-label">Apwouve Jodi a</span>
+          <span class="sub-pulse-label"><%= ds.("approved_today") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--red">
         <div class="sub-pulse-icon"><i class="ri-close-circle-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:rejected] %></span>
-          <span class="sub-pulse-label">Rejte</span>
+          <span class="sub-pulse-label"><%= ds.("rejected") %></span>
         </div>
       </div>
       <div class="sub-pulse-card">
         <div class="sub-pulse-icon"><i class="ri-file-list-3-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:total] %></span>
-          <span class="sub-pulse-label">Total</span>
+          <span class="sub-pulse-label"><%= ds.("total") %></span>
         </div>
       </div>
 
@@ -45,21 +46,21 @@
         <div class="sub-pulse-icon"><i class="ri-money-dollar-circle-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= (@sub_pulse[:total_revenue].to_f / 100).round(0).to_s.reverse.gsub(/(\d{3})(?=\d)/, '\1,').reverse %></span>
-          <span class="sub-pulse-label">Revni (<%= @sub_pulse[:currency] %>)</span>
+          <span class="sub-pulse-label"><%= ds.("revenue", currency: @sub_pulse[:currency]) %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--blue">
         <div class="sub-pulse-icon"><i class="ri-ticket-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:tickets_sold] %></span>
-          <span class="sub-pulse-label">Tikè Vann</span>
+          <span class="sub-pulse-label"><%= ds.("tickets_sold") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--teal">
         <div class="sub-pulse-icon"><i class="ri-user-follow-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:checked_in] %></span>
-          <span class="sub-pulse-label">Tcheke</span>
+          <span class="sub-pulse-label"><%= ds.("checked_in") %></span>
         </div>
       </div>
 
@@ -68,28 +69,28 @@
         <div class="sub-pulse-icon"><i class="ri-calendar-todo-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:today_booked] %></span>
-          <span class="sub-pulse-label">Jodi a</span>
+          <span class="sub-pulse-label"><%= ds.("today") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--blue">
         <div class="sub-pulse-icon"><i class="ri-calendar-check-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:upcoming] %></span>
-          <span class="sub-pulse-label">Ap Vini</span>
+          <span class="sub-pulse-label"><%= ds.("upcoming") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--green">
         <div class="sub-pulse-icon"><i class="ri-user-follow-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:checked_in] %></span>
-          <span class="sub-pulse-label">Rive</span>
+          <span class="sub-pulse-label"><%= ds.("arrived") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--red">
         <div class="sub-pulse-icon"><i class="ri-user-unfollow-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:no_show] %></span>
-          <span class="sub-pulse-label">Pa Rive</span>
+          <span class="sub-pulse-label"><%= ds.("no_show") %></span>
         </div>
       </div>
 
@@ -98,21 +99,21 @@
         <div class="sub-pulse-icon"><i class="ri-questionnaire-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:total_responses] %></span>
-          <span class="sub-pulse-label">Repons Total</span>
+          <span class="sub-pulse-label"><%= ds.("responses_total") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--blue">
         <div class="sub-pulse-icon"><i class="ri-calendar-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:this_week] %></span>
-          <span class="sub-pulse-label">Semèn sa a</span>
+          <span class="sub-pulse-label"><%= ds.("this_week") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--green">
         <div class="sub-pulse-icon"><i class="ri-pie-chart-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:completion_rate] %>%</span>
-          <span class="sub-pulse-label">To Konplesyon</span>
+          <span class="sub-pulse-label"><%= ds.("completion_rate") %></span>
         </div>
       </div>
 
@@ -122,28 +123,28 @@
         <div class="sub-pulse-icon"><i class="ri-inbox-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:total] %></span>
-          <span class="sub-pulse-label">Total Soumisyon</span>
+          <span class="sub-pulse-label"><%= ds.("submissions_total") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--green">
         <div class="sub-pulse-icon"><i class="ri-calendar-check-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:today] %></span>
-          <span class="sub-pulse-label">Jodi a</span>
+          <span class="sub-pulse-label"><%= ds.("today") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--amber">
         <div class="sub-pulse-icon"><i class="ri-time-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:pending] %></span>
-          <span class="sub-pulse-label">Annatant</span>
+          <span class="sub-pulse-label"><%= ds.("pending") %></span>
         </div>
       </div>
       <div class="sub-pulse-card sub-pulse-card--teal">
         <div class="sub-pulse-icon"><i class="ri-check-double-line"></i></div>
         <div class="sub-pulse-info">
           <span class="sub-pulse-num"><%= @sub_pulse[:approved] %></span>
-          <span class="sub-pulse-label">Apwouve</span>
+          <span class="sub-pulse-label"><%= ds.("approved") %></span>
         </div>
       </div>
     <% end %>
@@ -160,14 +161,14 @@
   <% if services_to_show.any? %>
     <%
       cat_config = {
-        "application" => { color: "blue",   icon: "ri-file-list-3-line",      cta: "Jere",   cta_icon: "ri-settings-3-line" },
-        "transaction" => { color: "green",  icon: "ri-exchange-dollar-line",  cta: "Achte",  cta_icon: "ri-shopping-cart-line" },
-        "appointment" => { color: "amber",  icon: "ri-calendar-check-line",   cta: "Pran",   cta_icon: "ri-calendar-line" },
-        "survey"      => { color: "purple", icon: "ri-questionnaire-line",    cta: "Ranpli", cta_icon: "ri-edit-line" }
+        "application" => { color: "blue",   icon: "ri-file-list-3-line",      cta: ds.("cta.application"),   cta_icon: "ri-settings-3-line" },
+        "transaction" => { color: "green",  icon: "ri-exchange-dollar-line",  cta: ds.("cta.transaction"),  cta_icon: "ri-shopping-cart-line" },
+        "appointment" => { color: "amber",  icon: "ri-calendar-check-line",   cta: ds.("cta.appointment"),   cta_icon: "ri-calendar-line" },
+        "survey"      => { color: "purple", icon: "ri-questionnaire-line",    cta: ds.("cta.survey"), cta_icon: "ri-edit-line" }
       }
     %>
     <div class="sub-services-header">
-      <h3 class="sub-services-title"><i class="ri-apps-2-line me-2"></i>Aksyon Rapid</h3>
+      <h3 class="sub-services-title"><i class="ri-apps-2-line me-2"></i><%= ds.("quick_actions") %></h3>
     </div>
     <div class="sub-service-cards">
       <% services_to_show.first(6).each do |service| %>
@@ -203,7 +204,7 @@
   <%# ================================================================ %>
   <% if @sub_category_counts && @sub_category_counts[:total] > 0 %>
     <div class="sub-list-header">
-      <h3 class="sub-list-title"><i class="ri-list-check-2 me-2"></i>Lis Soumisyon</h3>
+      <h3 class="sub-list-title"><i class="ri-list-check-2 me-2"></i><%= ds.("list_title") %></h3>
       <% if @sub_category == "survey" || @sub_category == "transaction" %>
         <%= link_to export_partner_portal_submissions_path(category: @sub_category),
             class: "dash-btn dash-btn--outline dash-btn--sm", data: { turbo: false } do %>
@@ -217,14 +218,14 @@
       <%= link_to partner_portal_dashboard_path,
           class: "sub-cat-tab #{'sub-cat-tab--active' unless @sub_category.present?}" do %>
         <i class="ri-inbox-line"></i>
-        <span>Tout</span>
+        <span><%= ds.("all") %></span>
         <span class="sub-cat-count"><%= @sub_category_counts[:total] %></span>
       <% end %>
       <% if @sub_category_counts[:application] > 0 %>
         <%= link_to partner_portal_dashboard_path(category: "application"),
             class: "sub-cat-tab sub-cat-tab--application #{'sub-cat-tab--active' if @sub_category == 'application'}" do %>
           <i class="ri-file-list-3-line"></i>
-          <span>Aplikasyon</span>
+          <span><%= ds.("category.application") %></span>
           <span class="sub-cat-count"><%= @sub_category_counts[:application] %></span>
         <% end %>
       <% end %>
@@ -232,7 +233,7 @@
         <%= link_to partner_portal_dashboard_path(category: "transaction"),
             class: "sub-cat-tab sub-cat-tab--transaction #{'sub-cat-tab--active' if @sub_category == 'transaction'}" do %>
           <i class="ri-exchange-dollar-line"></i>
-          <span>Tranzaksyon</span>
+          <span><%= ds.("category.transaction") %></span>
           <span class="sub-cat-count"><%= @sub_category_counts[:transaction] %></span>
         <% end %>
       <% end %>
@@ -240,7 +241,7 @@
         <%= link_to partner_portal_dashboard_path(category: "appointment"),
             class: "sub-cat-tab sub-cat-tab--appointment #{'sub-cat-tab--active' if @sub_category == 'appointment'}" do %>
           <i class="ri-calendar-check-line"></i>
-          <span>Randevou</span>
+          <span><%= ds.("category.appointment") %></span>
           <span class="sub-cat-count"><%= @sub_category_counts[:appointment] %></span>
         <% end %>
       <% end %>
@@ -248,7 +249,7 @@
         <%= link_to partner_portal_dashboard_path(category: "survey"),
             class: "sub-cat-tab sub-cat-tab--survey #{'sub-cat-tab--active' if @sub_category == 'survey'}" do %>
           <i class="ri-questionnaire-line"></i>
-          <span>Sondaj</span>
+          <span><%= ds.("category.survey") %></span>
           <span class="sub-cat-count"><%= @sub_category_counts[:survey] %></span>
         <% end %>
       <% end %>
@@ -281,7 +282,7 @@
     <%# ── Status Filter + Search + Date Range ── %>
     <% unless @sub_category == "survey" %>
       <div class="sub-tabs">
-        <%= link_to "Tout (#{@sub_status_counts.values.sum})",
+        <%= link_to ds.("all_count", count: @sub_status_counts.values.sum),
             partner_portal_dashboard_path(category: @sub_category),
             class: "sub-tab #{'sub-tab--active' unless params[:sub_status].present?}" %>
         <% statuses = case @sub_category
@@ -290,7 +291,7 @@
              else %w[submitted under_review approved rejected]
            end %>
         <% statuses.each do |st| %>
-          <% label = { "submitted" => "Soumèt", "under_review" => "Ap Revize", "approved" => "Apwouve", "rejected" => "Rejte" }[st] %>
+          <% label = ds.("status.#{st}") %>
           <% count = @sub_status_counts[st] || 0 %>
           <%= link_to "#{label} (#{count})",
               partner_portal_dashboard_path(sub_status: st, category: @sub_category),
@@ -307,24 +308,24 @@
         <div class="sub-filter-row">
           <div class="sub-filter-field sub-filter-field--search">
             <i class="ri-search-line"></i>
-            <%= text_field_tag :sub_q, params[:sub_q], placeholder: "Chache pa kòd, non sitwayen...", class: "sub-filter-input" %>
+            <%= text_field_tag :sub_q, params[:sub_q], placeholder: ds.("search_placeholder"), class: "sub-filter-input" %>
           </div>
           <div class="sub-filter-field">
             <%= select_tag :service_id,
                 options_for_select(
-                  [["Tout Sèvis", ""]] + @sub_services.select { |s| @sub_category.blank? || s.service_category == @sub_category }.map { |s| [s.name, s.id] },
+                  [[ds.("all_services"), ""]] + @sub_services.select { |s| @sub_category.blank? || s.service_category == @sub_category }.map { |s| [s.name, s.id] },
                   params[:service_id]
                 ), class: "sub-filter-select" %>
           </div>
           <div class="sub-filter-field sub-filter-field--date">
             <i class="ri-calendar-line"></i>
-            <%= date_field_tag :date_from, params[:date_from], class: "sub-filter-date", placeholder: "Depi" %>
+            <%= date_field_tag :date_from, params[:date_from], class: "sub-filter-date", placeholder: ds.("date_from") %>
           </div>
           <div class="sub-filter-field sub-filter-field--date">
             <i class="ri-calendar-line"></i>
-            <%= date_field_tag :date_to, params[:date_to], class: "sub-filter-date", placeholder: "Jiska" %>
+            <%= date_field_tag :date_to, params[:date_to], class: "sub-filter-date", placeholder: ds.("date_to") %>
           </div>
-          <%= submit_tag "Filtre", class: "sub-filter-btn" %>
+          <%= submit_tag ds.("filter"), class: "sub-filter-btn" %>
           <% if params[:sub_q].present? || params[:service_id].present? || params[:date_from].present? || params[:date_to].present? %>
             <%= link_to partner_portal_dashboard_path(category: @sub_category), class: "sub-filter-clear" do %>
               <i class="ri-close-line"></i>
@@ -341,29 +342,29 @@
           <table class="dash-table">
             <thead>
               <tr>
-                <th>Kòd</th>
+                <th><%= ds.("th.code") %></th>
                 <% if @sub_category != "survey" %>
-                  <th>Sitwayen</th>
+                  <th><%= ds.("th.citizen") %></th>
                 <% end %>
-                <th>Sèvis</th>
+                <th><%= ds.("th.service") %></th>
                 <% if @sub_category == "transaction" %>
-                  <th>Montan</th>
-                  <th>Peman</th>
-                  <th>Tcheke</th>
+                  <th><%= ds.("th.amount") %></th>
+                  <th><%= ds.("th.payment") %></th>
+                  <th><%= ds.("th.checked_in") %></th>
                 <% elsif @sub_category == "appointment" %>
-                  <th>Dat Randevou</th>
-                  <th>Lè</th>
-                  <th>Rive</th>
+                  <th><%= ds.("th.appointment_date") %></th>
+                  <th><%= ds.("th.time") %></th>
+                  <th><%= ds.("th.arrived") %></th>
                 <% elsif @sub_category == "application" %>
-                  <th>Estati</th>
-                  <th>Revizyonè</th>
+                  <th><%= ds.("th.status") %></th>
+                  <th><%= ds.("th.reviewer") %></th>
                 <% elsif @sub_category == "survey" %>
-                  <th>Dat Soumèt</th>
+                  <th><%= ds.("th.submitted_on") %></th>
                 <% else %>
-                  <th>Estati</th>
-                  <th>Pri</th>
+                  <th><%= ds.("th.status") %></th>
+                  <th><%= ds.("th.price") %></th>
                 <% end %>
-                <th>Dat</th>
+                <th><%= ds.("th.date") %></th>
                 <th></th>
               </tr>
             </thead>
@@ -386,9 +387,9 @@
                     <% unless @sub_category.present? %>
                       <% scat = sub.partner_schema.service_category %>
                       <% cat_colors = { "application" => "info", "transaction" => "success", "appointment" => "warning", "survey" => "muted" } %>
-                      <% cat_labels = { "application" => "App", "transaction" => "Txn", "appointment" => "Rdv", "survey" => "Snd" } %>
+                      
                       <span class="dash-badge dash-badge--<%= cat_colors[scat] || 'muted' %>" style="font-size:0.58rem;padding:2px 6px;margin-left:4px;">
-                        <%= cat_labels[scat] || scat %>
+                        <%= ds.("category_short.#{scat}", default: scat.to_s) %>
                       </span>
                     <% end %>
                   </td>
@@ -397,16 +398,16 @@
                     <td><strong><%= sub.price_display %></strong></td>
                     <td>
                       <% if sub.total_price_cents.to_i > 0 %>
-                        <span class="dash-badge dash-badge--success">Peye</span>
+                        <span class="dash-badge dash-badge--success"><%= ds.("badge.paid") %></span>
                       <% else %>
-                        <span class="dash-badge dash-badge--muted">Gratis</span>
+                        <span class="dash-badge dash-badge--muted"><%= ds.("badge.free") %></span>
                       <% end %>
                     </td>
                     <td>
                       <% if sub.checked_in_at.present? %>
-                        <span class="dash-badge dash-badge--success"><i class="ri-check-line"></i> Wi</span>
+                        <span class="dash-badge dash-badge--success"><i class="ri-check-line"></i> <%= ds.("badge.yes") %></span>
                       <% else %>
-                        <span class="dash-badge dash-badge--muted">Non</span>
+                        <span class="dash-badge dash-badge--muted"><%= ds.("badge.no") %></span>
                       <% end %>
                     </td>
 
@@ -425,9 +426,9 @@
                     </td>
                     <td>
                       <% if sub.checked_in_at.present? %>
-                        <span class="dash-badge dash-badge--success"><i class="ri-check-line"></i> Rive</span>
+                        <span class="dash-badge dash-badge--success"><i class="ri-check-line"></i> <%= ds.("badge.arrived") %></span>
                       <% else %>
-                        <span class="dash-badge dash-badge--muted">Ap tann</span>
+                        <span class="dash-badge dash-badge--muted"><%= ds.("badge.waiting") %></span>
                       <% end %>
                     </td>
 
@@ -476,19 +477,19 @@
             <% case @sub_category
                when "transaction" %>
               <i class="ri-exchange-dollar-line"></i>
-              <p>Pa gen tranzaksyon pou moman sa a.</p>
+              <p><%= ds.("empty.transaction") %></p>
             <% when "appointment" %>
               <i class="ri-calendar-check-line"></i>
-              <p>Pa gen randevou pou moman sa a.</p>
+              <p><%= ds.("empty.appointment") %></p>
             <% when "survey" %>
               <i class="ri-questionnaire-line"></i>
-              <p>Pa gen repons sondaj pou moman sa a.</p>
+              <p><%= ds.("empty.survey") %></p>
             <% when "application" %>
               <i class="ri-file-list-3-line"></i>
-              <p>Pa gen aplikasyon pou moman sa a.</p>
+              <p><%= ds.("empty.application") %></p>
             <% else %>
               <i class="ri-inbox-line"></i>
-              <p>Pa gen soumisyon pou moman sa a.</p>
+              <p><%= ds.("empty.default") %></p>
             <% end %>
           </div>
         <% end %>
@@ -552,7 +553,7 @@
     font-size: 0.7rem; color: #94A3B8; font-weight: 500;
   }
 
-  /* ── Service Cards (Aksyon Rapid) ── */
+  /* ── Service cards (quick actions) ── */
   .sub-services-header {
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 14px;
