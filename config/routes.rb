@@ -311,6 +311,7 @@ end
     resources :dashboards, only: [] do
       collection do
         get :charts
+        get :demographics, defaults: { format: :csv }
       end
     end
 
@@ -1436,14 +1437,6 @@ end
 #     get  "dashboards/index", to: "dashboards#index", as: :dashboard
 
 #     # Dashboard Exports
-#     get "dashboards/export_users_csv",          to: "dashboards#export_users_csv"
-#     get "dashboards/export_users_pdf",          to: "dashboards#export_users_pdf"
-#     get "dashboards/export_officers_csv",       to: "dashboards#export_officers_csv"
-#     get "dashboards/export_officers_pdf",       to: "dashboards#export_officers_pdf"
-#     get "dashboards/export_partners_csv",       to: "dashboards#export_partners_csv"
-#     get "dashboards/export_partners_pdf",       to: "dashboards#export_partners_pdf"
-#     get "dashboards/export_verifications_csv",  to: "dashboards#export_verifications_csv"
-#     get "dashboards/export_verifications_pdf",  to: "dashboards#export_verifications_pdf"
 
 #     resources :partners do
 #       member do
@@ -1977,17 +1970,9 @@ end
 #         get "dashboards/index", to: "dashboards#index", as: :dashboard
 
 #         # === Dashboard Export Routes ===
-#         get "dashboards/export_users_csv",          to: "dashboards#export_users_csv"
-#         get "dashboards/export_users_pdf",          to: "dashboards#export_users_pdf"
 
-#         get "dashboards/export_officers_csv",       to: "dashboards#export_officers_csv"
-#         get "dashboards/export_officers_pdf",       to: "dashboards#export_officers_pdf"
 
-#         get "dashboards/export_partners_csv",       to: "dashboards#export_partners_csv"
-#         get "dashboards/export_partners_pdf",       to: "dashboards#export_partners_pdf"
 
-#         get "dashboards/export_verifications_csv",  to: "dashboards#export_verifications_csv"
-#         get "dashboards/export_verifications_pdf",  to: "dashboards#export_verifications_pdf"
 #       end
 
 

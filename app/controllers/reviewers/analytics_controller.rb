@@ -68,12 +68,9 @@ module Reviewers
 
       @gender_breakdown = submitters.group(:sex).count.transform_keys { |k| k.presence || "Non Espesifye" }
 
-      @age_groups = {
-        "Mwens ke 18"  => submitters.where("dob > ?", 18.years.ago).count,
-        "18–35"        => submitters.where(dob: 35.years.ago..18.years.ago).count,
-        "36–65"        => submitters.where(dob: 65.years.ago..35.years.ago).count,
-        "Plis ke 65"   => submitters.where("dob < ?", 65.years.ago).count
-      }
+      # Same brackets as the admin dashboard (CitizenDemographics)
+      @age_groups = CitizenDemographics.age_bracket_counts(submitters)
+        .transform_keys { |b| { "under_18" => "Mwens ke 18", "18_20" => "18–20", "21_64" => "21–64", "65_plus" => "65 ak plis" }[b] }
 
       # ── Geographic distribution ──
       @by_department = submitters
