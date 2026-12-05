@@ -51,167 +51,36 @@ class Admin::IdentitySubmissionsController < Admin::ApplicationController
   end
 
   # ---------------------------------------------------------------------------
-  # UPDATE (manual approve/reject)
+  # DECISIONS — all through SubmissionReview, the rulebook reviewers use too
+  # (fraud-flag override, one email per decision, who decided)
   # ---------------------------------------------------------------------------
+
+  # The page's Approve / Reject buttons and the override modal post here
   def update
     if params[:approve] == "true"
       authorize @submission, :approve?
-      if approve_submission!(@submission)
-        UserMailer.bonid_approved(@submission.user, @submission).deliver_later
-        redirect_to admin_identity_submission_path(@submission.uuid), notice: "Submission approved."
-      else
-        redirect_to admin_identity_submission_path(@submission.uuid), alert: "Approval failed. Ensure all required files including signature are present."
-      end
-
+      approve_decision
     elsif params[:reject] == "true"
       authorize @submission, :reject?
-
-      unless rejection_params[:rejection_reason].present? || rejection_params[:other_reason].present?
-        return redirect_to admin_identity_submission_path(@submission.uuid), alert: "Please select or provide a rejection reason."
-      end
-
-      if @submission.update(
-        status: :rejected,
-        rejection_reason: rejection_params[:rejection_reason],
-        other_reason:     rejection_params[:other_reason]
-      )
-        UserMailer.bonid_rejected(@submission.user, @submission).deliver_later
-        redirect_to admin_identity_submission_path(@submission.uuid), notice: "Submission rejected."
-      else
-        redirect_to admin_identity_submission_path(@submission.uuid), alert: "Rejection failed."
-      end
-
+      back review.reject!(reason: rejection_params[:rejection_reason], other: rejection_params[:other_reason])
     else
       redirect_to admin_identity_submission_path(@submission.uuid), alert: "Unknown update action."
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # APPROVAL / BIN ACTIONS
-  # ---------------------------------------------------------------------------
   def approve
     authorize @submission, :approve?
-
-    unless @submission.signature.attached?
-      redirect_to admin_identity_submission_path(@submission.uuid),
-                  alert: "Cannot approve submission without a signature."
-      return
-    end
-
-    # ── Security Safety Lock: require override justification for flagged submissions ──
-    face_dedup = @submission.metadata&.dig("face_dedup")
-    face_match = @submission.face_match_result
-    has_fraud_flag = (face_dedup.present? && face_dedup["duplicate"] == true) ||
-                     (face_match.present? && face_match["status"] == "no_match")
-
-    if has_fraud_flag && params[:security_override] != "true"
-      redirect_to admin_identity_submission_path(@submission.uuid),
-                  alert: "This submission has security flags. Use the override modal to approve."
-      return
-    end
-
-    if has_fraud_flag && !OverrideReasons.valid?(params[:override_reason])
-      redirect_to admin_identity_submission_path(@submission.uuid),
-                  alert: "Override justification is required to approve a flagged submission."
-      return
-
-    elsif has_fraud_flag && params[:override_reason] == "other" && params[:override_notes].blank?
-      redirect_to admin_identity_submission_path(@submission.uuid),
-                  alert: "Please provide additional details when selecting 'Other' as override reason."
-      return
-    end
-
-    approver = current_admin_user || (current_user if current_user&.reviewer?)
-
-    # Store override metadata if this was a security override
-    if has_fraud_flag && params[:security_override] == "true"
-      override_data = @submission.metadata || {}
-      override_data["security_override"] = {
-        "approved_by"     => approver&.email || approver&.id,
-        "approver_type"   => approver.class.name,
-        "override_reason" => params[:override_reason],
-        "override_notes"  => params[:override_notes],
-        "overridden_at"   => Time.current.iso8601,
-        "flags_overridden" => {
-          "face_dedup"  => face_dedup.present? && face_dedup["duplicate"] == true,
-          "face_1to1"   => face_match.present? && face_match["status"] == "no_match"
-        }
-      }
-      @submission.metadata = override_data
-    end
-
-    @submission.update!(
-      status:              :approved,
-      verified_at:          Time.current,
-      expires_at:           1.year.from_now,
-      verification_token:   SecureRandom.hex(20),
-      qr_png_base64:        nil,
-      reviewer:             (approver if approver.is_a?(User)),
-      reviewed_by_admin:    (approver if approver.is_a?(AdminUser))
-    )
-
-    @submission.regenerate_combined_qr! if @submission.respond_to?(:regenerate_combined_qr!)
-
-    begin
-      UserMailer.bonid_approved(@submission.user, @submission).deliver_later
-    rescue => e
-      Rails.logger.error "[MAILER ERROR] Failed to send approval email: #{e.message}"
-    end
-
-    respond_to do |format|
-      format.html do
-        redirect_to admin_identity_submission_path(@submission.uuid),
-                    notice: "✅ Submission approved and BonID issued by #{approver&.email || 'System'}."
-      end
-      format.turbo_stream
-    end
-
-  rescue => e
-    Rails.logger.error "Approval failed: #{e.message}"
-    respond_to do |format|
-      format.html { redirect_to admin_identity_submission_path(@submission.uuid), alert: "❌ Approval failed: #{e.message}" }
-      format.turbo_stream
-    end
+    approve_decision
   end
 
   def approve_bin
     authorize @submission, :approve?
-    if @submission.status_approved? || @submission.status_rejected?
-      redirect_to admin_identity_submission_path(@submission.uuid), alert: "This submission is already finalized."
-    else
-      @submission.update!(staged_for: :bonbin)
-      redirect_to admin_identity_submission_path(@submission.uuid), notice: "Submission added to BonBin for future approval."
-    end
+    back review.stage!(:bonbin)
   end
 
   def reject_bin
     authorize @submission, :reject?
-
-    if @submission.status_approved? || @submission.status_rejected?
-      redirect_to admin_identity_submission_path(@submission.uuid), alert: "This submission is already finalized."
-    elsif rejection_params[:rejection_reason].blank?
-      respond_to do |format|
-        format.html do
-          flash.now[:alert] = "Please select a rejection reason."
-          render turbo_stream: turbo_stream.replace(
-            "modal-body",
-            partial: "admin/identity_submissions/modals/bad_bin_modal",
-            locals:  { submission: @submission }
-          )
-        end
-      end
-    else
-      if @submission.update!(
-        staged_for:      :badbin,
-        rejection_reason: rejection_params[:rejection_reason],
-        other_reason:     rejection_params[:other_reason]
-      )
-        UserMailer.bonid_rejected(@submission.user, @submission).deliver_later
-        redirect_to admin_identity_submission_path(@submission.uuid), notice: "Submission added to BadBin for future rejection."
-      else
-        redirect_to admin_identity_submission_path(@submission.uuid), alert: "Failed to move submission to BadBin."
-      end
-    end
+    back review.stage!(:badbin, reason: rejection_params[:rejection_reason], other: rejection_params[:other_reason])
   end
 
   # ---------------------------------------------------------------------------
@@ -231,45 +100,13 @@ class Admin::IdentitySubmissionsController < Admin::ApplicationController
 
   def approve_reset
     authorize @submission, :reset?
-
-    if @submission.reset_requested_at.present?
-      @submission.update!(
-        verification_token: SecureRandom.hex(40),
-        verified_at:         Time.current,
-        expires_at:          1.year.from_now,
-        reset_requested_at:  nil,
-        reset_request_status: :approved,
-        status:              :approved,
-        reissued_at:         Time.current,
-        reviewed_by_admin:   current_admin_user
-      )
-      UserMailer.bonid_reset_approved(@submission.user, @submission).deliver_later
-      redirect_to admin_identity_submission_path(@submission.uuid), notice: "Reset approved and BonID reissued."
-    else
-      redirect_to admin_identity_submission_path(@submission.uuid), alert: "No reset request to approve."
-    end
+    back review.approve_reset!
   end
 
   def reject_reset
     authorize @submission, :reset?
-
-    if reset_rejection_params[:reset_rejection_reason].blank? &&
-       reset_rejection_params[:reset_other_reason].blank?
-      return redirect_to admin_identity_submission_path(@submission.uuid), alert: "Please select or provide a rejection reason."
-    end
-
-    if @submission.reset_requested_at.present?
-      @submission.update!(
-        reset_rejection_reason:  reset_rejection_params[:reset_rejection_reason],
-        reset_other_reason:      reset_rejection_params[:reset_other_reason],
-        reset_request_status:    :rejected,
-        reviewed_by_admin:       current_admin_user
-      )
-      UserMailer.bonid_reset_rejected(@submission.user, @submission).deliver_later
-      redirect_to admin_identity_submission_path(@submission.uuid), notice: "Reset request rejected."
-    else
-      redirect_to admin_identity_submission_path(@submission.uuid), alert: "No reset request to reject."
-    end
+    back review.reject_reset!(reason: reset_rejection_params[:reset_rejection_reason],
+                              other: reset_rejection_params[:reset_other_reason])
   end
 
   # ---------------------------------------------------------------------------
@@ -285,19 +122,13 @@ class Admin::IdentitySubmissionsController < Admin::ApplicationController
       return redirect_to(admin_identity_submissions_path, alert: "Please select at least one BonBin submission.") if ids.empty?
 
       approved, failed = [], []
-      submissions = IdentitySubmission.where(uuid: ids, staged_for: :bonbin)
-
-      submissions.find_each do |submission|
-        if approve_submission!(submission)
-          approved << submission.id
-          UserMailer.bonid_approved(submission.user, submission).deliver_later
-        else
-          failed << submission.id
-        end
+      IdentitySubmission.where(uuid: ids, staged_for: :bonbin).find_each do |submission|
+        result = SubmissionReview.new(submission, by: current_admin_user).approve!
+        result.ok? ? approved << submission.id : failed << "#{submission.id} (#{result.message})"
       end
 
       flash[:notice] = "#{approved.size} BonBin submission(s) approved." if approved.any?
-      flash[:alert]  = "Failed to approve #{failed.size} submission(s): #{failed.join(', ')}" if failed.any?
+      flash[:alert]  = "Not approved: #{failed.join('; ')}" if failed.any?
       redirect_to admin_identity_submissions_path
 
     when "reject_bin"
@@ -308,14 +139,16 @@ class Admin::IdentitySubmissionsController < Admin::ApplicationController
 
       return redirect_to(admin_identity_submissions_path, alert: "No BadBin submissions found to reject.") if submissions.none?
 
-      rejected = []
+      rejected, failed = [], []
       submissions.find_each do |submission|
-        submission.update!(status: :rejected, staged_for: nil, reviewed_by_admin: current_admin_user)
-        UserMailer.bonid_rejected(submission.user, submission).deliver_later
-        rejected << submission.id
+        # The reason chosen when it was staged; the citizen's one rejection email goes out now
+        result = SubmissionReview.new(submission, by: current_admin_user)
+                                 .reject!(reason: submission.rejection_reason, other: submission.other_reason)
+        result.ok? ? rejected << submission.id : failed << "#{submission.id} (#{result.message})"
       end
 
-      flash[:notice] = "#{rejected.size} BadBin submission(s) rejected."
+      flash[:notice] = "#{rejected.size} BadBin submission(s) rejected." if rejected.any?
+      flash[:alert]  = "Not rejected: #{failed.join('; ')}" if failed.any?
       redirect_to admin_identity_submissions_path
 
     else
@@ -430,53 +263,16 @@ class Admin::IdentitySubmissionsController < Admin::ApplicationController
   # ---------------------------------------------------------------------------
   private
 
-  def approve_submission!(submission)
-    unless submission.signature.attached?
-      flash[:alert] = "Cannot approve submission without a signature."
-      return false
-    end
+  def review = (@review ||= SubmissionReview.new(@submission, by: current_admin_user))
 
-    approver = current_admin_user || (current_user if current_user&.reviewer?)
-
-    ActiveRecord::Base.transaction do
-      # === Update submission core status ===
-      submission.update!(
-        status:            :approved,
-        verified_at:       Time.current,
-        expires_at:        1.year.from_now,
-        verification_token: SecureRandom.hex(20),
-        qr_png_base64:     nil,
-        reviewer:          (approver if approver.is_a?(User)),
-        reviewed_by_admin: (approver if approver.is_a?(AdminUser))
-      )
-
-      # === Unified BonID handling ===
-      # Ensure the user has a BonID before syncing it to the submission
-      submission.user.generate_bonid! if submission.user.bonid.blank?
-      submission.assign_bonid_from_user if submission.respond_to?(:assign_bonid_from_user)
-
-      # === Audit trail (optional, non-blocking) ===
-      if defined?(BonidAssignmentLog)
-        BonidAssignmentLog.record!(submission, reviewer: approver)
-      end
-
-      # === Regenerate QR (idempotent)
-      submission.regenerate_combined_qr! if submission.respond_to?(:regenerate_combined_qr!)
-    end
-
-    # === Notify citizen asynchronously ===
-    begin
-      UserMailer.bonid_approved(submission.user, submission).deliver_later
-    rescue => e
-      Rails.logger.error "[MAILER ERROR] Approval email failed: #{e.message}"
-    end
-
-    true
-  rescue => e
-    Rails.logger.error "❌ Approval failed: #{e.message}\n#{e.backtrace.first(5).join("\n")}"
-    false
+  def approve_decision
+    back review.approve!(override: { security_override: params[:security_override],
+                                     reason: params[:override_reason], notes: params[:override_notes] })
   end
 
+  def back(result)
+    redirect_to admin_identity_submission_path(@submission.uuid), (result.ok? ? :notice : :alert) => result.message
+  end
 
   def set_submission
     @submission = params[:uuid].present? ? IdentitySubmission.find_by(uuid: params[:uuid]) : nil

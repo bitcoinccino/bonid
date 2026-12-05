@@ -41,9 +41,9 @@ module Reviewers
 
     # DELETE /reviewer/sign_out
     def destroy
-      if current_user&.has_role?(:reviewer)
+      if current_reviewer&.has_role?(:reviewer)
         ReviewerActivity.log!(
-          user:       current_user,
+          user:       current_reviewer,
           action:     "logout",
           ip_address: request.remote_ip
         )

@@ -519,6 +519,8 @@ end
     root to: "dashboard#index"
     get  "dashboard", to: "dashboard#index"
 
+    # Reviewers decide pending submissions only; regenerate QR, verify
+    # signature and bulk decisions stay admin-only (no reviewer route)
     resources :identity_submissions, only: [ :index, :show, :update ] do
       member do
         patch :approve
@@ -527,16 +529,10 @@ end
         patch :reject_bin
         patch :approve_reset
         patch :reject_reset
-        post  :regenerate_qr
-        post  :verify_signature
-      end
-      collection do
-        post :bulk_update
-        post :fallback_lookup
       end
     end
 
-    resources :analytics,     only: [ :show ]
+    resources :analytics,     only: [ :index ]
     resources :audit_logs,    only: [ :index ]
     resources :notifications, only: [ :index ]
   end
@@ -1540,7 +1536,7 @@ end
 #       end
 #     end
 
-#     resources :analytics,     only: [ :show ]
+#     resources :analytics,     only: [ :index ]
 #     resources :audit_logs,    only: [ :index ]
 #     resources :notifications, only: [ :index ]
 #   end

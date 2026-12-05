@@ -51,8 +51,8 @@ module Reviewers
 
       # ── Reviewer performance (who reviewed what) ──
       @reviews_by_reviewer = submissions
-        .where.not(reviewed_by: nil)
-        .group(:reviewed_by)
+        .where.not(reviewer_id: nil)
+        .group(:reviewer_id)
         .count
         .transform_keys { |id| User.find_by(id: id)&.full_name || "Unknown (##{id})" }
 
