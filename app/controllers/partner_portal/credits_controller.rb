@@ -250,24 +250,34 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
         price_data: {
           currency: "usd",
           unit_amount: (usd_amount * 100).to_i,
-          # Shown on Checkout's left panel: which account is being funded,
-          # and the order reference printed on the invoice PDF
+          # Shown on Checkout's left panel, in the partner's language: which
+          # account is being funded and a short order reference (the full
+          # order number is in metadata and on the invoice PDF)
           product_data: {
-            name: "BonID Prepaid Credits",
-            description: "#{'%.2f' % credits} credits ($1.00 USD = 1 credit) · " \
-                         "Partner: #{partner.name} · Order #{payment.order_id}"
+            name: t("partner_portal.credits.checkout.name"),
+            description: t("partner_portal.credits.checkout.description",
+                           credits: checkout_credit_count(credits), partner: partner.name,
+                           ref: payment.short_reference)
           }
         },
         quantity: 1
       } ],
       mode: "payment",
+      # Checkout's own labels; Stripe has no Kreyòl, so ht follows the browser
+      locale: (%w[en fr].include?(I18n.locale.to_s) ? I18n.locale.to_s : "auto"),
+      # One line above the Pay button; crypto can take minutes to confirm
+      custom_text: { submit: { message: t("partner_portal.credits.checkout.submit_notice", partner: partner.name) } },
       # Shown in the Stripe Dashboard's Description column, for reconciling payouts
-      payment_intent_data: { description: "BonID credits top-up — #{partner.name} (#{payment.order_id})" },
+      payment_intent_data: {
+        description: "BonID credits top-up — #{partner.name} (#{payment.order_id})",
+        metadata: { order_number: payment.order_id, payment_id: payment.id }
+      },
       client_reference_id: payment.id.to_s,
       # {CHECKOUT_SESSION_ID} must reach Stripe unescaped; it fills it in
       success_url: stripe_success_url,
       cancel_url: partner_portal_credits_url(cancel: true),
-      metadata: { payment_id: payment.id, partner_id: partner.id, credits: credits, type: "credit_top_up" }
+      metadata: { payment_id: payment.id, partner_id: partner.id, credits: credits, type: "credit_top_up",
+                  order_number: payment.order_id }
     )
     payment.update!(stripe_session_id: session.id, payment_token: session.id)
 
@@ -276,6 +286,13 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
     payment&.fail!(reason: e.message)
     Rails.logger.error("[Credits#top_up_stripe] Stripe error: #{e.message}")
     redirect_to partner_portal_credits_path, alert: "Erè Stripe: #{e.message}"
+  end
+
+  # "10" for whole amounts, "12.50" otherwise ("12,50" in French)
+  def checkout_credit_count(credits)
+    return credits.to_i.to_s if credits == credits.to_i
+    text = format("%.2f", credits)
+    I18n.locale.to_s == "fr" ? text.tr(".", ",") : text
   end
 
   # Where Stripe sends the partner back. {CHECKOUT_SESSION_ID} must reach

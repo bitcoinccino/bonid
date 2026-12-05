@@ -94,6 +94,13 @@ class PartnerPayment < ApplicationRecord
     end
   end
 
+  # The first 8 hex characters of the order number (BONID-73AF3971BFAFD3AF-20261204
+  # -> 73AF3971), short enough to stay on one line on mobile Checkout. The full
+  # order_id stays in Stripe metadata and on the invoice PDF.
+  def short_reference
+    order_id.to_s.split("-")[1].to_s[0, 8].presence || order_id.to_s
+  end
+
   private
 
   def generate_order_id

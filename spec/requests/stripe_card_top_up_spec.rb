@@ -33,18 +33,34 @@ RSpec.describe "Card (Stripe) top-ups", type: :request do
         expect(args[:success_url].count("?")).to eq(1)
         product = args[:line_items].first[:price_data][:product_data]
         order = PartnerPayment.find(args[:client_reference_id]).order_id
-        expect(product[:name]).to eq("BonID Prepaid Credits")
+        expect(product[:name]).to eq("BonID Credits")
         expect(args.dig(:payment_intent_data, :description)).to eq("BonID credits top-up — #{partner.name} (#{order})")
-        expect(product[:description]).to eq("50.00 credits ($1.00 USD = 1 credit) · Partner: #{partner.name} · Order #{order}")
+        expect(product[:description]).to eq("50 credits ($1.00/credit) · #{partner.name} · Ref ##{order.split('-')[1][0, 8]}")
+        expect(args[:locale]).to eq("en")
+        expect(args.dig(:custom_text, :submit, :message)).to eq("Credits are added to #{partner.name}'s balance automatically once the payment is confirmed.")
+        expect(args.dig(:metadata, :order_number)).to eq(order)
+        expect(args.dig(:payment_intent_data, :metadata, :order_number)).to eq(order)
         Stripe::Checkout::Session.construct_from(id: "cs_test_abc", url: "https://checkout.stripe.com/c/pay/cs_test_abc")
       end
 
-      expect { post top_up_partner_portal_credits_path, params: { credits: 50, payment_method: "stripe" } }
+      expect { post top_up_partner_portal_credits_path, params: { credits: 50, payment_method: "stripe", lang: "en" } }
         .to change { partner.partner_payments.stripe.pending.count }.by(1)
 
       expect(partner.partner_payments.last).to have_attributes(stripe_session_id: "cs_test_abc", amount: BigDecimal("50"), currency: "USD")
       expect(response).to redirect_to("https://checkout.stripe.com/c/pay/cs_test_abc")
       expect(partner.reload.credit_balance).to eq(BigDecimal("10")) # nothing credited yet
+    end
+
+    it "writes the Checkout line item in the partner's language" do
+      allow(Stripe::Checkout::Session).to receive(:create) do |args|
+        product = args[:line_items].first[:price_data][:product_data]
+        expect(product[:name]).to eq("Crédits BonID")
+        expect(product[:description]).to start_with("12,50 crédits (1,00 $ US / crédit) · #{partner.name} · Réf. #")
+        expect(args[:locale]).to eq("fr")
+        Stripe::Checkout::Session.construct_from(id: "cs_test_fr", url: "https://checkout.stripe.com/c/pay/cs_test_fr")
+      end
+
+      post top_up_partner_portal_credits_path, params: { credits: "12.5", payment_method: "stripe", lang: "fr" }
     end
 
     it "makes a new Stripe customer when the saved one isn't in this Stripe account" do
