@@ -49,6 +49,35 @@ RSpec.describe "Partner Analytics", type: :request do
     end
   end
 
+  describe "tax tab geography (small counts)" do
+    def suppress(counts) = PartnerPortal::AnalyticsController.new.send(:suppress_small, counts)
+
+    it "leaves areas with 1–4 receipts off the chart and counts them" do
+      shown, hidden = suppress("Ouest" => 40, "Sud" => 9, "Nippes" => 3, "Nord" => 1, "Centre" => 2)
+      expect(shown).to eq("Ouest" => 40, "Sud" => 9)
+      expect(hidden).to eq(3)
+    end
+
+    it "hides the smallest shown area too when only one would be hidden, so it can't be subtracted out" do
+      shown, hidden = suppress("Ouest" => 40, "Sud" => 9, "Nippes" => 3)
+      expect(shown).to eq("Ouest" => 40)
+      expect(hidden).to eq(2)
+    end
+
+    it "keeps everything when no area is small" do
+      expect(suppress("Ouest" => 40, "Sud" => 9)).to eq([ { "Ouest" => 40, "Sud" => 9 }, 0 ])
+    end
+
+    it "explains the hidden areas in every language" do
+      %i[en fr ht].each do |locale|
+        I18n.with_locale(locale) do
+          expect(I18n.t("partner_portal.analytics.small_communes_hidden", count: 3)).to start_with("3 ")
+          expect(I18n.t("partner_portal.analytics.small_departments_hidden", count: 1)).not_to include("translation missing")
+        end
+      end
+    end
+  end
+
   describe "verification analytics (every sector)" do
     let(:submission) do
       create(:identity_submission, :approved).tap { |s| s.update_columns(bonid: "DL-1988-M-OU-P8697XDS") }

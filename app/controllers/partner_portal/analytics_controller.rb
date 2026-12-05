@@ -44,6 +44,17 @@ module PartnerPortal
 
     private
 
+    # Citizens' areas with 1–4 receipts are left off the charts, so no one
+    # can be singled out in a small commune (same rule as the admin
+    # demographics). If only one area would be hidden, the smallest shown one
+    # goes too: otherwise the total minus the bars gives its exact count.
+    # Returns [shown counts, largest first; how many areas were hidden].
+    def suppress_small(counts)
+      shown, hidden = counts.sort_by { |_, n| -n }.partition { |_, n| n >= CitizenDemographics::MASK_BELOW }
+      hidden << shown.pop if hidden.size == 1 && shown.any?
+      [ shown.to_h, hidden.size ]
+    end
+
     def partner_sector_key
       (@partner&.department_sector.presence || @partner&.sector).to_s.downcase
     end
@@ -145,7 +156,7 @@ module PartnerPortal
         @receipts_by_department[dept] ||= 0
         @receipts_by_department[dept] += 1
       end
-      @receipts_by_department = @receipts_by_department.sort_by { |_, v| -v }.to_h
+      @receipts_by_department, @departments_hidden = suppress_small(@receipts_by_department)
 
       # ── By Citizen Commune ──
       @receipts_by_commune = {}
@@ -154,7 +165,8 @@ module PartnerPortal
         @receipts_by_commune[commune] ||= 0
         @receipts_by_commune[commune] += 1
       end
-      @receipts_by_commune = @receipts_by_commune.sort_by { |_, v| -v }.first(15).to_h
+      @receipts_by_commune, @communes_hidden = suppress_small(@receipts_by_commune)
+      @receipts_by_commune = @receipts_by_commune.first(15).to_h
 
       # ── Payment Method Breakdown ──
       method_labels = RecordSchemas::FiscalReceiptSchema::PAYMENT_METHOD_LABELS
