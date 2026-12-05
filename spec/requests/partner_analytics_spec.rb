@@ -83,10 +83,12 @@ RSpec.describe "Partner Analytics", type: :request do
       expect(o.staff_leaderboard.first).to include("staff_name" => "Marie Teller", "checks" => 2)
     end
 
-    it "renders the dashboard with a table view of the chart" do
+    it "renders the dashboard with a screen-reader summary of the chart" do
       get partner_portal_analytics_path(lang: "en")
 
-      expect(response.body).to include("Identity checks", "Mismatch rate", "Checks per day", "Show as a table", "Marie Teller", "Jean Clerk")
+      expect(response.body).to include("Identity checks", "Mismatch rate", "Checks per day", "Marie Teller", "Jean Clerk",
+                                       "4 checks in the last 30 days: 1 scanned, 2 manual, 1 API.")
+      expect(response.body).not_to include("Show as a table")
       expect(response.body).not_to include("Analitik API")
     end
 

@@ -84,31 +84,11 @@
               }
             } %>
 
-      <details class="va-table-toggle">
-        <summary><%= a.(:show_table) %></summary>
-        <div class="va-table-wrap">
-          <table class="va-table">
-            <thead>
-              <tr>
-                <th><%= a.(:col_day) %></th>
-                <% VerificationAnalytics::METHODS.each do |m| %><th class="va-num"><%= a.("method_#{m}") %></th><% end %>
-                <th class="va-num"><%= a.(:col_total) %></th>
-              </tr>
-            </thead>
-            <tbody>
-              <% (o.start_date..o.end_date).reverse_each do |d| %>
-                <% day = VerificationAnalytics::METHODS.map { |m| o.daily_by_method[m][d] } %>
-                <% next if day.sum.zero? %>
-                <tr>
-                  <td><%= l(d, format: "%d %b %Y") %></td>
-                  <% day.each do |n| %><td class="va-num"><%= n %></td><% end %>
-                  <td class="va-num"><strong><%= day.sum %></strong></td>
-                </tr>
-              <% end %>
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <%# What the chart shows, for screen readers %>
+      <% totals = VerificationAnalytics::METHODS.to_h { |m| [ m, o.daily_by_method[m].values.sum ] } %>
+      <p class="visually-hidden">
+        <%= a.(:chart_summary, total: totals.values.sum, days: o.days, qr: totals["qr"], typed: totals["typed"], api: totals["api"]) %>
+      </p>
     <% end %>
   </div>
 
@@ -190,16 +170,6 @@
   .va-card-sub { font-size: 0.8rem; color: #64748B; margin: 4px 0 0; }
   .va-empty { font-size: 0.85rem; color: #64748B; margin: 8px 0; }
   .va-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-
-  .va-table-toggle { margin-top: 14px; }
-  .va-table-toggle summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: #00209F; width: fit-content; }
-  .va-table-wrap { overflow-x: auto; margin-top: 10px; }
-  .va-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-  .va-table th { text-align: left; font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 14px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
-  .va-table th.va-num { text-align: right; }
-  .va-table td { padding: 10px 14px; border-bottom: 1px solid #F1F5F9; color: #0F172A; }
-  .va-table tbody tr:last-child td { border-bottom: 0; }
-  .va-num { text-align: right; font-variant-numeric: tabular-nums; }
 
   .va-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
   .va-meter { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; align-items: center; gap: 14px; }
