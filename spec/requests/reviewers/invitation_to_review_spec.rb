@@ -73,16 +73,16 @@ RSpec.describe "Reviewer: Invitation to BonID Review", type: :request do
   describe "Step 2: Reviewer views a pending submission" do
     before do
       reviewer_user.add_role(:reviewer)
-      allow_any_instance_of(Reviewers::ApplicationController).to receive(:authenticate_reviewer!)
-      allow_any_instance_of(Reviewers::ApplicationController).to receive(:current_reviewer).and_return(reviewer_user)
-      allow_any_instance_of(Reviewers::ApplicationController).to receive(:set_fraud_alert_count)
-      allow_any_instance_of(Reviewers::ApplicationController).to receive(:track_last_seen)
+      sign_in reviewer_user, scope: :reviewer
     end
 
     it "logs a view_submission activity" do
       expect {
         get reviewers_identity_submission_path(submission)
       }.to change(ReviewerActivity, :count).by(1)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(submission.bonid.to_s, applicant.first_name.to_s)
 
       activity = ReviewerActivity.last
       expect(activity.action).to eq("view_submission")

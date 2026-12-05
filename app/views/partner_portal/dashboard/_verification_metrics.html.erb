@@ -1,0 +1,37 @@
+<%# Dashboard counters while Services is paused (v1 = identity verification
+    only, CITIZEN_SERVICES_ENABLED off): all from verification data. %>
+<%
+  today       = Time.current.beginning_of_day
+  scans_today = @current_partner.qr_scan_logs.where("created_at >= ?", today).count rescue 0
+  scans_month = @current_partner.qr_scan_logs.where("created_at >= ?", Time.current.beginning_of_month).count rescue 0
+  mismatches  = @current_partner.partner_audit_logs.where(event: "identity_mismatch").where("created_at >= ?", today).count rescue 0
+  credits     = @current_partner.credit_balance.to_d rescue 0
+%>
+<div class="dgi-metric-card">
+  <div class="dgi-metric-icon dgi-metric-icon--blue"><i class="ri-qr-scan-line"></i></div>
+  <div class="dgi-metric-data">
+    <span class="dgi-metric-num"><%= scans_today %></span>
+    <span class="dgi-metric-label"><%= t("partner_portal.dashboard_page.scans_today") %></span>
+  </div>
+</div>
+<div class="dgi-metric-card">
+  <div class="dgi-metric-icon dgi-metric-icon--green"><i class="ri-calendar-check-line"></i></div>
+  <div class="dgi-metric-data">
+    <span class="dgi-metric-num"><%= scans_month %></span>
+    <span class="dgi-metric-label"><%= t("partner_portal.dashboard_page.scans_month") %></span>
+  </div>
+</div>
+<div class="dgi-metric-card">
+  <div class="dgi-metric-icon dgi-metric-icon--amber"><i class="ri-alarm-warning-line"></i></div>
+  <div class="dgi-metric-data">
+    <span class="dgi-metric-num"><%= mismatches %></span>
+    <span class="dgi-metric-label"><%= t("partner_portal.dashboard_page.mismatches_today") %></span>
+  </div>
+</div>
+<div class="dgi-metric-card">
+  <div class="dgi-metric-icon dgi-metric-icon--purple"><i class="ri-coin-line"></i></div>
+  <div class="dgi-metric-data">
+    <span class="dgi-metric-num">$<%= number_with_precision(credits, precision: 2, delimiter: ",") %></span>
+    <span class="dgi-metric-label"><%= t("partner_portal.dashboard_page.credits") %></span>
+  </div>
+</div>

@@ -7,6 +7,8 @@ module PartnerPortal
     protect_from_forgery with: :exception, unless: -> { request.format.json? }
 
     before_action :authenticate_partner_admin!
+    before_action -> { current_partner_admin&.touch_last_seen! } # Team page: Active now / last activity
+    before_action :remember_language
     before_action :assign_portal_user
     before_action :set_current_partner
     before_action :ensure_correct_sector
@@ -39,7 +41,7 @@ module PartnerPortal
     # Controllers shared across portals (NOT sector-gated)
     GLOBAL_CONTROLLERS = %w[
       dashboard access_logs support settings api_docs api_keys reports partners schemas services
-      fiscal_receipts verifications analytics scans bonid_lookups team credits billing submissions
+      fiscal_receipts verifications analytics bonid_lookups team credits billing submissions
       nif_registrations business_registrations patente_declarations tca_declarations ras_ir_declarations
       dgi_review dgi_cash_payments election_dashboard electoral_calendar
       voter_registry polling_centers electoral_offices diplomatic_missions candidate_registrations party_registrations partner_audit_logs
@@ -52,10 +54,38 @@ module PartnerPortal
     # AUTH (Partner Admin Only)
     # ============================================================
     def authenticate_partner_admin!
-      return if partner_admin_signed_in?
+      unless partner_admin_signed_in?
+        return redirect_to new_partner_admin_session_path,
+                           alert: t("partner_portal.signin.please_sign_in")
+      end
+      unless current_partner_admin.has_role?(:partner_admin)
+        # Signed in to this scope without the partner_admin role (e.g. a
+        # session from before the sign-in guard signed the right scope out).
+        Rails.logger.warn "⚠️ Partner portal: user ##{current_partner_admin.id} has no partner_admin role; signing out"
+        sign_out(:partner_admin)
+        return redirect_to new_partner_admin_session_path,
+                           alert: t("partner_portal.signin.not_authorized")
+      end
+      return if current_partner_admin.active?
 
-      redirect_to new_partner_admin_session_path,
-                  alert: "Please sign in to your Partner Portal."
+      # Suspended from the team (Team → Suspend sets active: false)
+      sign_out(:partner_admin)
+      redirect_to new_partner_admin_session_path, alert: t("alerts.access.account_suspended")
+    end
+
+    # The navbar language switch adds remember_lang=1: save the choice as the
+    # person's language (same preferred_locale as their citizen account), then
+    # drop the flag from the URL. Plain ?lang= links don't save anything.
+    def remember_language
+      return unless params[:remember_lang].present?
+
+      locale = I18n.locale.to_s
+      user = current_partner_admin
+      if user && User::CITIZEN_LOCALES.include?(locale) && user.preferred_locale != locale
+        user.update_column(:preferred_locale, locale)
+      end
+      # Only clean the address on page loads (GET or HEAD), never on a form post
+      redirect_to url_for(request.query_parameters.except("remember_lang")) if request.get? || request.head?
     end
 
     def assign_portal_user

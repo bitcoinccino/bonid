@@ -31,6 +31,11 @@ class Partner < ApplicationRecord
   has_many :agents, through: :partner_branches, source: :users
   has_many :incident_reports, dependent: :nullify
   has_many :api_access_logs, dependent: :destroy
+  has_many :invoices, dependent: :restrict_with_exception
+
+  # Buyer NIF on invoices: 10 digits, stored as 000-000-000-0
+  before_validation :normalize_nif
+  validates :nif, format: { with: /\A\d{3}-\d{3}-\d{3}-\d\z/, message: "must be 10 digits (000-000-000-0)" }, allow_blank: true
   has_many :partner_schemas, dependent: :destroy
   has_many :service_applications, dependent: :destroy
   has_many :verification_records, dependent: :nullify
@@ -76,13 +81,40 @@ class Partner < ApplicationRecord
     crime:reports
     crime:certificate
     crime:full
+    fiscal_receipts:read
+    fiscal_receipts:consume
+  ].freeze
+
+  # Default scopes a partner may request when no explicit allowed_scopes are
+  # set. Least privilege: crime:* is for law-enforcement partners only, and
+  # health/physical (paused profile cards) are never granted by default.
+  # identity:details is NOT a default either: it skips consent filtering and
+  # returns everything (health, physical, tax, social...). Grant it only
+  # explicitly via allowed_scopes. Setting allowed_scopes overrides these.
+  BASE_PARTNER_SCOPES = %w[
+    openid
+    profile
+    email
+    phone
+    address
+    identity:verify
+    verifications:verify_identity
+  ].freeze
+
+  # fiscal_receipts:* are never a default for any sector: they read payer
+  # data and can burn a citizen's DGI receipt. Explicit allowed_scopes only.
+  LAW_ENFORCEMENT_SCOPES = %w[
+    crime:status
+    crime:reports
+    crime:certificate
+    crime:full
   ].freeze
 
   # API scope descriptions for documentation
   API_SCOPES_DESCRIPTION = {
     # Identity verification scopes
     "identity:verify" => "Verify BonID/BonTouris and check verification status",
-    "identity:details" => "Access full identity details (name, DOB, address, photo)",
+    "identity:details" => "Access ALL BonID data, unfiltered (incl. health, physical, tax, social). Explicit grant only.",
 
     # Crime status scopes
     "crime:status" => "Check crime involvement status for BonID/BonTouris holders",
@@ -90,6 +122,13 @@ class Partner < ApplicationRecord
     "crime:certificate" => "Generate and download official crime certificates",
     "crime:full" => "Full access to detailed crime records (requires citizen consent)"
   }.freeze
+
+  # The CEP — the only partner allowed to see a citizen's voter status
+  # (eligibility, polling station) when it scans a BonID. Commercial
+  # partners (banks, hotels, telecoms…) get identity verification only.
+  def election_authority?
+    sector.to_s.downcase == "cep" || department_sector.to_s.downcase == "cep"
+  end
 
   # ============================================================
   # VALIDATIONS — CLEAN & SAFE
@@ -103,13 +142,27 @@ class Partner < ApplicationRecord
             allow_nil: true,
             if: :rejected_status?
 
+  # Public application (/partners/new): every field the form marks required.
+  # Runs only in the :partner_application context so admin/console edits of
+  # existing partners aren't affected.
+  with_options on: :partner_application do
+    validates :contact_person, :email, :phone_number, :department_sector, presence: true
+    validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }, allow_blank: true
+    validates :unit_type, :unit_name, presence: true, if: -> { department_sector == "pnh" }
+    validates :country, presence: true, if: -> { PartnerSectorConstants.requires_country?(department_sector) }
+    validates :other_use_case, presence: true, if: -> { Array(use_cases).include?("Other") }
+  end
+
   # Terms checkbox (Rails checkboxes submit "1")
   validates :terms_accepted,
-            acceptance: { accept: [ true, "1" ], message: "must be accepted" },
+            acceptance: { accept: [ true, "1" ] },
             on: :create
 
-  # Webhook URL must be HTTPS (when provided)
-  validates :webhook_url, format: { with: %r{\Ahttps://\S+\z}, message: "must be HTTPS" }, allow_blank: true
+  # Webhook URL must be HTTPS (when provided). Outside production, plain
+  # http:// is also allowed for localhost so local partner apps (e.g. Zellus
+  # on :3000) can receive webhooks during development.
+  LOCAL_WEBHOOK_URL = %r{\Ahttp://(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.(localhost|test))(:\d+)?(/\S*)?\z}
+  validate :validate_webhook_url_scheme, if: -> { webhook_url.present? }
 
   # OAuth validations
   validate :validate_redirect_uri_format, if: -> { redirect_uris.present? }
@@ -122,7 +175,6 @@ class Partner < ApplicationRecord
   # ============================================================
   before_validation :set_slug, on: %i[create update]
   before_validation :set_sector_from_department, on: %i[create update]
-  before_validation :set_default_oauth_scopes, on: :create
   before_validation :set_default_transaction_types, on: :create
   before_validation :ensure_default_redirect_uri, if: -> { redirect_uris.present? }
   before_create :generate_api_key_pair, if: -> { api_key_digest.blank? }
@@ -130,9 +182,38 @@ class Partner < ApplicationRecord
   after_save :mark_waitlist_lead_converted, if: :saved_change_to_status?
   before_create :generate_email_verification_token
 
+  # As soon as a partner can receive webhooks (URL or secret set/changed, or
+  # newly verified), send any consent events they missed — e.g. revocations
+  # that happened before they configured a webhook URL.
+  after_commit :flush_webhook_backlog,
+               if: -> {
+                 (saved_change_to_webhook_url? || saved_change_to_webhook_secret? || saved_change_to_verified_at?) &&
+                   webhook_enabled?
+               }
+
   # ============================================================
   # EMAIL VERIFICATION
   # ============================================================
+  # Blood type and organ donor status are shown on a verified scan result
+  # only to partners with an operational need for them: hospitals, clinics
+  # and labs, emergency responders, and police. Everyone else (banks, DGI,
+  # embassies, insurers, pharmacies...) never sees medical data.
+  MEDICAL_INFO_DEPARTMENTS = %w[hospital clinic lab red_cross disaster_relief pnh law_enforcement].freeze
+  MEDICAL_INFO_SECTORS     = %w[law_enforcement].freeze
+
+  def may_see_medical_info?
+    dept = department_sector.to_s.downcase
+    return MEDICAL_INFO_DEPARTMENTS.include?(dept) if dept.present?
+
+    MEDICAL_INFO_SECTORS.include?(sector.to_s.downcase)
+  end
+
+  def normalize_nif
+    digits = nif.to_s.gsub(/\D/, "")
+    self.nif = digits.length == 10 ? "#{digits[0, 3]}-#{digits[3, 3]}-#{digits[6, 3]}-#{digits[9]}" : nif.to_s.strip.presence
+  end
+  private :normalize_nif
+
   def generate_email_verification_token
     self.email_verification_token = SecureRandom.hex(32)
   end
@@ -146,6 +227,18 @@ class Partner < ApplicationRecord
 
   def email_verified?
     email_verified_at.present?
+  end
+
+  # Consumer mailbox domains. An institution (bank, ministry, embassy) applying
+  # from one of these is flagged for a closer look during admin review.
+  FREE_WEBMAIL_DOMAINS = %w[
+    gmail.com googlemail.com yahoo.com yahoo.fr ymail.com hotmail.com hotmail.fr
+    outlook.com outlook.fr live.com live.fr msn.com aol.com icloud.com me.com
+    mac.com proton.me protonmail.com gmx.com gmx.fr mail.com zoho.com yandex.com
+  ].freeze
+
+  def free_webmail_email?
+    FREE_WEBMAIL_DOMAINS.include?(email.to_s.split("@", 2).last.to_s.downcase.strip)
   end
 
   # ============================================================
@@ -212,8 +305,19 @@ class Partner < ApplicationRecord
   # ============================================================
 
   # Whether this partner can receive webhook notifications
+  # A partner can only receive webhooks once it has a URL, a signing secret
+  # (partners reject unsigned payloads), and is verified.
   def webhook_enabled?
-    webhook_url.present? && verified?
+    webhook_url.present? && webhook_secret.present? && verified?
+  end
+
+  # Why webhooks are held for this partner (nil when they can be delivered).
+  def webhook_blocker
+    return "no_webhook_url"       if webhook_url.blank?
+    return "no_webhook_secret"    if webhook_secret.blank?
+    return "partner_not_verified" unless verified?
+
+    nil
   end
 
   # HMAC-SHA256 signature for webhook payloads (using dedicated webhook_secret)
@@ -253,13 +357,19 @@ class Partner < ApplicationRecord
 
   # Check if a scope is allowed for this partner
   def scope_allowed?(scope)
-    return true if allowed_scopes.blank? # No restrictions
-    allowed_scopes.include?(scope.to_s)
+    effective_allowed_scopes.include?(scope.to_s)
   end
 
-  # Get effective allowed scopes (with fallback to all valid scopes)
+  # Explicit allowed_scopes win; otherwise the sector default.
   def effective_allowed_scopes
-    allowed_scopes.presence || VALID_OAUTH_SCOPES
+    allowed_scopes.presence || default_scopes_for_sector
+  end
+
+  # Sector default: base scopes for everyone, plus crime:* for law enforcement.
+  def default_scopes_for_sector
+    return BASE_PARTNER_SCOPES + LAW_ENFORCEMENT_SCOPES if sector.to_s == "law_enforcement"
+
+    BASE_PARTNER_SCOPES
   end
 
   # Validate and filter requested scopes
@@ -278,6 +388,13 @@ class Partner < ApplicationRecord
     types = allowed_transaction_types
     return true if types.blank?
     types.include?(type.to_s)
+  end
+
+  # Details this partner may ask a citizen for in a transaction consent,
+  # based on its sector (see TransactionConsent::DEFAULT_SCOPES_BY_SECTOR).
+  # Separate from allowed_scopes, which governs OAuth sign-in.
+  def allowed_consent_scopes
+    TransactionConsent.default_scopes_for_sector(sector)
   end
 
   def effective_allowed_transaction_types
@@ -337,8 +454,16 @@ class Partner < ApplicationRecord
     "#{contact_person} – #{name}"
   end
 
+  # "unibank", or "unibank-3f9a" when another partner already has that slug,
+  # so a second application under the same name gets a reviewable record
+  # instead of a "Slug has already been taken" error.
   def set_slug
-    self.slug = name.parameterize if slug.blank? && name.present?
+    return unless slug.blank? && name.present?
+
+    base = name.parameterize
+    candidate = base
+    candidate = "#{base}-#{SecureRandom.hex(2)}" while Partner.where.not(id: id).exists?(slug: candidate)
+    self.slug = candidate
   end
 
   def verified?
@@ -472,19 +597,19 @@ class Partner < ApplicationRecord
     end
   end
 
-  # ── Portal Lookup Daily Allowance ──
-  # Partners get FREE_DAILY_PORTAL_LOOKUPS free lookups per day.
-  # After that, each costs $0.49 (Standard tier).
-  def portal_lookups_today
-    credit_ledger_entries.portal_lookups.today.count
+  # ── Portal Lookup Trial ──
+  # A partner's first TRIAL_PORTAL_LOOKUPS dashboard lookups are free, once
+  # (it never resets). After that each costs the Standard price.
+  def trial_portal_lookups_used
+    credit_ledger_entries.free_lookups.portal_lookups.count
   end
 
   def free_portal_lookups_remaining
-    [ CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS - portal_lookups_today, 0 ].max
+    [ CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS - trial_portal_lookups_used, 0 ].max
   end
 
   def within_free_portal_allowance?
-    portal_lookups_today < CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS
+    trial_portal_lookups_used < CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS
   end
 
   # Log a free portal lookup (0 cost, audit trail only)
@@ -494,21 +619,22 @@ class Partner < ApplicationRecord
       balance_after: credit_balance,
       entry_type: "free_lookup",
       endpoint_key: CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT,
-      description: "Portal Lookup (free #{portal_lookups_today}/#{CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS})",
+      description: "Portal Lookup (trial #{trial_portal_lookups_used + 1}/#{CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS})",
       bonid: bonid,
       ip_address: ip_address
     )
   end
 
   # How many of each tier can the partner afford?
+  # How many calls of each tier on sale the balance pays for (keys used by
+  # the low-balance email: standard, verifications, premium)
   def credit_purchasing_power
     bal = credit_balance.to_d
+    tiers = CreditLedgerEntry.active_tiers
     {
-      standard:      (bal / BigDecimal("0.49")).floor,
-      health:        (bal / BigDecimal("0.99")).floor,
-      civil:         (bal / BigDecimal("1.29")).floor,
-      verifications: (bal / BigDecimal("1.49")).floor,
-      premium:       (bal / BigDecimal("1.99")).floor
+      standard:      (bal / tiers["Standard"][:cost]).floor,
+      verifications: (bal / tiers["Verification"][:cost]).floor,
+      premium:       (bal / tiers["Premium"][:cost]).floor
     }
   end
 
@@ -568,6 +694,20 @@ class Partner < ApplicationRecord
   end
 
   private
+
+  def validate_webhook_url_scheme
+    url = webhook_url.to_s.strip
+    return if url.match?(%r{\Ahttps://\S+\z})
+    return if !Rails.env.production? && url.match?(LOCAL_WEBHOOK_URL)
+
+    errors.add(:webhook_url, "must be HTTPS")
+  end
+
+  def flush_webhook_backlog
+    PartnerWebhookBacklogJob.perform_later(id)
+  rescue => e
+    Rails.logger.error("[Partner] Could not queue webhook backlog for partner #{id}: #{e.message}")
+  end
 
   # Tie the lead lifecycle to the partner: once approved, the originating
   # waitlist signup (if any) is marked converted. Idempotent.
@@ -630,10 +770,6 @@ class Partner < ApplicationRecord
 
     invalid_scopes = allowed_scopes - VALID_OAUTH_SCOPES
     errors.add(:allowed_scopes, "contains invalid scopes: #{invalid_scopes.join(', ')}") if invalid_scopes.any?
-  end
-
-  def set_default_oauth_scopes
-    self.allowed_scopes ||= VALID_OAUTH_SCOPES
   end
 
   def set_default_transaction_types

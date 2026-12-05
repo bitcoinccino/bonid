@@ -2,8 +2,6 @@
 
 module PartnerPortal
   class PartnerAuditLogsController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
-
     # GET /partner_portal/partner_audit_logs
     def index
       @logs = @current_partner.partner_audit_logs

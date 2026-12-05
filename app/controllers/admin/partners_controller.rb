@@ -3,7 +3,7 @@
 module Admin
   class PartnersController < Admin::ApplicationController
     before_action :set_partner, only: %i[
-      show edit update destroy geocode_address
+      show edit update
       resend_verification_email resend_invitation approve reject suspend restore
       soft_delete rotate_api_key regenerate_qr
       send_invite_single send_invite_bulk
@@ -113,6 +113,11 @@ module Admin
     # APPROVE / REJECT
     # ------------------------------------------------------------------
     def approve
+      unless @partner.email_verified?
+        return redirect_to admin_partner_path(@partner.uuid),
+          alert: "⚠️ This applicant hasn't confirmed their email yet. Resend verification, then approve once they've confirmed."
+      end
+
       service = PartnerSetupService.new(partner: @partner, admin_user: current_admin_user)
       handle_approval(service)
     end

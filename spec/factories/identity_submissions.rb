@@ -11,7 +11,8 @@ FactoryBot.define do
 
     bonid { user.bonid }
     verification_token { SecureRandom.hex(16) }
-    sequence(:document_number) { |n| format("%010d", 1000000000 + n) } # Valid 10-digit NINU format
+    sequence(:document_number) { |n| format("C%08d", n) }              # CIN card number (9 characters)
+    sequence(:ninu) { |n| format("%010d", 1_000_000_000 + n) }         # 10-digit NINU
     country_of_residence { "HT" }
 
     # Bypass selfie attachment validation by marking liveness as reused
@@ -24,10 +25,21 @@ FactoryBot.define do
     secure_qr_png_base64 { "data:image/png;base64,fake_secure_qr_base64" }
 
     # CIN submissions require front + back images (id_document_must_be_attached).
+    # Every citizen submission carries a liveness selfie: approval requires
+    # one, since it becomes the citizen's only photo.
     after(:build) do |submission|
+      png = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+      unless submission.selfie.attached? || submission.submission_type.to_s == "visitor"
+        submission.selfie.attach(io: StringIO.new(png), filename: "selfie.png", content_type: "image/png")
+      end
+      # Living abroad: how they're Haitian, and a proof of address
+      submission.diaspora_connection ||= "haitian_abroad" if submission.diaspora? && submission.submission_type.to_s != "visitor"
+      if submission.diaspora? && submission.submission_type.to_s != "visitor" &&
+         !submission.diaspora_proof_of_address.attached? && !submission.additional_proof.attached?
+        submission.diaspora_proof_of_address.attach(io: StringIO.new(png), filename: "bill.png", content_type: "image/png")
+      end
       next unless submission.id_type.to_s == "cin"
 
-      png = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
       %i[cin_front cin_back].each do |side|
         next if submission.public_send(side).attached?
 

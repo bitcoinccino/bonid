@@ -12,6 +12,10 @@ module Election
     skip_before_action :authenticate_user!, raise: false
     skip_before_action :authenticate_citizen!, raise: false
 
+    # The white paper describes the shelved tally / ceremony stack (future
+    # feature) and calls BonID a "national" identity — off until the flag is on.
+    before_action :require_bonvote_tally!, only: %i[whitepaper livreblanc]
+
     # GET /election/results
     def results
       load_election_data
@@ -223,6 +227,12 @@ module Election
       # Certified hash (final Merkle root)
       snapshot = Election::AuditService.daily_snapshot(@election.id) rescue {}
       @certified_hash = snapshot[:merkle_root] || @results_hash
+    end
+
+    def require_bonvote_tally!
+      return if Features.bonvote_tally?
+
+      render file: Rails.public_path.join("404.html"), status: :not_found, layout: false
     end
   end
 end

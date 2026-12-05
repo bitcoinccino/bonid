@@ -89,9 +89,11 @@ module GovernmentRoleConstants
   # ============================================================
   # Helpers
   # ============================================================
+  # Banks only: they get bank agents, tellers and bank supervisors. Fintech,
+  # wallets, payment processors and transfer companies aren't banks; they
+  # get the standard roles (admin, agent, supervisor).
   BANKING_SECTORS = %w[
-    banking commercial_bank microfinance credit_union money_transfer
-    mobile_wallet payment_processor remittance fintech
+    banking commercial_bank microfinance credit_union
   ].freeze
 
   def self.roles_for(sector)
@@ -110,6 +112,37 @@ module GovernmentRoleConstants
   end
 
   # For form dropdowns: [["Administratè — Jere pòtay...", "partner_admin"], ...]
+  # Role name and description in the current language (partner_portal.
+  # team_page.*). Sector agent names (e.g. CEP "Registration agent") win over
+  # the plain "Agent". Falls back to the Kreyòl label for unknown keys.
+  TRANSLATED_ROLE_KEYS = {
+    "partner_admin" => "admin", "partner_agent" => "agent", "partner_supervisor" => "supervisor",
+    "partner_agent_surveyor" => "surveyor", "partner_agent_notary" => "notary",
+    "bank_agent" => "bank_agent", "bank_teller" => "bank_teller", "bank_supervisor" => "bank_supervisor"
+  }.freeze
+
+  def self.translated_label(sector, key)
+    base = TRANSLATED_ROLE_KEYS[key.to_s]
+    return role_label(sector, key) unless base
+
+    scope = "partner_portal.team_page"
+    sector_key = "#{scope}.role_agent_#{sector.to_s.downcase}"
+    return I18n.t(sector_key) if base == "agent" && I18n.exists?(sector_key)
+
+    I18n.t("#{scope}.role_#{base}")
+  end
+
+  def self.translated_description(sector, key)
+    base = TRANSLATED_ROLE_KEYS[key.to_s]
+    return nil unless base
+
+    scope = "partner_portal.team_page"
+    sector_key = "#{scope}.desc_agent_#{sector.to_s.downcase}"
+    return I18n.t(sector_key) if base == "agent" && I18n.exists?(sector_key)
+
+    I18n.t("#{scope}.desc_#{base}")
+  end
+
   def self.role_options_for(sector)
     roles_for(sector).map { |r| [ "#{r[:label]} — #{r[:description]}", r[:key] ] }
   end

@@ -6,13 +6,13 @@
    ============================================================= */
 
 /* ── Color tokens (map hardcoded Tailwind colors to semantic vars) ── */
-$el-heading:     #1E293B;
-$el-body:        #475569;
-$el-muted:       #64748B;
-$el-label:       #94A3B8;
-$el-border:      #F1F5F9;
-$el-border-med:  #E2E8F0;
-$el-bg-subtle:   #F8FAFC;
+$el-heading:     var(--ink, #000C1F);
+$el-body:        var(--ink-2, #334155);
+$el-muted:       var(--muted, #525D70);
+$el-label:       var(--subtle, #94A3B8);
+$el-border:      var(--surface, #F4F6F9);
+$el-border-med:  var(--border, #E5E7E9);
+$el-bg-subtle:   var(--surface, #F4F6F9);
 
 /* Status colors */
 $el-green-bg:    #D1FAE5;
@@ -171,12 +171,21 @@ $el-gold:        #EDB95E;
   font-size: 1rem;
   font-weight: 700;
   border: none;
-  border-radius: 0.85rem;
+  border-radius: 9999px; // Main standalone action: pill (citizen button rule)
   cursor: pointer;
   min-height: 56px;
   transition: all 0.2s;
   text-decoration: none;
   text-align: center;
+
+  /* Used on <a> too: the global `a:hover { text-decoration: underline }`
+     is more specific than this class, so restate it for every state. */
+  &:hover,
+  &:focus,
+  &:active,
+  &:visited {
+    text-decoration: none;
+  }
 
   &:hover {
     background: var(--primary-hover);
@@ -193,8 +202,15 @@ $el-gold:        #EDB95E;
 .election-btn-primary--sm {
   padding: 0.85rem;
   font-size: 0.9rem;
-  border-radius: 0.75rem;
   min-height: 48px;
+}
+
+// Sized to its label instead of the full card width (short one-word CTAs).
+// Pill, like the dashboard's "Commencer" (.gs-step__cta).
+.election-btn-primary--fit {
+  width: auto;
+  min-width: 10rem;
+  padding: 0.75rem 2rem;
 }
 
 .election-btn-success {
@@ -211,7 +227,6 @@ $el-gold:        #EDB95E;
   @extend .election-btn-primary;
   background: #25D366;
   font-size: 0.95rem;
-  border-radius: 0.85rem;
   box-shadow: 0 4px 12px rgba(37, 211, 102, 0.3);
 
   &:hover {
@@ -770,7 +785,7 @@ $el-gold:        #EDB95E;
 
   &:hover,
   &:focus-visible {
-    background: rgba(15, 23, 42, 0.04);
+    background: rgba(0, 12, 31, 0.04);
     color: $el-heading;
     text-decoration: none;
   }
@@ -780,8 +795,8 @@ $el-gold:        #EDB95E;
 .election-bonid-masked {
   display: inline-block;
   padding: 2px 8px;
-  background: rgba(15, 23, 42, 0.04);
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(0, 12, 31, 0.04);
+  border: 1px solid rgba(0, 12, 31, 0.08);
   border-radius: 6px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
   font-size: 0.8rem;
@@ -1204,7 +1219,7 @@ $el-gold:        #EDB95E;
   right: 0;
   background: #fff;
   border-top: 1px solid $el-border-med;
-  box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 -6px 18px rgba(0, 12, 31, 0.06);
   z-index: 100;
   padding: 0.85rem 1rem;
 
@@ -1662,9 +1677,9 @@ $el-gold:        #EDB95E;
   justify-content: center;
   margin-top: 0.85rem;
   padding-top: 0.85rem;
-  border-top: 1px dashed #E2E8F0;
+  border-top: 1px dashed var(--border, #E5E7E9);
   font-size: 0.8rem;
-  color: #475569;
+  color: var(--ink-2, #334155);
 
   &__lead { font-weight: 500; }
 
@@ -1695,7 +1710,7 @@ body.enroll-success-active { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(0, 12, 31, 0.88);
   backdrop-filter: blur(4px);
   animation: enroll-overlay-in 0.25s ease-out;
   transition: opacity 0.5s ease-in-out;
@@ -1771,94 +1786,201 @@ body.enroll-success-active { overflow: hidden; }
 // Palette: navy (#00209F), soft blue (#EFF6FF / #DBEAFE), gold (#EDB95E / #F59E0B).
 // =============================================================================
 
-// ── 1. Unified Status Header ─────────────────────────────────────────
-.voter-status-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 1.1rem 1.25rem;
-  background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
-  border: 1px solid #BFDBFE;
-  border-radius: 1rem;
-
-  &__icon {
-    flex-shrink: 0;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: #fff;
-    color: #16A34A;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.4rem;
-    box-shadow: 0 1px 3px rgba(0, 32, 159, 0.08);
-  }
-
-  &__body { flex: 1; min-width: 0; }
-
-  &__title-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem 0.75rem;
-    margin-bottom: 0.2rem;
-  }
-
-  &__title {
-    margin: 0;
-    color: #0F172A;
-    font-weight: 700;
-    font-size: 1.05rem;
-  }
-
-  &__badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 10px;
-    background: #FEF3C7;
-    color: #B45309;
-    border: 1px solid #FCD34D;
-    border-radius: 1rem;
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    cursor: help;
-
-    i { font-size: 0.85rem; }
-  }
-
-  &__sub {
-    margin: 0;
-    color: #475569;
-    font-size: 0.82rem;
-  }
-}
-
-// ── 2. High-Visibility Identification Card ──────────────────────────
-.voter-id-card {
+// ── 1. Hero: election + status + voter number + date ────────────────
+.voter-hero {
   background: #fff;
-  border: 1px solid #E2E8F0;
+  border: 1px solid var(--border, #E5E7E9);
   border-radius: 1rem;
-  padding: 1.25rem 1.5rem;
+  padding: 1.1rem 1.25rem 1.25rem;
   box-shadow: 0 4px 16px rgba(0, 32, 159, 0.06);
 
-  &__header {
+  &__top {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
-    margin-bottom: 0.5rem;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding-bottom: 0.85rem;
+    margin-bottom: 0.85rem;
+    border-bottom: 1px solid var(--surface, #F4F6F9);
+  }
+
+  &__election {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--ink, #000C1F);
+  }
+
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    background: #DCFCE7;
+    color: #15803D;
+    border-radius: 1rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+
+    i { font-size: 0.95rem; }
   }
 
   &__label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
     font-size: 0.7rem;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: #64748B;
-    font-weight: 700;
+    color: var(--muted, #525D70);
   }
 
+  &__date {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--surface, #F4F6F9);
+    border-radius: 0.6rem;
+    color: var(--ink-2, #334155);
+    font-size: 0.88rem;
+
+    i { font-size: 1.1rem; color: var(--muted, #525D70); }
+    strong { color: var(--ink, #000C1F); }
+  }
+}
+
+// Voter card: ⋯ menu (print / download / QR), and the where-&-when
+// section that now lives in the same card.
+.voter-hero__top .voter-hero__menu-wrap { margin-left: auto; }
+.voter-hero__top .voter-hero__election { flex: 1 1 auto; min-width: 0; }
+
+.voter-hero__menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #00209F;
+  font-size: 1.35rem;
+  line-height: 1;
+  transition: background 0.15s ease;
+
+  &:hover,
+  &[aria-expanded="true"] { background: #EFF6FF; }
+  &:focus { outline: none; box-shadow: none; }
+  &:focus-visible { box-shadow: 0 0 0 2px rgba(0, 32, 159, 0.35); }
+}
+
+.voter-hero__menu-list {
+  min-width: 13rem;
+  padding: 0.35rem 0;
+  border: 1px solid var(--border, #E5E7E9);
+  border-radius: 0.75rem;
+  box-shadow: 0 8px 24px rgba(0, 12, 31, 0.12);
+
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 1rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ink, #000C1F);
+
+    i { font-size: 1.1rem; color: #00209F; }
+
+    &:hover,
+    &:focus { background: #EFF6FF; color: #00209F; }
+  }
+}
+
+.voter-hero__section {
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--surface, #F4F6F9);
+}
+
+.voter-hero__section-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--muted, #525D70);
+  font-weight: 700;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  i { font-size: 1rem; }
+}
+
+.voter-qr-modal {
+  border: 0;
+  border-radius: 1rem;
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink, #000C1F);
+
+    i { color: #00209F; }
+  }
+
+  &__dialog {
+    width: calc(100% - 2rem);
+    max-width: 360px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 0.5rem 1.5rem 1.5rem;
+  }
+
+  &__img {
+    // The QR SVG is 174×174 with no viewBox: browsers won't scale it, so a
+    // bigger box would pin it to the top-left. Natural size keeps it centred.
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid var(--border, #E5E7E9);
+    border-radius: 0.75rem;
+  }
+
+  &__ref {
+    margin-top: 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    color: #00209F;
+    letter-spacing: 0.04em;
+  }
+
+  &__desc { margin: 0.5rem 0 0.9rem; font-size: 0.85rem; color: var(--muted, #525D70); }
+}
+
+// Voter number pieces (used inside .voter-hero)
+.voter-id-card {
   &__verified {
     display: inline-flex;
     align-items: center;
@@ -1869,6 +1991,8 @@ body.enroll-success-active { overflow: hidden; }
     border-radius: 1rem;
     font-size: 0.7rem;
     font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
 
     i { font-size: 0.85rem; }
   }
@@ -1884,7 +2008,7 @@ body.enroll-success-active { overflow: hidden; }
     font-family: 'SF Mono', 'JetBrains Mono', Menlo, monospace;
     font-size: 1.4rem;
     font-weight: 800;
-    color: #00209F;
+    color: var(--ink, #000C1F);
     letter-spacing: -0.01em;
     word-break: break-all;
   }
@@ -1893,9 +2017,9 @@ body.enroll-success-active { overflow: hidden; }
     flex-shrink: 0;
     width: 36px;
     height: 36px;
-    border: 1px solid #E2E8F0;
-    background: #F8FAFC;
-    color: #475569;
+    border: 1px solid var(--border, #E5E7E9);
+    background: var(--surface, #F4F6F9);
+    color: var(--ink-2, #334155);
     border-radius: 0.5rem;
     display: flex;
     align-items: center;
@@ -1909,47 +2033,12 @@ body.enroll-success-active { overflow: hidden; }
     &.is-copied::before { content: "\f00c"; }
   }
 
-  &__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid #F1F5F9;
-    font-size: 0.78rem;
-    color: #64748B;
-
-    i { margin-right: 3px; }
-  }
-
-  &__channel {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: 1rem;
-    font-weight: 600;
-    font-size: 0.72rem;
-
-    &--online    { background: #DBEAFE; color: #1D4ED8; }
-    &--inperson  { background: #F1F5F9; color: #475569; }
-  }
 }
 
-// ── 3. Two-Column Information Grid ──────────────────────────────────
-.voter-info-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-}
-
+// ── 2. Where & when card ─────────────────────────────────────────────
 .voter-info-card {
   background: #fff;
-  border: 1px solid #E2E8F0;
+  border: 1px solid var(--border, #E5E7E9);
   border-radius: 0.875rem;
   overflow: hidden;
   display: flex;
@@ -1960,8 +2049,8 @@ body.enroll-success-active { overflow: hidden; }
     align-items: center;
     gap: 0.5rem;
     padding: 0.7rem 1rem;
-    background: #F8FAFC;
-    border-bottom: 1px solid #E2E8F0;
+    background: var(--surface, #F4F6F9);
+    border-bottom: 1px solid var(--border, #E5E7E9);
     color: #00209F;
     font-weight: 700;
     font-size: 0.8rem;
@@ -1984,23 +2073,23 @@ body.enroll-success-active { overflow: hidden; }
   padding: 0.4rem 0;
   font-size: 0.85rem;
 
-  & + .voter-info-row { border-top: 1px solid #F1F5F9; }
+  & + .voter-info-row { border-top: 1px solid var(--surface, #F4F6F9); }
 
   &__key {
-    color: #64748B;
+    color: var(--muted, #525D70);
     font-weight: 500;
     flex-shrink: 0;
   }
 
   &__val {
-    color: #1E293B;
+    color: var(--ink, #000C1F);
     font-weight: 600;
     text-align: right;
   }
 
   &__sub {
     font-size: 0.72rem;
-    color: #94A3B8;
+    color: var(--subtle, #94A3B8);
     font-weight: 400;
     margin-top: 2px;
   }
@@ -2011,27 +2100,6 @@ body.enroll-success-active { overflow: hidden; }
     font-weight: 700;
 
     &:hover { color: #0033CC; text-decoration: underline; }
-  }
-}
-
-.voter-info-bv {
-  text-align: center;
-  padding: 0.5rem 0 0.85rem;
-  border-bottom: 1px solid #F1F5F9;
-  margin-bottom: 0.5rem;
-
-  &__num {
-    font-size: 1.4rem;
-    font-weight: 800;
-    color: #00209F;
-    letter-spacing: -0.01em;
-  }
-
-  &__center {
-    font-size: 0.85rem;
-    color: #475569;
-    font-weight: 600;
-    margin-top: 2px;
   }
 }
 
@@ -2065,7 +2133,7 @@ body.enroll-success-active { overflow: hidden; }
 // ── 5. Security & Verification card ─────────────────────────────────
 .voter-verify-card {
   background: #fff;
-  border: 1px solid #E2E8F0;
+  border: 1px solid var(--border, #E5E7E9);
   border-radius: 0.875rem;
   overflow: hidden;
 
@@ -2074,8 +2142,8 @@ body.enroll-success-active { overflow: hidden; }
     align-items: center;
     gap: 0.5rem;
     padding: 0.7rem 1rem;
-    background: #F8FAFC;
-    border-bottom: 1px solid #E2E8F0;
+    background: var(--surface, #F4F6F9);
+    border-bottom: 1px solid var(--border, #E5E7E9);
     color: #00209F;
     font-weight: 700;
     font-size: 0.8rem;
@@ -2102,7 +2170,7 @@ body.enroll-success-active { overflow: hidden; }
     flex-shrink: 0;
     padding: 0.5rem;
     background: #fff;
-    border: 1px solid #E2E8F0;
+    border: 1px solid var(--border, #E5E7E9);
     border-radius: 0.5rem;
 
     img {
@@ -2117,13 +2185,13 @@ body.enroll-success-active { overflow: hidden; }
   &__title {
     font-size: 1rem;
     font-weight: 700;
-    color: #0F172A;
+    color: var(--ink, #000C1F);
     margin-bottom: 0.35rem;
   }
 
   &__desc {
     font-size: 0.82rem;
-    color: #64748B;
+    color: var(--muted, #525D70);
     margin: 0 0 0.75rem;
     line-height: 1.55;
   }
@@ -2200,4 +2268,487 @@ body.enroll-success-active { overflow: hidden; }
       }
     }
   }
+}
+
+// ── 2b. Where & when — venue, hours, short address ──────────────────
+.voter-where {
+  &__venue {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  &__center {
+    font-family: 'Montserrat', sans-serif;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--ink, #000C1F);
+    line-height: 1.3;
+  }
+
+  &__bv {
+    flex-shrink: 0;
+    padding: 3px 10px;
+    background: var(--surface, #F4F6F9);
+    color: var(--ink, #000C1F);
+    border-radius: 0.5rem;
+    font-weight: 800;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  &__line {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.45rem 0;
+    font-size: 0.88rem;
+    color: var(--ink, #000C1F);
+    line-height: 1.45;
+
+    > i { flex-shrink: 0; margin-top: 2px; font-size: 1rem; color: var(--muted, #525D70); }
+    strong { color: var(--ink, #000C1F); }
+  }
+
+  &__muted { color: var(--muted, #525D70); font-weight: 400; }
+}
+
+// Collapsible drawers (administrative details, registration history)
+.voter-details {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--surface, #F4F6F9);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.7rem 0 0.35rem;
+    list-style: none;
+    cursor: pointer;
+    color: #00209F;
+    font-weight: 600;
+    font-size: 0.82rem;
+
+    &::-webkit-details-marker { display: none; }
+    &::after {
+      content: "\ea4e"; // ri-arrow-down-s-line
+      font-family: 'remixicon';
+      font-size: 1.1rem;
+      transition: transform 0.2s ease;
+    }
+  }
+
+  &[open] > summary::after { transform: rotate(180deg); }
+
+  &--history {
+    margin: 0;
+    padding: 0 1.25rem 0.75rem;
+  }
+}
+
+// Compact QR block
+.voter-verify-card__body--compact {
+  padding: 1rem 1.25rem;
+  gap: 1rem;
+
+  .voter-verify-card__qr img { width: 104px; height: 104px; }
+  .voter-verify-card__desc { margin-bottom: 0.6rem; color: var(--ink-2, #334155); }
+}
+
+// Registration history timeline
+.voter-timeline {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+
+  li {
+    position: relative;
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.4rem 0;
+
+    & + li::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: -0.55rem;
+      height: 0.9rem;
+      border-left: 2px solid var(--border, #E5E7E9);
+    }
+  }
+
+  &__dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: #16A34A;
+
+    &--warn { background: #F59E0B; }
+  }
+
+  &__title { font-size: 0.85rem; font-weight: 600; color: var(--ink, #000C1F); }
+  &__time  { font-size: 0.75rem; color: var(--muted, #525D70); margin-top: 1px; }
+}
+
+// =============================================================
+// Voter card ("voter pass") — one mobile-first civic card, four zones:
+// banner, credential, election day & place, accordions.
+// Blue (#00209F) is for actions only.
+// =============================================================
+.voter-pass {
+  background: #fff;
+  border: 1px solid var(--border, #E5E7E9);
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 12, 31, 0.08);
+
+  // 1. Banner
+  &__banner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1rem 1rem 1rem 1.25rem;
+    // Same as what the citizen topbar renders: its inline
+    // style="background: var(--primary)" wins over the gradient in _topbar.scss.
+    background: var(--primary, #00209F);
+    color: #fff;
+  }
+
+  &__banner-text { min-width: 0; }
+
+  &__eyebrow {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.75);
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0.3rem 0 0;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #fff;
+
+    i { font-size: 1.3rem; color: #4ADE80; flex-shrink: 0; }
+  }
+
+  &__menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    margin: -4px -4px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    font-size: 1.35rem;
+    line-height: 1;
+
+    &:hover,
+    &[aria-expanded="true"] { background: rgba(255, 255, 255, 0.14); }
+    &:focus { outline: none; box-shadow: none; }
+    &:focus-visible { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6); }
+  }
+
+  &__menu-list {
+    min-width: 13rem;
+    padding: 0.35rem 0;
+    border: 1px solid var(--border, #E5E7E9);
+    border-radius: 0.75rem;
+    box-shadow: 0 8px 24px rgba(0, 12, 31, 0.12);
+
+    .dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.6rem 1rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink, #000C1F);
+
+      i { font-size: 1.1rem; color: #00209F; }
+
+      &:hover,
+      &:focus { background: #EFF6FF; color: #00209F; }
+    }
+  }
+
+  // Zones 2 and 3
+  &__zone {
+    padding: 1rem 1.25rem;
+    border-top: 1px solid var(--border, #E5E7E9);
+
+    &:first-of-type { border-top: 0; }
+  }
+
+  &__label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  &__label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted, #525D70);
+  }
+
+  &__verified {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+
+    i { font-size: 0.9rem; }
+  }
+
+  &__id-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  &__id {
+    font-family: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink, #000C1F);
+    word-break: break-all;
+  }
+
+  .voter-pass__copy {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border: 1px solid var(--border, #E5E7E9);
+    border-radius: 0.6rem;
+    background: #fff;
+    color: #00209F;
+  }
+
+  // 3. Election day & place
+  &__date {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 1rem;
+    padding: 0.65rem 0.85rem;
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 0.65rem;
+    color: #78350F;
+    font-size: 0.88rem;
+
+    i { font-size: 1.1rem; color: #D97706; flex-shrink: 0; }
+    strong { color: #78350F; }
+  }
+
+  &__venue {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+
+    > i { margin-top: 2px; font-size: 1.1rem; color: var(--muted, #525D70); flex-shrink: 0; }
+  }
+
+  &__center {
+    flex: 1;
+    min-width: 0;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--ink, #000C1F);
+  }
+
+  &__bv {
+    flex-shrink: 0;
+    padding: 4px 12px;
+    background: var(--ink, #000C1F);
+    color: #fff;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  &__line {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.3rem 0;
+    font-size: 0.88rem;
+    line-height: 1.45;
+    color: var(--ink-2, #334155);
+
+    > i { margin-top: 2px; font-size: 1.05rem; color: var(--muted, #525D70); flex-shrink: 0; }
+    strong { color: var(--ink, #000C1F); }
+  }
+
+  &__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 0.6rem;
+    margin-top: 0.9rem;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #CBD5E1;
+    border-radius: 0.75rem; // paired card action: rounded rectangle
+    background: #fff;
+    color: #00209F;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+
+    span { overflow: hidden; text-overflow: ellipsis; }
+    i { font-size: 1.05rem; flex-shrink: 0; }
+
+    &:hover { background: #EFF6FF; color: #00209F; }
+
+    &--primary { border-color: #00209F; }
+  }
+
+  // 4. Accordions
+  &__accordions { border-top: 1px solid var(--border, #E5E7E9); }
+
+  &__acc {
+    border-top: 1px solid var(--border, #E5E7E9);
+
+    &:first-child { border-top: 0; }
+
+    > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.85rem 1.25rem;
+      list-style: none;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--ink, #000C1F);
+
+      &::-webkit-details-marker { display: none; }
+      &::after {
+        content: "\ea4e"; // ri-arrow-down-s-line
+        font-family: 'remixicon';
+        font-size: 1.15rem;
+        color: var(--muted, #525D70);
+        transition: transform 0.2s ease;
+      }
+    }
+
+    &[open] > summary::after { transform: rotate(180deg); }
+  }
+
+  &__acc-body {
+    padding: 0 1.25rem 1rem;
+    font-size: 0.85rem;
+    color: var(--ink-2, #334155);
+  }
+
+  &__security-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+  }
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #00209F;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover { color: #001570; }
+  }
+}
+
+// Icons are font glyphs: inside semi-bold text (buttons, menu items,
+// titles) the browser fakes a bold glyph, so they look thick and blurry.
+// Keep every icon on the card, its menu and the QR window at normal weight.
+.voter-pass,
+.voter-pass__menu-list,
+.voter-qr-modal {
+  [class^="ri-"],
+  [class*=" ri-"] { font-weight: 400 !important; }
+}
+
+// Icons are grey everywhere on the card, its menu and the QR window; blue
+// stays on the text of actions. Exceptions: the navy banner (white ⋯,
+// green ✓ for contrast) and the green "Vérifié" pill.
+.voter-pass__zone,
+.voter-pass__accordions,
+.voter-pass__menu-list,
+.voter-qr-modal {
+  [class^="ri-"],
+  [class*=" ri-"] { color: var(--muted, #525D70) !important; }
+
+  .voter-pass__verified [class^="ri-"] { color: inherit !important; }
+}
+.voter-pass__acc > summary::after { color: var(--muted, #525D70); }
+
+// QR window close (✕): no Bootstrap focus ring on click/tap; a soft round
+// ring only for keyboard focus.
+.voter-qr-modal .btn-close {
+  border-radius: 50%;
+
+  &:focus,
+  &:active { box-shadow: none !important; outline: none !important; }
+  &:focus-visible { box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.35) !important; }
+}
+
+// No underlines anywhere on the voter card, its ⋯ menu or the QR window
+// (links, buttons, menu items), in any state.
+.voter-pass,
+.voter-pass__menu-list,
+.voter-qr-modal {
+  a,
+  a:hover,
+  a:focus,
+  a:active,
+  button,
+  .dropdown-item,
+  .dropdown-item:hover { text-decoration: none !important; }
 }

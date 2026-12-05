@@ -3,11 +3,20 @@ import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
   static targets = [
-    "reviewPhoto",
     "reviewPersonal",
     "reviewIdentification",
     "reviewAddress"
   ]
+
+  // Localized copy from the page (citizen's portal language). Each label
+  // falls back to English so the controller still works without them.
+  //   labels: { full_name: "Non konplè", ..., date_format: "{day} {month} {year}" }
+  //   months: ["", "janvye", ...]  (1-based, index 0 unused)
+  static values = { labels: Object, months: Array }
+
+  _l(key, fallback) {
+    return (this.hasLabelsValue && this.labelsValue[key]) || fallback
+  }
 
   connect() {
     // Listen for step changes on the same element
@@ -31,31 +40,6 @@ export default class extends Controller {
   _populateFromForm() {
     const el = this.element
 
-    // ── Photo ──
-    if (this.hasReviewPhotoTarget) {
-      const photoInput = el.querySelector("input[type='file'][name='user[photo]']")
-      const hasNew = photoInput?.files?.length > 0
-      const hasExisting = !!el.querySelector("img.photo-preview:not(.d-none)")
-
-      const imgStyle = "width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 2px solid #e4e7ec;"
-      if (hasNew) {
-        const file = photoInput.files[0]
-        const url = URL.createObjectURL(file)
-        this.reviewPhotoTarget.classList.add("text-center")
-        this.reviewPhotoTarget.innerHTML = `
-          <img src="${url}" alt="Photo preview" class="d-block mx-auto mb-2" style="${imgStyle}">
-          <span class="text-success"><i class="ri-checkbox-circle-line me-1"></i>New photo selected</span>`
-      } else if (hasExisting) {
-        const existingImg = el.querySelector("img.photo-preview:not(.d-none)")
-        const src = existingImg ? existingImg.src : ""
-        this.reviewPhotoTarget.classList.add("text-center")
-        this.reviewPhotoTarget.innerHTML = `
-          ${src ? `<img src="${src}" alt="Photo preview" class="d-block mx-auto mb-2" style="${imgStyle}">` : ""}
-          <span class="text-success"><i class="ri-checkbox-circle-line me-1"></i>Photo uploaded</span>`
-      }
-      // If neither, keep server-rendered default
-    }
-
     // ── Personal ──
     if (this.hasReviewPersonalTarget) {
       const prefix     = this._sel(el, "user[prefix]")
@@ -78,14 +62,14 @@ export default class extends Controller {
         // round-trip — e.g. the verified-state DOB <input type="text"> has no
         // name attribute, so its value never reaches the JS).
         const t = this.reviewPersonalTarget
-        this.reviewPersonalTarget.innerHTML = `
-          <div class="col-sm-6"><strong>Full Name:</strong> ${this._resolve(t, "Full Name", fullName)}</div>
-          <div class="col-sm-6"><strong>Sex:</strong> ${this._resolve(t, "Sex", sex)}</div>
-          <div class="col-sm-6"><strong>Date of Birth:</strong> ${this._resolve(t, "Date of Birth", dob)}</div>
-          <div class="col-sm-6"><strong>Nationality:</strong> ${this._resolve(t, "Nationality", nationality)}</div>
-          <div class="col-sm-6"><strong>Phone:</strong> ${this._resolve(t, "Phone", phone)} ${this._carrier(phone)}</div>
-          <div class="col-sm-6"><strong>Marital Status:</strong> ${this._resolve(t, "Marital Status", marital)}</div>
-        `
+        this.reviewPersonalTarget.innerHTML = [
+          this._row(t, "full_name", "Full Name", fullName),
+          this._row(t, "sex", "Sex", sex),
+          this._row(t, "dob", "Date of Birth", dob),
+          this._row(t, "nationality", "Nationality", nationality),
+          this._row(t, "phone", "Phone", phone, this._carrier(phone)),
+          this._row(t, "marital_status", "Marital Status", marital)
+        ].join("")
       }
     }
 
@@ -94,7 +78,8 @@ export default class extends Controller {
       const idType   = this._sel(el, "user[id_type]")
       const idNumber = this._val(el, "user[id_number]")
       const ninu     = this._val(el, "user[ninu]")
-      const issuer   = this._sel(el, "user[document_issuer]")
+      // Issuer is a read-only display filled from the type (no form field)
+      const issuer   = el.querySelector("#citizen_document_issuer_display")?.value || ""
       const issued   = this._date(el, "user[id_issued_on]")
       const expires  = this._date(el, "user[id_expires_on]")
       const birthDept    = this._sel(el, "user[birth_department_id]")
@@ -103,51 +88,79 @@ export default class extends Controller {
 
       if (idType || idNumber) {
         const t = this.reviewIdentificationTarget
-        let html = `
-          <div class="col-sm-6"><strong>ID Type:</strong> ${this._resolve(t, "ID Type", idType)}</div>
-          <div class="col-sm-6"><strong>ID Number:</strong> ${this._resolve(t, "ID Number", idNumber)}</div>
-        `
-        if (ninu) html += `<div class="col-sm-6"><strong>NINU:</strong> ${this._esc(ninu)}</div>`
-        html += `
-          <div class="col-sm-6"><strong>Place of Birth:</strong> ${this._resolve(t, "Place of Birth", birthPlace)}</div>
-          <div class="col-sm-6"><strong>Issued:</strong> ${this._resolve(t, "Issued", issued)}</div>
-          <div class="col-sm-6"><strong>Expires:</strong> ${this._resolve(t, "Expires", expires)}</div>
-          <div class="col-sm-6"><strong>Issuer:</strong> ${this._resolve(t, "Issuer", issuer)}</div>
-        `
+        let html = this._row(t, "id_type", "ID Type", idType)
+        // NINU + the document's own number, for CIN and passport alike.
+        html += this._row(t, "ninu", "NINU", ninu)
+        html += this._row(t, "id_number", "ID Number", idNumber)
+        html += [
+          this._row(t, "birth_place", "Place of Birth", birthPlace),
+          this._row(t, "issued", "Issued", issued),
+          this._row(t, "expires", "Expires", expires),
+          this._row(t, "issuer", "Issuer", issuer)
+        ].join("")
         this.reviewIdentificationTarget.innerHTML = html
       }
     }
 
-    // ── Address (Haiti official format) ──
+    // ── Address: Haiti official format, or one line per part abroad ──
     if (this.hasReviewAddressTarget) {
-      const section  = this._sel(el, "user[address_attributes][communal_section_id]")
-      const street   = this._val(el, "user[address_attributes][street_address]")
-      const commune  = this._sel(el, "user[address_attributes][commune_id]")
-      const postal   = this._val(el, "user[address_attributes][postal_code]")
-      const country  = this._sel(el, "user[address_attributes][country]") || "Haiti"
+      const A = (f) => `user[address_attributes][${f}]`
+      const countryEl = this._field(el, A("country"))
+      const countryValue = countryEl?.value || ""
+      const country = this._sel(el, A("country")) || countryValue
+      const isHaiti = countryValue === "" || countryValue === "Haiti" || countryValue === "HT"
+      const lines = []
 
-      if (section || commune || street) {
-        const lines = []
+      if (isHaiti) {
+        const section = this._sel(el, A("communal_section_id"))
+        const street  = this._val(el, A("street_address"))
+        const commune = this._sel(el, A("commune_id"))
+        const postal  = this._val(el, A("postal_code"))
         if (section) lines.push(this._esc(section))
         if (street) lines.push(this._esc(street))
-        if (postal && commune) {
-          lines.push(`${this._esc(postal.toUpperCase())}, ${this._esc(commune.toUpperCase())}`)
-        }
-        lines.push(this._esc(country.toUpperCase()))
+        if (postal && commune) lines.push(`${this._esc(postal.toUpperCase())}, ${this._esc(commune.toUpperCase())}`)
+        if (lines.length) lines.push(this._esc((country || "Haiti").toUpperCase()))
+      } else {
+        // State as its code (FL), as on a US envelope
+        const street  = this._val(el, A("street_address"))
+        const street2 = this._val(el, A("street_address_2"))
+        const city    = this._val(el, A("city"))
+        const state   = this._field(el, A("state"))?.value?.trim() || ""
+        const postal  = this._val(el, A("postal_code"))
+        if (street) lines.push(this._esc(street))
+        if (street2) lines.push(this._esc(street2))
+        const cityLine = [ city, [ state, postal ].filter(Boolean).join(" ") ].filter(Boolean).join(", ")
+        if (cityLine) lines.push(this._esc(cityLine))
+        if (lines.length) lines.push(this._esc(country.toUpperCase()))
+      }
 
-        this.reviewAddressTarget.innerHTML = `<p class="mb-0" style="white-space: pre-line; line-height: 1.6;">${lines.join("\n")}</p>`
+      if (lines.length) {
+        this.reviewAddressTarget.innerHTML = `<p class="mb-0 review-data-address">${lines.join("<br>")}</p>`
       }
     }
   }
 
   // ── Helpers ──
+  // The address form has a Haiti block and an abroad block with the same
+  // field names; use the one in the block that is showing (never a
+  // disabled or hidden copy)
+  _field(root, name, selector = "") {
+    const all = Array.from(root.querySelectorAll(`${selector}[name="${name}"]`))
+    const live = (f) => {
+      if (f.disabled) return false
+      const block = f.closest("#haiti_address_fields, #abroad_address_fields, [data-abroad-only]")
+      return !block || block.style.display !== "none"
+    }
+    return all.find(live) || null
+  }
+
   _val(root, name) {
-    const el = root.querySelector(`[name="${name}"]`)
+    const el = this._field(root, name)
     return el?.value?.trim() || ""
   }
 
   _sel(root, name) {
-    const el = root.querySelector(`select[name="${name}"]`)
+    const el = this._field(root, name, "select")
     if (!el || el.selectedIndex < 0) return ""
     const opt = el.options[el.selectedIndex]
     return (opt && opt.value) ? opt.text.trim() : ""
@@ -158,9 +171,7 @@ export default class extends Controller {
     const val = this._val(root, name)
     if (val && val.includes("-")) {
       const [y, m, d] = val.split("-")
-      const months = ["", "January", "February", "March", "April", "May", "June",
-                      "July", "August", "September", "October", "November", "December"]
-      return `${months[parseInt(m, 10)] || m} ${parseInt(d, 10)}, ${y}`
+      return this._formatDate(y, m, d)
     }
     // Rails date selects fallback: user[id_issued_on(1i)]
     const base = name.replace(/\]$/, "")
@@ -168,9 +179,26 @@ export default class extends Controller {
     const m = this._val(root, `${base}(2i)]`)
     const d = this._val(root, `${base}(3i)]`)
     if (!y || !m || !d) return ""
-    const months = ["", "January", "February", "March", "April", "May", "June",
-                    "July", "August", "September", "October", "November", "December"]
-    return `${months[parseInt(m, 10)] || m} ${parseInt(d, 10)}, ${y}`
+    return this._formatDate(y, m, d)
+  }
+
+  _formatDate(y, m, d) {
+    const fallback = ["", "January", "February", "March", "April", "May", "June",
+                      "July", "August", "September", "October", "November", "December"]
+    const months = (this.hasMonthsValue && this.monthsValue.length === 13) ? this.monthsValue : fallback
+    const month = months[parseInt(m, 10)] || m
+    return this._l("date_format", "{month} {day}, {year}")
+      .replace("{month}", month).replace("{day}", parseInt(d, 10)).replace("{year}", y)
+  }
+
+  // One review cell: small label above the value (same markup as the
+  // review_item helper). `extra` is trusted HTML.
+  _row(target, key, fallback, formValue, extra = "") {
+    const label = this._l(key, fallback)
+    const value = this._resolve(target, key, formValue)
+    const empty = value === null
+    const shown = empty ? this._esc(this._l("empty", "Not provided")) : value
+    return `<div class="review-item" data-review-key="${key}"><span class="review-label">${this._esc(label)}</span><span class="review-value${empty ? " is-empty" : ""}">${shown} ${extra}</span></div>`
   }
 
   _carrier(phone) {
@@ -191,35 +219,21 @@ export default class extends Controller {
     return div.innerHTML
   }
 
-  // For each <div class="col-sm-6"><strong>Label:</strong> Value</div> row
-  // already in `target`, return the text after the matching <strong> label.
-  // Used as a fallback when the form doesn't expose the value (locked fields).
-  _existingValue(target, label) {
+  // Value the server already rendered for this key (handles locked fields
+  // the form can't round-trip, e.g. the verified DOB has no input name).
+  _existingValue(target, key) {
     if (!target) return ""
-    const cells = target.querySelectorAll(".col-sm-6")
-    for (const cell of cells) {
-      const strong = cell.querySelector("strong")
-      if (!strong) continue
-      const cellLabel = strong.textContent.trim().replace(/:$/, "")
-      if (cellLabel !== label) continue
-      // Sum up text content after the <strong>, trimming the em-dash placeholder.
-      let text = ""
-      let node = strong.nextSibling
-      while (node) {
-        text += node.textContent || ""
-        node = node.nextSibling
-      }
-      const trimmed = text.trim()
-      return trimmed === "—" ? "" : trimmed
-    }
-    return ""
+    const cell = target.querySelector(`.review-item[data-review-key="${key}"] .review-value`)
+    if (!cell || cell.classList.contains("is-empty")) return ""
+    const clone = cell.cloneNode(true)
+    clone.querySelectorAll(".badge").forEach(b => b.remove())
+    return clone.textContent.trim()
   }
 
-  // Choose form value if present, else fall back to whatever was already
-  // server-rendered for this label, else the em-dash placeholder.
-  _resolve(target, label, formValue) {
+  // Form value first, then what the server rendered, else null (empty).
+  _resolve(target, key, formValue) {
     if (formValue) return this._esc(formValue)
-    const existing = this._existingValue(target, label)
-    return existing ? this._esc(existing) : "—"
+    const existing = this._existingValue(target, key)
+    return existing ? this._esc(existing) : null
   }
 }

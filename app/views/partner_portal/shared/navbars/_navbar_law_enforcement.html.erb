@@ -34,6 +34,8 @@
       </div>
     </div>
 
+    <%= render "partner_portal/shared/navbars/language_switch" %>
+
     <%# Partner Admin Avatar & Dropdown %>
     <% if current_partner_admin %>
       <div class="dropdown partner-admin-dropdown">
@@ -43,41 +45,55 @@
            role="button"
            data-bs-toggle="dropdown"
            aria-expanded="false">
-          <% if @current_partner&.logo&.attached? %>
-            <%= image_tag(
-              url_for(@current_partner.logo),
-              class: "rounded-circle",
-              style: "width: 36px; height: 36px; object-fit: cover; border: 2px solid var(--white);",
-              alt: "#{@current_partner.name || 'Partner'} logo",
-              loading: "lazy"
-            ) %>
-          <% else %>
-            <div class="bg-light rounded-circle d-flex justify-content-center align-items-center shadow-sm"
-                 style="width: 36px; height: 36px; border: 2px solid var(--white); background-color: rgba(255,255,255,0.2) !important;">
-              <i class="ri-building-line ri-lg text-white"></i>
+<%# The admin's own photo, like the Agent portal (the partner logo is
+                on the left already). Initial underneath; the photo covers it,
+                or removes itself if it can't load. %>
+            <% me = current_partner_admin %>
+            <% has_me_photo = me&.photo&.attached? rescue false %>
+            <div class="rounded-circle d-flex justify-content-center align-items-center position-relative overflow-hidden"
+                 style="width: 36px; height: 36px; background: rgba(255,255,255,0.15); color: #fff; font-size: 14px; font-weight: 700;">
+              <%= (me&.first_name.presence || me&.full_name.presence || "A").to_s.strip.first(1).upcase %>
+              <% if has_me_photo %>
+                <% me_src = (url_for(me.photo.variant(resize_to_limit: [ 72, 72 ])) rescue url_for(me.photo)) %>
+                <%= image_tag me_src, alt: "", onerror: "this.remove()",
+                      style: "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;" %>
+              <% end %>
             </div>
-          <% end %>
         </a>
         <ul class="dropdown-menu dropdown-menu-end mt-2 shadow-sm partner-admin-menu" aria-labelledby="partnerAdminDropdown">
+          <li class="px-3 py-2 border-bottom">
+              <div class="fw-semibold"><%= current_partner_admin&.full_name.presence || current_partner_admin&.email %></div>
+              <small class="text-muted"><%= @current_partner&.name %></small>
+              <% if current_partner_admin&.bonid.present? %>
+                <div class="mt-1" style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #64748B;">
+                  <%= mask_bonid(current_partner_admin.bonid) %>
+                </div>
+              <% end %>
+            </li>
           <li>
             <%= link_to partner_portal_root_path, class: "dropdown-item" do %>
-              <i class="ri-dashboard-line me-2"></i> Dashboard
+              <i class="ri-dashboard-line me-2"></i> <%= t("partner_portal.navbar.dashboard") %>
+            <% end %>
+          </li>
+          <li>
+            <%= link_to partner_portal_account_path, class: "dropdown-item" do %>
+              <i class="ri-user-line me-2"></i> <%= t("partner_portal.navbar.my_profile") %>
             <% end %>
           </li>
           <li>
             <%= link_to edit_partner_portal_partner_admin_profile_path, class: "dropdown-item" do %>
-              <i class="ri-user-line me-2"></i> Profile
+              <i class="ri-building-line me-2"></i> <%= t("partner_portal.navbar.organization") %>
             <% end %>
           </li>
           <li>
             <%= link_to partner_portal_settings_path, class: "dropdown-item" do %>
-              <i class="ri-settings-3-line me-2"></i> Settings
+              <i class="ri-settings-3-line me-2"></i> <%= t("partner_portal.navbar.settings") %>
             <% end %>
           </li>
           <li><hr class="dropdown-divider"></li>
           <li>
             <%= button_to destroy_partner_admin_session_path, method: :delete, class: "dropdown-item text-danger" do %>
-              <i class="ri-logout-box-r-line me-2"></i> Log Out
+              <i class="ri-logout-box-r-line me-2"></i> <%= t("partner_portal.navbar.log_out") %>
             <% end %>
           </li>
         </ul>

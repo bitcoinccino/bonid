@@ -4,7 +4,7 @@ module Citizens
   class ConsentsController < BaseController
     before_action :authenticate_citizen!
     before_action :set_citizen
-    before_action :set_consent, only: %i[destroy show]
+    before_action :set_consent, only: %i[approve destroy show]
 
     # ======================================================
     # 🔍 Index
@@ -22,28 +22,22 @@ module Citizens
     end
 
     # ======================================================
-    # 🟢 Create or approve consent manually from dashboard
+    # 🟢 Allow a pending partner request (from the card or the email link)
+    # Only the signed-in owner can reach it (set_consent scopes the lookup to
+    # this citizen; anyone else's id just says "not found"),
+    # and only the scopes the partner actually requested are granted.
     # ======================================================
-    def create
-      consent = @citizen.consent_grants.find_or_initialize_by(partner_id: consent_params[:partner_id])
-      scopes = Array(consent_params[:requested_scopes])
-      consent.requested_scopes = scopes
-      consent.granted_scopes   = scopes
-      consent.status = :approved
-      consent.granted_at = Time.current
-      consent.expires_at ||= 90.days.from_now
+    def approve
+      consent = @consent
+      return redirect_to(citizens_consents_path, alert: t("alerts.consents.grant_failed")) unless consent.pending?
+
       consent.generate_grant_token if consent.grant_token.blank?
+      consent.grant!(scopes: consent.requested_scopes)
+      System::OauthNotifier.consent_approved(consent).deliver_later rescue nil
+      ConsentWebhookJob.perform_later(consent.id, "consent.approved") rescue nil
 
-      if consent.save(context: :dashboard)
-        System::OauthNotifier.consent_approved(consent).deliver_later rescue nil
-        ConsentWebhookJob.perform_later(consent.id, "consent.restored") rescue nil
-
-        redirect_to citizens_consents_path,
-                    notice: "✅ Access granted to #{consent.partner&.name || 'Partner'}."
-      else
-        redirect_to citizens_consents_path,
-                    alert: "⚠️ Could not grant access. Please try again."
-      end
+      redirect_to citizens_consents_path,
+                  notice: t("alerts.consents.granted", partner: consent.partner&.name || "Partner")
     end
 
 # ======================================================
@@ -52,34 +46,28 @@ module Citizens
     def destroy
       @consent = @citizen.consent_grants.find(params[:id])
 
-      ActiveRecord::Base.transaction do
-        @consent.revoke!(reason: "Citizen revoked from dashboard")
+      # revoke! cancels the partner's tokens, logs it and queues the
+      # consent.revoked webhook — don't repeat any of that here (it used to
+      # send the webhook twice).
+      @consent.revoke!(reason: "Citizen revoked from dashboard")
 
-        # Revoke all active access tokens for this partner
-        OauthAccessToken.where(citizen: @citizen, partner: @consent.partner)
-                        .update_all(revoked_at: Time.current)
-      end
-
-      # Notify partner (outside transaction — non-critical)
+      # Notify partner by email (non-critical)
       System::OauthNotifier.consent_revoked(@consent).deliver_later rescue nil
 
-      # Webhook notification (async)
-      ConsentWebhookJob.perform_later(@consent.id, "consent.revoked") rescue nil
-
       @consent_grants = @citizen.consent_grants.includes(partner: { logo_attachment: :blob }).order(created_at: :desc)
-      flash.now[:notice] = "Access successfully revoked for #{@consent.partner.name}."
+      flash.now[:notice] = t("alerts.consents.revoked", partner: @consent.partner.name)
 
       respond_to do |format|
         format.turbo_stream
-        format.html { redirect_to citizens_consents_path, notice: "Access revoked." }
+        format.html { redirect_to citizens_consents_path, notice: t("alerts.consents.removed") }
       end
     rescue => e
       Rails.logger.error("Consent revocation failed: #{e.message}\n#{e.backtrace.join("\n")}")
-      flash.now[:alert] = "Could not revoke access. Please try again."
+      flash.now[:alert] = t("alerts.consents.revoke_failed")
       @consent_grants = @citizen.consent_grants.includes(partner: { logo_attachment: :blob }).order(created_at: :desc)
       respond_to do |format|
         format.turbo_stream
-        format.html { redirect_to citizens_consents_path, alert: "Could not revoke access." }
+        format.html { redirect_to citizens_consents_path, alert: t("alerts.consents.revoke_failed") }
       end
     end
 
@@ -100,11 +88,7 @@ module Citizens
     def set_consent
       @consent = @citizen.consent_grants.find(params[:id])
     rescue ActiveRecord::RecordNotFound
-      redirect_to citizens_consents_path, alert: "Consent record not found."
-    end
-
-    def consent_params
-      params.require(:consent_grant).permit(:partner_id, requested_scopes: [])
+      redirect_to citizens_consents_path, alert: t("alerts.consents.not_found")
     end
   end
 end

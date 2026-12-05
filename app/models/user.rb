@@ -55,6 +55,7 @@ class User < ApplicationRecord
   has_many :service_applications, foreign_key: :citizen_id, dependent: :destroy
   has_many :dgi_payments, dependent: :destroy
   has_many :consent_grants,    foreign_key: :citizen_id, dependent: :destroy
+  has_many :notification_reads, dependent: :delete_all
   has_many :transaction_consents, foreign_key: :citizen_id, dependent: :destroy
   has_many :bonid_aliases, dependent: :destroy
 
@@ -119,8 +120,30 @@ class User < ApplicationRecord
   # match the validator that the IdentitySubmission flow already enforces.
   validate :id_number_format_when_changed
 
+  # Profile wizard only (the controller sets this flag): CIN and passport
+  # both need the 10-digit NINU, next to the document's own number. Kept out
+  # of other saves so older profiles without a NINU aren't blocked from
+  # unrelated updates (settings, cards).
+  attr_accessor :enforce_ninu
+  validate :ninu_required, if: :enforce_ninu
+  # Issuer follows the ID type (CIN → ONI, passport → DIE). Same flag: only
+  # on profile-wizard saves, which the controller skips once details lock.
+  before_validation :issuer_from_id_type, if: :enforce_ninu
+
   validates :partner, presence: true, if: :partner_admin?
   validate  :branch_belongs_to_partner, if: -> { partner_branch.present? && partner.present? }
+
+  # === Citizen portal language ===
+  # Languages a citizen can pick under Paramèt → Lang. Kreyòl is the default
+  # (matches the preferred_locale column default).
+  CITIZEN_LOCALES = %w[ht fr en].freeze
+
+  # The locale the citizen portal renders in for this user, falling back
+  # to Kreyòl when the stored value is blank or unsupported.
+  def portal_locale
+    locale = preferred_locale.to_s
+    CITIZEN_LOCALES.include?(locale) ? locale : "ht"
+  end
 
   # === Enums ===
   enum :sex, { male: 0, female: 1, other: 2 }
@@ -165,6 +188,8 @@ SUFFIXES = [
 
   def formatted_address
     return unless address.present?
+    return address.formatted_address if address.abroad?
+
     [
       address.street_address,
       address.locality,
@@ -178,7 +203,9 @@ SUFFIXES = [
 
   # === BonID Profile Snapshot ===
   def bonid_profile
-    submission = identity_submissions.order(verified_at: :desc).first
+    # The approved BonID first: a pending update (verified_at NULL, which
+    # Postgres sorts first in DESC) must not hide it.
+    submission = verified_identity_submission || identity_submissions.order(created_at: :desc).first
     url = Rails.application.routes.url_helpers
 
     {
@@ -272,6 +299,43 @@ SUFFIXES = [
 
   # === Display Helpers ===
   def full_name = [ first_name, middle_name, last_name ].compact_blank.join(" ").presence || email
+
+  # Staff presence for the Team page. Written by the Partner Portal and the
+  # Agent portal (at most every 5 minutes, like the reviewer portal).
+  ONLINE_WINDOW = 15.minutes
+
+  def touch_last_seen!
+    return if last_seen_at.present? && last_seen_at > 5.minutes.ago
+
+    update_column(:last_seen_at, Time.current)
+  end
+
+  def online? = portal_session_open? && last_seen_at > ONLINE_WINDOW.ago
+
+  # A portal session we know is still open: seen within the Devise idle
+  # timeout (30 min) and no sign-out recorded since. Past that window we
+  # don't claim either way (agent sessions have no idle timeout).
+  def portal_session_open?
+    last_seen_at.present? && last_seen_at > self.class.timeout_in.ago && !signed_out_since_seen?
+  end
+
+  # Signed out (or was signed out by a reset) after their last activity
+  def signed_out_since_seen?
+    signed_out_at.present? && (last_portal_activity_at.nil? || signed_out_at >= last_portal_activity_at)
+  end
+
+  def record_portal_sign_out! = update_column(:signed_out_at, Time.current)
+
+  # Ends this member's open Partner Portal and Agent portal sessions on their
+  # next request (role change, suspension, removal). Citizen sessions are not
+  # touched: that's session_version.
+  def reset_staff_sessions!
+    update_columns(staff_session_version: staff_session_version.to_i + 1, signed_out_at: Time.current)
+  end
+
+  # Last time in a portal. Before last_seen_at was tracked there, the last
+  # Devise sign-in is the best we have.
+  def last_portal_activity_at = last_seen_at || current_sign_in_at
   def branch_name    = partner_branch&.name || "—"
   def branch_address = partner_branch&.address&.full_formatted || "—"
 
@@ -292,7 +356,7 @@ def formatted_base_name
     first_name&.strip&.titleize,
     middle_name&.strip&.titleize,
     last_name&.strip&.titleize
-  ].compact.join(" ")
+  ].compact_blank.join(" ") # compact_blank: an empty middle name left a double space
 end
 
 def full_name
@@ -367,24 +431,27 @@ alias name full_name
   end
 
   # === BonID Generation (with checksum) ===
+  # The citizen holding a BonID code, following name-change aliases
+  # (old code → current one), so a record that stored the old code
+  # never turns into "not found" after a marriage or a typo fix.
+  def self.find_by_bonid_code(code)
+    code = code.to_s.strip.upcase
+    return nil if code.blank?
+
+    find_by(bonid: code) || BonidAlias.resolve(code)&.then { |current| find_by(bonid: current) }
+  end
+
   def generate_bonid!
     initials   = [ first_name&.first, last_name&.first ].compact.join.upcase.presence || "XX"
     year       = dob.present? ? dob.year.to_s : Time.current.year.to_s
     sex_code   = (sex.presence || "U").to_s[0].upcase
-    id_suffix  = id_number.to_s.gsub(/\D/, "")[-4..] || "0000"
+    # P#### = last 4 of the NINU (lifelong, so a new card never changes it);
+    # the document number only for older profiles without one.
+    id_suffix  = (ninu.presence || id_number).to_s.gsub(/\D/, "")[-4..] || "0000"
 
-    # Location code: ISO country code for diaspora, department code for domestic
-    latest_submission = identity_submissions.order(created_at: :desc).first
-    residence_country = latest_submission&.country_of_residence
-
-    if residence_country.present? && residence_country != "HT"
-      # Diaspora: use ISO country code (US, DO, CA, FR, CL, BR, etc.)
-      location_code = residence_country.upcase
-    else
-      # Domestic: use Haitian department abbreviation
-      dept_name = address&.department&.name&.upcase || "HAITI"
-      location_code = department_abbreviation(dept_name)
-    end
+    # Location: set at the first approved verification and kept after that
+    # (a move doesn't change the BonID); until then, where they live now
+    location_code = (bonid_location_locked? && bonid_location_segment) || bonid_location_code
 
     base_code  = "#{initials}-#{year}-#{sex_code}-#{location_code}-P#{id_suffix}"
 
@@ -408,19 +475,73 @@ alias name full_name
     nil
   end
 
+  # Where the citizen lives, for the BonID: the department code in Haiti
+  # (OU, SD…), the two-letter country code abroad (US, CA, FR…)
+  def bonid_location_code
+    residence = CountryCode.normalize(identity_submissions.order(created_at: :desc).first&.country_of_residence)
+    residence ||= CountryCode.normalize(address&.country) if address&.abroad?
+    return residence if residence.present? && residence != "HT"
+
+    department_abbreviation(address&.department&.name&.upcase || "HAITI")
+  end
+
+  # The location part of the current BonID (4th segment)
+  def bonid_location_segment
+    bonid.to_s.split("-")[3].presence
+  end
+
+  # Fixed once a BonID has been stamped on an approved verification
+  def bonid_location_locked?
+    bonid.present? && identity_submissions.approved.where.not(bonid: [ nil, "" ]).exists?
+  end
+
+  # A BonID is made when the profile is completed, before verification. If
+  # the citizen's residence changed since then, the first approval fixes the
+  # location part; the old code keeps resolving through an alias.
+  def settle_bonid_location_at_first_approval!
+    return if bonid.blank? || bonid_location_locked?
+    return if bonid_location_segment == bonid_location_code
+
+    old_bonid = bonid
+    new_bonid = generate_bonid!
+    return if new_bonid.blank? || new_bonid == old_bonid
+
+    BonidAlias.create!(user: self, old_bonid: old_bonid, new_bonid: new_bonid, reason: "residence_before_first_approval")
+    Rails.cache.delete("api:identity:#{old_bonid}")
+  rescue => e
+    Rails.logger.error("[BonID] settling location for User##{id} failed: #{e.class}: #{e.message}")
+  end
+
   def bonid_verified?
     identity_submissions.approved.exists?
   end
 
-  # Returns true when the citizen's profile holds a CIN that doesn't match
-  # ONI's January 2026 NINU mandate (10 digits). Used to surface the
-  # migrate-to-NINU banner on the dashboard and the profile edit page —
-  # they can't submit through BonID until they request a NINU from ONI.
+  # Stricter than bonid_verified?: the identity must be approved, actually
+  # verified, and not expired *right now*. A BonID stays on the account
+  # after its identity is revoked (e.g. name change suspension) or
+  # expires, so having a BonID is not proof it is still valid. Used to
+  # gate transaction consents, where money moves on the citizen's say-so.
+  def identity_currently_verified?
+    identity_submissions.approved
+      .where.not(verified_at: nil)
+      .where("identity_submissions.expires_at > ?", Time.current)
+      .exists?
+  end
+
+  # True when a CIN/passport profile holds a document number in the wrong
+  # format, or a NINU that's missing (CIN only) or malformed. Shows the
+  # update banner on the dashboard.
   def legacy_cin?
-    return false unless id_type.to_s == "cin"
+    return false unless %w[cin passport].include?(id_type.to_s)
     return false if id_number.blank?
-    return false unless defined?(CinNumberValidator)
-    !CinNumberValidator.valid?(id_number, id_type)
+
+    !CinNumberValidator.valid?(id_number, id_type) || ninu_needs_fixing?
+  end
+
+  def ninu_needs_fixing?
+    return !CinNumberValidator.valid_ninu?(ninu) if CinNumberValidator.ninu_required?(id_type)
+
+    ninu.present? && !CinNumberValidator.valid_ninu?(ninu)
   end
 
   # === Misc ===
@@ -430,6 +551,17 @@ alias name full_name
 
   def verified_identity_submission
     identity_submissions.find_by(status: :approved)
+  end
+
+  # A renewal or name change under review while the current BonID stays
+  # valid. nil when there's none. type: "name_change" or "renewal".
+  def pending_identity_update
+    return nil unless identity_submissions.status_approved.exists?
+
+    update = identity_submissions.status_pending.submission_type_reissue.order(created_at: :desc).first
+    return nil unless update
+
+    { type: update.reason.to_s == "name_change" ? "name_change" : "renewal", since: update.created_at }
   end
 
   # Lenient "minimum viable profile" check — what the citizen can actually
@@ -445,7 +577,8 @@ alias name full_name
       first_name, last_name, dob, sex, phone, id_type, id_number,
       address&.street_address, address&.country
     ]
-    required.all?(&:present?) && photo.attached?
+    # No photo: the only one is the liveness selfie, set at approval.
+    required.all?(&:present?)
   end
 
   def profile_completion_percentage
@@ -480,6 +613,29 @@ alias name full_name
   # IdentitySubmission flow expects (10-digit NINU for CIN; 6–9 alphanumeric
   # for Passport). Skipped when the value is unchanged so legacy rows don't
   # break other profile updates.
+  def issuer_from_id_type
+    issuer = DocumentIssuers.for(id_type)
+    self.document_issuer = issuer if issuer
+  end
+
+  # CIN: NINU required. Passport: optional, but 10 digits when given.
+  def ninu_required
+    return unless %w[cin passport].include?(id_type.to_s)
+
+    digits = ninu.to_s.gsub(/\D/, "")
+    if digits.blank?
+      if CinNumberValidator.ninu_required?(id_type)
+        errors.add(:ninu, I18n.t("alerts.validation.user.ninu_required"))
+      else
+        self.ninu = nil
+      end
+    elsif digits.length != 10
+      errors.add(:ninu, I18n.t("alerts.validation.user.ninu_format"))
+    else
+      self.ninu = digits
+    end
+  end
+
   def id_number_format_when_changed
     return unless id_number_changed?
     return if id_number.blank?
@@ -491,7 +647,7 @@ alias name full_name
     if id_type.to_s == "cin"
       errors.add(:id_number, CinNumberValidator::CIN_ERROR)
     else
-      errors.add(:id_number, "Nimewo paspò pa valid. Dwe gen 6 a 9 karaktè (lèt oswa chif).")
+      errors.add(:id_number, I18n.t("alerts.validation.user.passport_number"))
     end
   end
 

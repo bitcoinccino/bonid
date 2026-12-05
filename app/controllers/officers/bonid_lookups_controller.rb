@@ -32,7 +32,7 @@ module Officers
       elsif params[:bonid_lookup].present?
                   params.require(:bonid_lookup)
                         .permit(:bonid, :timestamp, :signature, :partner,
-                                :verification_token, :authenticity_token, :qr_payload)
+                                :verification_token, :authenticity_token, :qr_payload, :wallet_token)
                         .to_h
                         .symbolize_keys
       else
@@ -54,7 +54,9 @@ module Officers
       end
 
       bonid      = (payload[:bonid] || payload["sub"])&.strip
-      token      = payload[:timestamp] || payload[:verification_token]
+      # A signed v2 QR carries "sig", not :timestamp — route it through the
+      # signed branch (the service logs it once) instead of the manual one.
+      token      = payload[:timestamp] || payload[:verification_token] || payload["sig"]
       signature  = payload[:signature]
       partner    = payload[:partner] || payload["partner"] || current_officer&.partner&.slug
 
@@ -63,7 +65,7 @@ module Officers
       if officer_blocked?(current_officer)
         return render turbo_stream: turbo_stream.update(
           "scan_result_frame",
-          partial: "officers/incident_reports/scan_result_invalid",
+          partial: "officers/bonid_lookups/scan_result_invalid",
           locals: {
             status: :too_many_failures,
             error:  "Too many failed attempts. Officer temporarily blocked.",
@@ -72,7 +74,9 @@ module Officers
         )
       end
 
-      unless bonid.present?
+      # A wallet QR carries a token, not a BonID — the lookup service resolves it.
+
+      unless bonid.present? || payload[:wallet_token].present?
         increment_failure_count(current_officer)
         FailedBonidLookup.create!(
           bonid:,
@@ -86,7 +90,7 @@ module Officers
 
         return render turbo_stream: turbo_stream.update(
           "scan_result_frame",
-          partial: "officers/incident_reports/scan_result_invalid",
+          partial: "officers/bonid_lookups/scan_result_invalid",
           locals: {
             status: :invalid_format,
             error:  "Missing BonID",
@@ -126,11 +130,11 @@ module Officers
                   officer: current_officer,
                   partner: current_officer&.partner,
                   verified_by: "Officer",
-                  manual: true,
+                  manual: payload[:wallet_token].blank?,
                   scanned_at: Time.current,
                   ip_address: request.remote_ip,
                   user_agent: request.user_agent,
-                  metadata: { via: "manual", full_bonid_lookup: true }
+                  metadata: payload[:wallet_token].present? ? { via: "wallet_qr" } : { via: "manual", full_bonid_lookup: true }
                 )
                 # Limited-access units (EDUPOL, POLITOUR, DCPR) only see wanted status
                 if @bonid_access_level == "limited"
@@ -235,7 +239,7 @@ module Officers
         increment_failure_count(current_officer)
         render turbo_stream: turbo_stream.update(
           "scan_result_frame",
-          partial: "officers/incident_reports/scan_result_invalid",
+          partial: "officers/bonid_lookups/scan_result_invalid",
           locals: {
             status: :server_error,
             error:  "Unexpected server error occurred: #{e.message}",

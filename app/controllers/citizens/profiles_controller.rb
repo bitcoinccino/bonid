@@ -3,7 +3,7 @@ module Citizens
   class ProfilesController < BaseController
     before_action :authenticate_citizen!
     before_action :set_citizen
-    before_action :set_identity_verified
+    before_action :set_identity_locked
     before_action :build_nested_associations, only: [ :edit ]
     before_action :preload_departments, only: [ :edit, :update ]
 
@@ -24,6 +24,8 @@ module Citizens
 
       was_incomplete = !@citizen.profile_complete?
 
+      # NINU rules + issuer-from-type on wizard saves, until details lock
+      @citizen.enforce_ninu = !@identity_locked
       if @citizen.update(user_params)
         if @citizen.bonid.blank? && @citizen.profile_complete?
           @citizen.generate_bonid!
@@ -34,12 +36,12 @@ module Citizens
         notice =
           if was_incomplete && @citizen.profile_complete?
             if already_verified
-              "✅ Profile updated successfully."
+              t("citizen_portal.profile.flash.updated")
             else
-              "🎉 Profile completed! You can now submit for BonID verification."
+              t("citizen_portal.profile.flash.completed")
             end
           else
-            "✅ Profile updated successfully."
+            t("citizen_portal.profile.flash.updated")
           end
 
         redirect_path =
@@ -63,18 +65,31 @@ module Citizens
       return if @citizen
 
       redirect_to new_citizens_session_path,
-                  alert: "Session expired. Please sign in again."
+                  alert: t("citizen_portal.profile.flash.session_expired")
     end
 
-    def set_identity_verified
-      @identity_verified = @citizen&.identity_submissions&.exists?(status: :approved) || false
+    # Locked from the moment a verification is submitted (pending), and for
+    # good once approved: an officer never reviews data that changes under
+    # them. A rejected submission unlocks it again for a correction.
+    def set_identity_locked
+      @identity_locked = @citizen&.identity_submissions&.where(status: %i[pending approved])&.exists? || false
     end
 
-    # Core identity fields locked after verification (verified against gov ID)
-    # Only name, DOB, sex, nationality — the rest (ID docs, address, phone, etc.) stay editable
-    LOCKED_FIELDS = %i[
-      first_name middle_name last_name
-      sex dob nationality
+    # Once submitted (and after approval) only these can change here (an allowlist, so a new
+    # identity field is locked by default). Everything else was checked
+    # against the government ID or is what partners rely on:
+    #   * photo        — never set here at all (not permitted below): the
+    #                    only photo is the approved liveness selfie, copied
+    #                    at approval, which lookups use to recognize them
+    #   * name, sex, DOB, nationality, place of birth — NameChangeRequest
+    #   * ID type/number/dates/issuer, CIN unique ID, NINU — renewal
+    #   * address      — needs new proof of address (not built yet)
+    #   * phone        — no SMS code yet to confirm a new number
+    POST_APPROVAL_EDITABLE = %w[
+      prefix suffix marital_status
+      emergency_contacts_attributes family_members_attributes
+      social_handles_attributes health_profile_attributes
+      physical_profile_attributes bank_profiles_attributes
     ].freeze
 
     # UI-only builds (NO persistence)
@@ -100,7 +115,6 @@ module Citizens
     # STRONG PARAMS (sensitive fields should be encrypted in model)
     def user_params
       permitted = params.require(:user).permit(
-        :photo,
         :prefix, :suffix,
         :first_name, :middle_name, :last_name,
         :sex, :dob, :phone, :marital_status,
@@ -110,7 +124,7 @@ module Citizens
         :document_issuer, :nationality, :ninu,
 
         address_attributes: [
-          :id, :street_address, :postal_code, :locality, :country,
+          :id, :street_address, :street_address_2, :city, :state, :postal_code, :locality, :country,
           :department_id, :arrondissement_id, :commune_id, :communal_section_id
         ],
 
@@ -159,12 +173,8 @@ module Citizens
         ]
       )
 
-      # Server-side protection: strip locked fields if identity is verified
-      if @identity_verified
-        LOCKED_FIELDS.each { |field| permitted.delete(field) }
-      end
-
-      permitted
+      # Server-side protection: once submitted, keep only the allowlist
+      @identity_locked ? permitted.slice(*POST_APPROVAL_EDITABLE) : permitted
     end
 
     def log_validation_failure
@@ -179,7 +189,7 @@ module Citizens
       end
       flash.now[:alert] =
         @citizen.errors.full_messages.to_sentence.presence ||
-        "⚠️ Could not update profile."
+        t("citizen_portal.profile.flash.update_failed")
     end
   end
 end

@@ -1,8 +1,8 @@
 
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="light">
+<html lang="<%= I18n.locale %>" data-bs-theme="light">
 <head>
-  <title><%= content_for?(:title) ? yield(:title) : "BonID – Citizen Portal" %></title>
+  <title><%= content_for?(:title) ? yield(:title) : "BonID" %></title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <%= csrf_meta_tags %>
@@ -34,18 +34,24 @@
 
   <!-- MAIN CONTENT -->
   <main class="<%= @immersive_form ? 'immersive-form-content' : 'citizen-content' %>">
-    <div id="flash_messages">
-      <%= render "shared/flash" if flash.any? %>
+    <%# Page body grows to fill the window, so the footer always sits at
+        the bottom (short pages) or after the content (long pages). %>
+    <div class="citizen-page-body">
+      <div id="flash_messages">
+        <%= render "shared/flash" if flash.any? %>
+      </div>
+      <%= yield %>
     </div>
-    <%= yield %>
 
     <% unless @immersive_form %>
-      <footer class="text-center py-3" style="font-size: 0.72rem; color: #94A3B8; border-top: 1px solid #F1F5F9;">
-        Powered by <strong style="color: #64748B;"><%= controller_path.start_with?("citizens/election") ? "BonVote" : "BonID" %></strong>, a product of <strong style="color: #64748B;">Verifyem</strong>
+      <footer class="citizen-footer">
+        <%= t("citizen_portal.footer.powered_by_html",
+              product: content_tag(:strong, controller_path.start_with?("citizens/election") ? "BonVote" : "BonID"),
+              parent:  content_tag(:strong, "Verifyem")) %>
       </footer>
     <% end %>
   </main>
 
-  <%= render "shared/confirmation_modal" %>
+  <%= render "shared/confirmation_modal", localized: true %>
 </body>
 </html>

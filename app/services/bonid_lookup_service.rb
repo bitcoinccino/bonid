@@ -20,6 +20,10 @@ class BonidLookupService
 
     Rails.logger.info("[BonidLookupService#perform] bonid=#{bonid}, timestamp=#{timestamp}, signature=#{signature}, partner_slug=#{partner_slug}")
 
+    # Citizen wallet QR: a live 60-second token from the citizen's screen.
+    wallet_token = (@params[:wallet_token] || @params["wallet_token"]).presence
+    return wallet_token_lookup(wallet_token, partner_slug) if wallet_token
+
     return fail_with("Missing BonID", bonid: bonid, status: :invalid_format) if bonid.blank?
 
     # Security check: Prevent officers from looking up their own BonID
@@ -76,11 +80,11 @@ class BonidLookupService
 
     # Try citizen lookup first (BonID ends with P-XXXX-XXX pattern - 7 digits total)
     citizen_result = find_citizen_by_digits(digits)
-    return citizen_result if citizen_result&.success?
+    return citizen_result if citizen_result&.success? || citizen_result&.status == :multiple_matches
 
     # Try tourist lookup (BonTouris ends with P-NNNNNN - exactly 6 digits)
     tourist_result = find_tourist_by_digits(digits)
-    return tourist_result if tourist_result&.success?
+    return tourist_result if tourist_result&.success? || tourist_result&.status == :multiple_matches
 
     # Neither found
     fail_with("No matching BonID or BonTouris found for these digits", bonid: digits, status: :not_found)
@@ -116,11 +120,13 @@ class BonidLookupService
     return nil if patterns.empty?
 
     conditions = patterns.map { "bonid LIKE ?" }.join(" OR ")
-    submission = IdentitySubmission
-      .where(status: :approved)
-      .where(conditions, *patterns)
-      .order(verified_at: :desc)
-      .first
+    scope = narrow_by_birth_year(IdentitySubmission.where(status: :approved).where(conditions, *patterns))
+    # The 6 characters aren't unique (3 CIN digits + 3 checksum chars), so
+    # never pick one of several people: ask for more instead.
+    matches = scope.order(verified_at: :desc).limit(2).to_a
+    return multiple_matches(digits) if matches.size > 1
+
+    submission = matches.first
 
     if submission
       Rails.logger.info("[BonidLookupService#find_citizen_by_digits] Found submission: #{submission.id}, bonid: #{submission.bonid}")
@@ -153,11 +159,11 @@ class BonidLookupService
     # BonTouris format ends with P-NNNNNN (exactly 6 digits)
     formatted = "P-#{digits}"
 
-    visitor = VisitorSubmission
-      .where(status: :approved)
-      .where("bonid LIKE ?", "%-#{formatted}")
-      .order(updated_at: :desc)
-      .first
+    matches = narrow_by_birth_year(VisitorSubmission.where(status: :approved).where("bonid LIKE ?", "%-#{formatted}"))
+                .order(updated_at: :desc).limit(2).to_a
+    return multiple_matches(digits) if matches.size > 1
+
+    visitor = matches.first
 
     if visitor
       Rails.logger.info("[BonidLookupService#find_tourist_by_digits] Found visitor: #{visitor.id}, bonid: #{visitor.bonid}")
@@ -218,12 +224,11 @@ class BonidLookupService
     Rails.logger.info("[BonidLookupService#visitor_suffix_lookup] Searching for suffix: #{normalized}")
 
     # Find visitors where bonid ends with this suffix
-    visitor = VisitorSubmission
-      .where(status: :approved)
-      .where("bonid LIKE ?", "%-#{normalized}")
-      .order(updated_at: :desc)
-      .first
+    matches = narrow_by_birth_year(VisitorSubmission.where(status: :approved).where("bonid LIKE ?", "%-#{normalized}"))
+                .order(updated_at: :desc).limit(2).to_a
+    return multiple_matches(suffix) if matches.size > 1
 
+    visitor = matches.first
     return fail_with("No matching BonTouris found for suffix", bonid: suffix, status: :not_found) unless visitor
 
     log_visitor_lookup(visitor, suffix)
@@ -251,12 +256,11 @@ class BonidLookupService
     Rails.logger.info("[BonidLookupService#suffix_lookup] Searching for suffix: #{normalized}")
 
     # Find submissions where bonid ends with this suffix
-    submission = IdentitySubmission
-      .where(status: :approved)
-      .where("bonid LIKE ?", "%-#{normalized}")
-      .order(verified_at: :desc)
-      .first
+    matches = narrow_by_birth_year(IdentitySubmission.where(status: :approved).where("bonid LIKE ?", "%-#{normalized}"))
+                .order(verified_at: :desc).limit(2).to_a
+    return multiple_matches(suffix) if matches.size > 1
 
+    submission = matches.first
     return fail_with("No matching BonID found for suffix", bonid: suffix, status: :not_found) unless submission
     return fail_with("BonID has expired", bonid: suffix, status: :expired) if submission.expires_at&.past?
 
@@ -373,6 +377,37 @@ class BonidLookupService
     )
   end
 
+  # Wallet QR lookup. The token rotates every 60s (the one it replaced
+  # still works for IdentitySubmission::QR_TOKEN_GRACE), so holding it
+  # means the citizen is showing the live QR right now.
+  def wallet_token_lookup(token, partner_slug)
+    submission = IdentitySubmission.find_by_qr_token(token)
+    unless submission
+      return fail_with("QR code expired — ask the citizen to refresh it", bonid: nil, status: :expired_or_not_found)
+    end
+
+    bonid_value = submission.bonid
+    if self_lookup?(bonid_value)
+      return fail_with("You cannot verify your own BonID", bonid: bonid_value, status: :self_lookup_prohibited)
+    end
+    return fail_with("BonID not found", bonid: bonid_value, status: :not_found) unless submission.status_approved?
+    return fail_with("BonID has expired", bonid: bonid_value, status: :expired) if submission.expires_at&.past?
+
+    # No log_scan here: the partner, agent and officer controllers record
+    # the scan (and alert the citizen) themselves on this path.
+    user = submission.user
+    ensure_user_address(user)
+
+    Result.new(
+      success?: true,
+      submission: submission,
+      user: user,
+      visitor: nil,
+      redirect_to: officer_redirect_path(submission),
+      status: :success
+    )
+  end
+
   # DEPRECATED: Legacy HMAC verification — kept for backward compat during v1→v2 migration.
   def verify_signed_lookup(bonid, timestamp, signature, partner_slug)
     return fail_with("Invalid or tampered QR signature", bonid: bonid, status: :invalid_format) unless verify_signature(bonid, timestamp, signature)
@@ -450,7 +485,12 @@ class BonidLookupService
     Rails.logger.error("[BonID Address] Failed to create: #{e.message}")
   end
 
+  # Officer scans only. The partner and agent controllers record every
+  # scan themselves (QrScan with charges + log_existing!), so logging here
+  # too gave signed-QR scans two records and two citizen emails.
   def log_scan(submission, partner_slug)
+    return unless @officer
+
     partner = Partner.find_by(slug: partner_slug)
 
     QrScanLogger.log!(
@@ -477,6 +517,13 @@ class BonidLookupService
   end
 
   def log_suffix_lookup(submission, suffix)
+    # Partner and agent portals (no officer): this lookup only shows the
+    # masked "Visual Verification Required" card. Their controllers write a
+    # "typed_lookup_shown" partner audit entry, and the scan (+ the citizen's
+    # alert) is recorded on "Confirm Identity". Logging a scan here gave the
+    # citizen an anonymous alert and, after Confirm, a duplicate one.
+    return unless @officer
+
     QrScanLogger.log!(
       submission: submission,
       request: @request,
@@ -510,6 +557,13 @@ class BonidLookupService
   end
 
   def log_six_digit_lookup(submission, digits, type)
+    # Partner and agent portals (no officer): this lookup only shows the
+    # masked "Visual Verification Required" card. Their controllers write a
+    # "typed_lookup_shown" partner audit entry, and the scan (+ the citizen's
+    # alert) is recorded on "Confirm Identity". Logging a scan here gave the
+    # citizen an anonymous alert and, after Confirm, a duplicate one.
+    return unless @officer
+
     QrScanLogger.log!(
       submission: submission,
       request: @request,
@@ -539,6 +593,30 @@ class BonidLookupService
     Rails.logger.info("[BonTouris 6-Digit Lookup] Officer #{@officer&.id} verified visitor #{visitor.id} via digits #{digits}")
   rescue => e
     Rails.logger.warn("[BonTouris 6-Digit Lookup] Logging failed: #{e.message}")
+  end
+
+  # Birth year the partner read off the card, used to tell apart people whose
+  # short code matches. It's the 4-digit segment of every BonID and BonTouris
+  # ID (DV-1989-M-SE-..., T-JM-1990-M-US-...), so no join is needed.
+  def birth_year
+    year = @params[:birth_year].to_s.strip
+    year if year.match?(/\A(19|20)\d{2}\z/)
+  end
+
+  def narrow_by_birth_year(scope)
+    return scope unless birth_year
+
+    scope.where("bonid LIKE ?", "%-#{birth_year}-%")
+  end
+
+  # More than one BonID ends with what was typed. Nobody's data is returned.
+  def multiple_matches(code)
+    message = if birth_year
+      "More than one BonID matches these characters and birth year. Scan the QR code on the card."
+    else
+      "More than one BonID ends with these characters. Enter the birth year from the card, or scan the QR code."
+    end
+    fail_with(message, bonid: code, status: :multiple_matches)
   end
 
   def fail_with(message, bonid: nil, status: :failed)

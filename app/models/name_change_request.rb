@@ -5,7 +5,7 @@ class NameChangeRequest < ApplicationRecord
 
   has_one_attached :supporting_document
 
-  enum :status, { pending: 0, approved: 1, rejected: 2 }
+  enum :status, { pending: 0, approved: 1, rejected: 2, withdrawn: 3 }
 
   REASONS = {
     "marriage"    => "Marriage / Union",
@@ -14,9 +14,23 @@ class NameChangeRequest < ApplicationRecord
     "other"       => "Other"
   }.freeze
 
+  # Fields a citizen can ask to correct (the form shows them as a checklist
+  # and only the ticked ones as "current → new").
+  FIELDS = %w[first_name middle_name last_name dob].freeze
+
+  # Set by the citizen form: which FIELDS were ticked. Unticked fields keep
+  # their current value, so the request only carries real changes.
+  attr_writer :change_fields
+
+  def change_fields
+    @change_fields || changed_fields
+  end
+
   # ── Validations ──────────────────────────────────────────────
   validates :old_first_name, :old_last_name, presence: true
   validates :new_first_name, :new_last_name, presence: true
+  validate  :something_changes, on: :create
+  validate  :new_dob_is_plausible, if: -> { new_dob.present? && new_dob != old_dob }
   validates :reason, presence: true, inclusion: { in: REASONS.keys }
   validates :other_reason, presence: true, if: -> { reason == "other" }
   validates :supporting_document, presence: true, on: :create
@@ -24,10 +38,14 @@ class NameChangeRequest < ApplicationRecord
 
   # ── Callbacks ────────────────────────────────────────────────
   before_validation :snapshot_old_name, on: :create
+  before_validation :keep_unticked_fields, on: :create
   after_save :require_reverification, if: -> { saved_change_to_status? && approved? }
 
   # ── Scopes ───────────────────────────────────────────────────
   scope :recent_first, -> { order(created_at: :desc) }
+  # Approved by a reviewer but not yet written to the user (that happens
+  # once the citizen's re-verification with the new document is approved).
+  scope :awaiting_application, -> { approved.where(applied_at: nil) }
 
   # ── Instance Methods ─────────────────────────────────────────
   def old_full_name
@@ -42,6 +60,19 @@ class NameChangeRequest < ApplicationRecord
     REASONS[reason] || reason&.titleize
   end
 
+  # FIELDS whose new value differs from the old one.
+  def changed_fields
+    FIELDS.select { |f| changes_field?(f) }
+  end
+
+  def changes_field?(field)
+    public_send("new_#{field}").presence != public_send("old_#{field}").presence
+  end
+
+  def changes_dob?
+    changes_field?("dob")
+  end
+
   private
 
   def snapshot_old_name
@@ -49,30 +80,48 @@ class NameChangeRequest < ApplicationRecord
     self.old_first_name  = user.first_name
     self.old_middle_name = user.middle_name
     self.old_last_name   = user.last_name
+    self.old_dob         = user.dob
+  end
+
+  # Unticked fields keep their current value (names are NOT NULL columns).
+  def keep_unticked_fields
+    return unless @change_fields
+
+    ticked = Array(@change_fields).map(&:to_s) & FIELDS
+    (FIELDS - ticked).each { |f| public_send("new_#{f}=", public_send("old_#{f}")) }
+  end
+
+  def something_changes
+    return if changed_fields.any?
+
+    errors.add(:base, I18n.t("citizen_portal.name_change.errors.nothing_changed"))
+  end
+
+  def new_dob_is_plausible
+    if new_dob > Date.current
+      errors.add(:new_dob, I18n.t("citizen_portal.name_change.errors.dob_future"))
+    elsif new_dob > 18.years.ago.to_date
+      errors.add(:new_dob, I18n.t("citizen_portal.name_change.errors.dob_adult"))
+    elsif new_dob < Date.new(1900, 1, 1)
+      errors.add(:new_dob, I18n.t("citizen_portal.name_change.errors.dob_too_old"))
+    end
   end
 
   # Admin approval does NOT apply the name change immediately.
   # Instead, it marks the request as pre-approved and requires
   # the citizen to reverify with a new CIN/passport showing the new name.
   def require_reverification
-    Rails.logger.info "[NameChangeRequest] Pre-approved for user ##{user.id}. Suspending BonID until reverification."
+    # "Valid until replaced": the current BonID stays active. The new name is
+    # applied (and the old BonID superseded, partners told "bonid.updated")
+    # only when the re-verification with the new document is approved — see
+    # IdentitySubmission#supersede_previous_bonid. Suspension is kept for
+    # fraud / officer revocation, never for a citizen's own update.
+    Rails.logger.info "[NameChangeRequest] Pre-approved for user ##{user.id}. BonID stays valid until the update is approved."
 
-    # 1. Suspend the active submission — BonID is no longer valid until reverified
-    submission = user.identity_submissions.where(status: :approved).order(verified_at: :desc).first
-    if submission
-      submission.update_columns(status: IdentitySubmission.statuses[:revoked])
-      Rails.logger.info "[NameChangeRequest] Submission ##{submission.id} suspended (revoked) pending reverification"
-    end
-
-    # 2. Invalidate cached API responses
+    # Partners asking now see update_pending (User#pending_identity_update)
     Rails.cache.delete("api:identity:#{user.bonid}") if user.bonid.present?
 
-    # 3. Notify partners with active consents
-    user.consent_grants.where(status: :approved).find_each do |grant|
-      ConsentWebhookJob.perform_later(grant.id, "bonid.suspended") rescue nil
-    end
-
-    # 4. Notify citizen: name change approved, BonID suspended, please reverify
+    # Notify citizen: name change approved, please re-verify
     Citizens::NameChangeMailer.with(
       user: user,
       name_change_request: self
@@ -85,19 +134,22 @@ class NameChangeRequest < ApplicationRecord
   def apply_name_change!
     old_bonid = user.bonid
 
-    # 1. Update the user's name
-    user.update_columns(
+    # 1. Update the user's name (and date of birth when corrected)
+    attrs = {
       first_name:  new_first_name,
       middle_name: new_middle_name,
       last_name:   new_last_name
-    )
+    }
+    attrs[:dob] = new_dob if changes_dob?
+    user.update_columns(attrs)
 
-    # 2. Regenerate BonID code (initials change with new name)
+    # 2. Regenerate BonID code (initials and birth year are part of it)
     user.reload
     new_bonid = user.generate_bonid!
 
     unless new_bonid.present?
       Rails.logger.error "[NameChangeRequest] BonID regeneration failed for user ##{user.id} — bonid unchanged: #{old_bonid}"
+      update_column(:applied_at, Time.current)
       return
     end
 
@@ -129,6 +181,10 @@ class NameChangeRequest < ApplicationRecord
     end
 
     # 5. Mark this request as fully applied
-    update_column(:applied_at, Time.current) if respond_to?(:applied_at)
+    update_column(:applied_at, Time.current)
   end
+
+  # Called by IdentitySubmission once the re-verification is approved, so it
+  # must be public (it sat under `private` and could never run).
+  public :apply_name_change!
 end

@@ -33,7 +33,7 @@ module PartnerPortal
       @departements = RecordSchemas::NifRegistrationSchema::DEPARTEMENTS_HAITI
       @types_activite = RecordSchemas::NifRegistrationSchema::TYPES_ACTIVITE
       @etats_civils = RecordSchemas::NifRegistrationSchema::ETATS_CIVILS
-      @citizen = User.find_by(bonid: params[:bonid].to_s.strip.upcase) if params[:bonid].present?
+      @citizen = User.find_by_bonid_code(params[:bonid]) if params[:bonid].present?
       flash.now[:alert] = "Pa jwenn sitwayen ak BonID: #{params[:bonid]}" if params[:bonid].present? && @citizen.nil?
     end
 
@@ -43,7 +43,7 @@ module PartnerPortal
         return redirect_to new_partner_portal_nif_registration_path
       end
 
-      citizen = User.find_by(bonid: params[:bonid].to_s.strip.upcase)
+      citizen = User.find_by_bonid_code(params[:bonid])
       unless citizen
         flash[:alert] = "Pa jwenn sitwayen ak BonID: #{params[:bonid]}"
         return redirect_to new_partner_portal_nif_registration_path

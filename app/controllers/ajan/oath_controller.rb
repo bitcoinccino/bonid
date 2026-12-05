@@ -22,13 +22,23 @@ module Ajan
 
     CURRENT_VERSION = "v1"
 
+    # Oath sections: key => [icon, colour, one icon per item]. The words are in
+    # config/locales/ajan_oath.{ht,fr,en}.yml (ajan.oath.sections.<key>).
+    OATH_SECTIONS = {
+      "entegrite" => [ "ri-shield-check-line", "#1D4ED8", %w[ri-checkbox-circle-line ri-money-dollar-circle-line ri-user-follow-line] ],
+      "done_prive" => [ "ri-file-lock-line", "#059669", %w[ri-eye-off-line ri-database-2-line ri-lock-2-line] ],
+      "respe" => [ "ri-hand-heart-line", "#7C3AED", %w[ri-equalizer-line ri-customer-service-2-line ri-accessibility-line] ],
+      "rapo" => [ "ri-alarm-warning-line", "#B91C1C", %w[ri-spy-line ri-error-warning-line ri-message-3-line] ],
+      "lwa" => [ "ri-scales-3-line", "#B45309", %w[ri-file-search-line ri-building-4-line ri-scales-2-line ri-quill-pen-line] ]
+    }.freeze
+
     # GET /ajan/serman
     def index
       # If the agent already signed the oath in THIS session, send them
       # straight to Tablo. (Acceptance is session-scoped — every new login
       # re-prompts.)
       if session[:ajan_oath_accepted_version] == CURRENT_VERSION
-        redirect_to ajan_tablo_path, notice: "Ou deja siyen sèman an pou sesyon sa a."
+        redirect_to ajan_tablo_path, notice: t("ajan.portal.oath_already")
         return
       end
 
@@ -43,7 +53,7 @@ module Ajan
     def accept
       unless params[:confirmed] == "1"
         redirect_to ajan_oath_path,
-                    alert: "Tanpri tcheke bwat la pou konfime ou li ak aksepte sèman an."
+                    alert: t("ajan.portal.oath_check_box")
         return
       end
 
@@ -74,7 +84,7 @@ module Ajan
       end
 
       redirect_to ajan_tablo_path,
-                  notice: "✅ Sèman an siyen. Byenveni nan Pòtay Ajan."
+                  notice: t("ajan.portal.oath_signed")
     end
 
     private
@@ -83,69 +93,11 @@ module Ajan
     # each card has a summary, an icon/color, and a list of bullet points
     # (items) surfaced with check-icons in the body.
     def oath_items
-      [
-        {
-          key:     "entegrite",
-          title:   "Entegrite ak Onètete",
-          summary: "Chak verifikasyon fèt ak bon konsyans, san fwod ni favè",
-          icon:    "ri-shield-check-line",
-          color:   "#1D4ED8",
-          items:   [
-            { icon: "ri-checkbox-circle-line", text: "Mwen p ap janm <strong>falsifye yon eskanè</strong> ni valide yon idantite ki pa bon." },
-            { icon: "ri-money-dollar-circle-line", text: "Mwen p ap <strong>aksepte lajan</strong> oswa okenn lòt avantaj pou m tronpe sistèm nan." },
-            { icon: "ri-user-follow-line", text: "Mwen konfime se <strong>mwen menm sèlman</strong> kap itilize kont ajan sa a, mwen p ap pataje l ak lòt moun." }
-          ]
-        },
-        {
-          key:     "done_prive",
-          title:   "Konfidansyalite Done",
-          summary: "Enfòmasyon sitwayen yo rete nan sistèm nan, pa deyò",
-          icon:    "ri-file-lock-line",
-          color:   "#059669",
-          items:   [
-            { icon: "ri-eye-off-line", text: "Mwen p ap <strong>pataje oswa fotografye</strong> okenn enfòmasyon idantite andeyò Pòtay Ajan an." },
-            { icon: "ri-database-2-line", text: "Mwen p ap <strong>estoke done</strong> sitwayen yo sou telefòn, kanè, oswa nenpòt lòt sistèm pèsonèl." },
-            { icon: "ri-lock-2-line", text: "Mwen ap <strong>dekonekte kont mwen</strong> chak fwa mwen kite machin nan, pou pesòn pa ka antre nan non mwen." }
-          ]
-        },
-        {
-          key:     "respe",
-          title:   "Respè ak Diyite",
-          summary: "Chak sitwayen resevwa menm sèvis, menm respè",
-          icon:    "ri-hand-heart-line",
-          color:   "#7C3AED",
-          items:   [
-            { icon: "ri-equalizer-line", text: "Mwen ap trete chak sitwayen <strong>san diskriminasyon</strong> sou baz ras, sèks, relijyon, laj, oswa lokalite." },
-            { icon: "ri-customer-service-2-line", text: "Mwen ap kenbe <strong>yon langaj respè</strong> ak pwofesyonalite, menm nan sitiyasyon difisil." },
-            { icon: "ri-accessibility-line", text: "Mwen ap bay <strong>èd adapte</strong> pou moun aje, moun ak andikap, oswa moun ki poko abitye ak teknoloji." }
-          ]
-        },
-        {
-          key:     "rapo",
-          title:   "Rapò Ensidan",
-          summary: "Tout fwod oswa pwoblèm rapòte imedyatman",
-          icon:    "ri-alarm-warning-line",
-          color:   "#B91C1C",
-          items:   [
-            { icon: "ri-spy-line", text: "Mwen ap <strong>rapòte tou swit</strong> tout tantativ fwòd oswa manipilasyon nan sistèm nan." },
-            { icon: "ri-error-warning-line", text: "Mwen ap <strong>siyale</strong> nenpòt mal fonksyònman oswa bug bay administratè patnè mwen an." },
-            { icon: "ri-message-3-line", text: "Mwen p ap <strong>kache enfòmasyon</strong> sou yon kòlèg ki pa swiv règ yo — silans ap pwoteje fwod." }
-          ]
-        },
-        {
-          key:     "lwa",
-          title:   "Konsekans Legal",
-          summary: "Chak aksyon anrejistre, chak fwod gen konsekans",
-          icon:    "ri-scales-3-line",
-          color:   "#B45309",
-          items:   [
-            { icon: "ri-file-search-line", text: "Chak aksyon mwen fè nan Pòtay Ajan an <strong>anrejistre nan yon jounal odit</strong> ki ka sèvi kòm prèv devan tribinal." },
-            { icon: "ri-building-4-line", text: "<strong>Sivil.</strong> Revokasyon aksè, pèt kontra ajan, ak amann selon lwa travay yo." },
-            { icon: "ri-scales-2-line", text: "<strong>Kriminèl.</strong> Pousuit devan tribinal dapre Kòd Penal ayisyen pou fwod idantite oswa abi konfyans." },
-            { icon: "ri-quill-pen-line", text: "Siyen mwen anba a gen menm valè legal ak yon <strong>sèman ekri devan patnè mwen an ak BonID</strong>." }
-          ]
-        }
-      ]
+      OATH_SECTIONS.map do |key, (icon, color, item_icons)|
+        text = t("ajan.oath.sections.#{key}")
+        { key: key, title: text[:title], summary: text[:summary], icon: icon, color: color,
+          items: item_icons.zip(text[:items_html]).map { |i, html| { icon: i, text: html } } }
+      end
     end
   end
 end

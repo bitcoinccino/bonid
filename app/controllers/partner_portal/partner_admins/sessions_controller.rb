@@ -3,7 +3,7 @@
 module PartnerPortal
   module PartnerAdmins
     class SessionsController < Devise::SessionsController
-      layout "partner_portal/partner_admin_signin"
+      layout "citizen_auth" # same sign-in look and palette as citizens
       respond_to :html
 
       # === GET /partner_admins/sign_in ===
@@ -19,24 +19,29 @@ module PartnerPortal
 
         # ✅ Sector + role guard (safe, no assumptions)
         unless partner_admin_account?(resource)
-          sign_out(resource) if signed_in?
+          # Sign out the partner_admin scope itself. sign_out(resource) maps a
+          # User to the citizen :user scope, so the rejected account stayed
+          # signed in here and reached the portal ("You are already signed in").
+          sign_out(resource_name)
           return redirect_to new_partner_admin_session_path,
-                             alert: "⚠️ This account is not authorized as a Partner Admin."
+                             alert: t("partner_portal.signin.not_authorized")
         end
 
+        # Open the portal in the person's saved language (like citizens)
+        I18n.locale = session[:lang] = resource.portal_locale
         set_flash_message!(:notice, :signed_in)
         sign_in(resource_name, resource)
         redirect_to after_sign_in_path_for(resource)
 
       rescue ::StandardError => e
         Rails.logger.error("❌ PartnerAdmin sign-in failed: #{e.class} - #{e.message}")
-        redirect_to new_partner_admin_session_path, alert: "Invalid credentials."
+        redirect_to new_partner_admin_session_path, alert: t("partner_portal.signin.invalid_credentials")
       end
 
       # === DELETE /partner_admins/sign_out ===
       def destroy
         signed_out = sign_out(resource_name)
-        flash[:notice] = "Signed out successfully." if signed_out
+        flash[:notice] = t("devise.sessions.signed_out") if signed_out
         redirect_to after_sign_out_path_for(resource_name)
       end
 

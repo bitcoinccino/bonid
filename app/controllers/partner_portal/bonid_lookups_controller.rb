@@ -2,11 +2,10 @@
 
 module PartnerPortal
   class BonidLookupsController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
-
+    include PendingLookupGuard
     MAX_FAILED_LOOKUPS = 5
     REDIS_EXPIRY_TIME = 10.minutes
-    PORTAL_LOOKUP_COST = BigDecimal("0.49")
+    PORTAL_LOOKUP_COST = CreditLedgerEntry::CREDIT_COSTS.fetch(CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT)
 
     # POST /partner_portal/bonid_lookups
     def create
@@ -15,7 +14,7 @@ module PartnerPortal
       elsif params[:bonid_lookup].present?
                   params.require(:bonid_lookup)
                         .permit(:bonid, :timestamp, :signature, :partner,
-                                :verification_token, :authenticity_token, :qr_payload)
+                                :verification_token, :authenticity_token, :qr_payload, :wallet_token, :birth_year)
                         .to_h
                         .symbolize_keys
       else
@@ -38,7 +37,8 @@ module PartnerPortal
       end
 
       bonid     = (payload[:bonid] || payload["sub"])&.strip
-      token     = payload[:timestamp] || payload[:verification_token]
+      # Signed QR (v2 "sig"), legacy HMAC (:timestamp), or wallet token: a QR scan, not manual
+      token     = payload[:timestamp] || payload[:verification_token] || payload[:wallet_token] || payload["sig"]
       signature = payload[:signature]
       payload[:partner] ||= @current_partner&.slug
       payload["partner"] ||= @current_partner&.slug
@@ -47,7 +47,9 @@ module PartnerPortal
         return render_invalid(:too_many_failures, "Too many failed attempts. Please try again later.", bonid)
       end
 
-      unless bonid.present?
+      # A wallet QR carries a token, not a BonID — the lookup service resolves it.
+
+      unless bonid.present? || payload[:wallet_token].present?
         increment_failure_count
         return render_invalid(:invalid_format, "Missing BonID", bonid)
       end
@@ -56,7 +58,7 @@ module PartnerPortal
       unless can_afford_lookup?
         return render_invalid(
           :insufficient_credits,
-          "Kredi ou pa ase. Ou bezwen #{PORTAL_LOOKUP_COST} kredi pou chak rechèch apre #{CreditLedgerEntry::FREE_DAILY_PORTAL_LOOKUPS} gratis pa jou. Rechaje kont ou.",
+          t("scan_result.err_no_credits_trial", cost: format("%.2f", PORTAL_LOOKUP_COST), free: CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS),
           bonid
         )
       end
@@ -85,7 +87,10 @@ module PartnerPortal
             elsif result.success? && result.submission && result.user
               if result.status == :suffix_lookup_pending_confirmation
                 # Don't charge yet — waiting for visual confirmation.
-                # Charge happens in #confirm.
+                # Charge, scan and the citizen's alert happen in #confirm.
+                # Internal trail even if staff close the tab without answering.
+                remember_pending_lookup!(result.submission.id)
+                audit_lookup!("typed_lookup_shown", result.submission, action_taken: "awaiting_visual_confirmation")
                 render turbo_stream: turbo_stream.update(
                   "scan_result_frame",
                   partial: "partner_portal/bonid_lookups/scan_result_pending_confirmation",
@@ -99,8 +104,8 @@ module PartnerPortal
 
                 reset_failure_count
 
-                # Log the scan
-                result.submission.qr_scans.create!(
+                # Log the scan, and tell the citizen (bell + scan alert email)
+                scan = result.submission.qr_scans.create!(
                   identity_submission: result.submission,
                   partner: @current_partner,
                   verified_by: "Partner",
@@ -108,8 +113,10 @@ module PartnerPortal
                   scanned_at: Time.current,
                   ip_address: request.remote_ip,
                   user_agent: request.user_agent,
-                  metadata: { via: token.present? ? "qr" : "manual", partner_id: @current_partner&.id }
+                  metadata: { via: token.present? ? "qr" : "manual", partner_id: @current_partner&.id,
+                              credits: @lookup_credits, **staff_details }
                 )
+                QrScanLogger.log_existing!(scan, source: "partner_scan")
 
                 # Auto-check voter eligibility if an election is active
                 voter_record = auto_check_voter_eligibility(result.user)
@@ -126,8 +133,20 @@ module PartnerPortal
                   *credit_badge_streams
                 ]
               end
+            elsif result.status == :multiple_matches
+              # Typed code belongs to more than one person: show nobody,
+              # ask for the birth year (or the QR). Not a failed attempt.
+              render turbo_stream: turbo_stream.update(
+                "scan_result_frame",
+                partial: "partner_portal/bonid_lookups/scan_result_multiple_matches",
+                locals: { bonid: bonid, birth_year: payload[:birth_year].presence, message: result.error }
+              )
             else
               increment_failure_count
+              # Security log (not a scan): who tried what, nothing charged, no citizen told
+              LookupAttemptLog.record!(partner: current_partner, staff: current_portal_user, input: bonid,
+                                       via: (token.present? || signature.present?) ? "qr" : "manual",
+                                       status: result.status || :server_error, request: request)
               render_invalid(result.status || :server_error, result.error || "An unexpected error occurred.", bonid)
             end
           end
@@ -154,41 +173,26 @@ module PartnerPortal
 
       respond_to do |format|
         format.turbo_stream do
-          unless submission
+          # Only a citizen this session's lookup just showed can be confirmed
+          unless submission && pending_lookup?(submission.id)
             return render_invalid(:not_found, "Submission not found.", nil)
           end
+          forget_pending_lookup!(submission.id)
 
           unless confirmed
             # ── Log identity mismatch for audit trail & fraud detection ──
-            FailedBonidLookup.create!(
-              bonid: submission.bonid,
-              officer_id: nil,
-              reason: "identity_mismatch",
-              ip_address: request.remote_ip,
-              user_agent: request.user_agent
+            # Nobody is notified for one mismatch; 3 on the same BonID within
+            # 24 hours emails the citizen and flags it for admin review.
+            mismatches = IdentityMismatchRecorder.record!(
+              submission: submission, partner: @current_partner, staff: current_portal_user, request: request
             )
-
-            PartnerAuditLog.log!(
-              @current_partner,
-              current_user,
-              "identity_mismatch",
-              {
-                bonid: submission.bonid,
-                citizen_id: submission.user_id,
-                citizen_name: submission.user&.full_name,
-                submission_id: submission.id,
-                agent_id: current_user&.id,
-                agent_name: current_user&.full_name,
-                ip_address: request.remote_ip,
-                reported_at: Time.current.iso8601,
-                action_taken: "mismatch_reported"
-              }
-            )
+            audit_lookup!("identity_mismatch", submission, action_taken: "mismatch_reported",
+                                                           mismatches_24h: mismatches)
 
             Rails.logger.warn(
               "🚨 [IDENTITY_MISMATCH] BonID=#{submission.bonid} " \
               "Citizen=#{submission.user&.full_name} (ID:#{submission.user_id}) " \
-              "Agent=#{current_user&.full_name} (ID:#{current_user&.id}) " \
+              "Agent=#{current_portal_user&.full_name} (ID:#{current_portal_user&.id}) " \
               "Partner=#{@current_partner&.name} IP=#{request.remote_ip}"
             )
 
@@ -208,8 +212,8 @@ module PartnerPortal
             return render_invalid(:insufficient_credits, "Kredi ou pa ase. Rechaje kont ou.", submission.bonid)
           end
 
-          # Confirmed — log the scan
-          submission.qr_scans.create!(
+          # Confirmed — log the scan, and tell the citizen (bell + email)
+          scan = submission.qr_scans.create!(
             identity_submission: submission,
             partner: @current_partner,
             verified_by: "Partner",
@@ -217,8 +221,11 @@ module PartnerPortal
             scanned_at: Time.current,
             ip_address: request.remote_ip,
             user_agent: request.user_agent,
-            metadata: { via: "manual", suffix_lookup: true, confirmed_at: Time.current.iso8601 }
+            metadata: { via: "manual", suffix_lookup: true, confirmed_at: Time.current.iso8601,
+                        credits: @lookup_credits, **staff_details }
           )
+          QrScanLogger.log_existing!(scan, source: "partner_scan")
+          audit_lookup!("identity_confirmed", submission, action_taken: "identity_confirmed", qr_scan_id: scan.id)
 
           reset_failure_count
 
@@ -241,13 +248,39 @@ module PartnerPortal
 
     private
 
+    # ── Audit trail ─────────────────────────────────────────────
+    # Who on the partner's team did it, on every scan and audit entry
+    def staff_details
+      { staff_id: current_portal_user&.id, staff_name: current_portal_user&.full_name }
+    end
+
+    def audit_lookup!(event, submission, **extra)
+      PartnerAuditLog.log!(@current_partner, current_portal_user, event, {
+        bonid: submission.bonid,
+        citizen_id: submission.user_id,
+        citizen_name: submission.user&.full_name,
+        submission_id: submission.id,
+        **staff_details,
+        # kept for the existing identity_mismatch readers
+        agent_id: current_portal_user&.id,
+        agent_name: current_portal_user&.full_name,
+        ip_address: request.remote_ip,
+        reported_at: Time.current.iso8601,
+        **extra
+      })
+    end
+
     # ── Voter Eligibility ─────────────────────────────────────
     # Auto-register and check voter eligibility if there's an active election.
     # Returns nil if no election is active or on any error (non-blocking).
     def auto_check_voter_eligibility(user)
+      # Voter status is civic data: only the CEP (election authority) sees
+      # it, and only while an election is active. Banks, hotels, telecoms
+      # etc. get identity only — and their scans never touch voter records.
+      return nil unless @current_partner&.election_authority?
       return nil unless user&.bonid.present?
 
-      election = BonvoteElection.where(status: "active").order(created_at: :desc).first
+      election = BonvoteElection.active.order(created_at: :desc).first
       return nil unless election
 
       VoterEligibilityRecord.register_voter!(election: election, user: user)
@@ -271,6 +304,7 @@ module PartnerPortal
           bonid: bonid,
           ip_address: request.remote_ip
         )
+        @lookup_credits = 0
         true
       else
         @current_partner.deduct_credits!(
@@ -280,6 +314,7 @@ module PartnerPortal
           bonid: bonid,
           ip_address: request.remote_ip
         )
+        @lookup_credits = PORTAL_LOOKUP_COST
         true
       end
     rescue Partner::InsufficientCreditsError
@@ -302,7 +337,7 @@ module PartnerPortal
             <div class="wallet-item-icon"><i class="ri-gift-2-line"></i></div>
             <div class="wallet-item-info">
               <span class="wallet-item-value">#{remaining}</span>
-              <span class="wallet-item-label">free today</span>
+              <span class="wallet-item-label">free trial left</span>
             </div>
           </div>
         HTML
@@ -311,8 +346,8 @@ module PartnerPortal
           <div class="wallet-item wallet-item--paid">
             <div class="wallet-item-icon"><i class="ri-copper-coin-line"></i></div>
             <div class="wallet-item-info">
-              <span class="wallet-item-value">5</span>
-              <span class="wallet-item-label">credits/lookup</span>
+              <span class="wallet-item-value">$#{format('%.2f', PORTAL_LOOKUP_COST)}</span>
+              <span class="wallet-item-label">per lookup</span>
             </div>
           </div>
         HTML
@@ -322,8 +357,8 @@ module PartnerPortal
         <div class="wallet-item wallet-item--balance">
           <div class="wallet-item-icon"><i class="ri-money-dollar-circle-line"></i></div>
           <div class="wallet-item-info">
-            <span class="wallet-item-value">#{helpers.number_with_delimiter(balance)}</span>
-            <span class="wallet-item-label">credits</span>
+            <span class="wallet-item-value">$#{helpers.number_with_precision(balance, precision: 2, delimiter: ",")}</span>
+            <span class="wallet-item-label">balance</span>
           </div>
         </div>
       HTML

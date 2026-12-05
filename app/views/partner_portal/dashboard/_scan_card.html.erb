@@ -1,0 +1,133 @@
+<%# ── SCAN CARD ── the one place a partner looks up a BonID (every dashboard).
+     Typed (6 last characters) or camera, both open the result modal
+     (lookup-modal). The camera runs inside the card, not in a modal.
+     The Agent portal dashboard renders this same card with its own lookup
+     URL; open_camera (the sidebar's Scan link, ?scan=1) opens the camera
+     right away. %>
+<% lookup_url  = local_assigns[:lookup_url] || partner_portal_bonid_lookups_path %>
+<% open_camera = local_assigns[:open_camera] ? true : false %>
+<div data-controller="lookup-modal"
+     data-scan-messages="<%= scan_status_messages_json %>"
+     data-lookup-modal-url-value="<%= lookup_url %>"
+     data-lookup-modal-open-camera-value="<%= open_camera %>">
+  <div class="dgi-scan-center">
+    <div class="dgi-scan-card">
+      <div class="dgi-scan-visual" data-lookup-modal-target="visual">
+        <div class="dgi-scan-ring">
+          <div class="dgi-scan-ring-inner">
+            <i class="ri-qr-scan-2-line"></i>
+          </div>
+        </div>
+        <h2 class="dgi-scan-title"><%= t("scan_result.card_title") %></h2>
+        <p class="dgi-scan-desc"><%= t("scan_result.card_sub") %></p>
+
+        <%# Scan first (the QR carries the full, signed BonID: no lookalike
+            codes, no visual check needed), typing the 6 characters second.
+            Hidden while the camera is open. %>
+        <div data-lookup-modal-target="entry">
+          <button type="button" class="dgi-scan-qr-btn dgi-scan-qr-btn--primary" data-action="lookup-modal#openCamera">
+            <i class="ri-qr-scan-2-line me-2"></i><%= t("scan_result.scan_bonid") %>
+          </button>
+          <p class="dgi-scan-camera-msg d-none" role="status" data-lookup-modal-target="cameraMessage"></p>
+
+          <div class="dgi-scan-divider"><span><%= t("scan_result.or_") %></span></div>
+
+          <form class="dgi-scan-form"
+                data-action="submit->lookup-modal#submitManual">
+            <div class="dgi-scan-input-wrap">
+              <input type="text" name="bonid" class="dgi-scan-input"
+                     placeholder="Ex: 697XDS" maxlength="6" pattern="[A-Za-z0-9]{6}"
+                     aria-label="<%= t("scan_result.last6") %>" autocomplete="off">
+              <button type="submit" class="dgi-scan-submit" aria-label="<%= t("scan_result.search") %>">
+                <i class="ri-search-line"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <%# Camera, inside this card (a camera in a modal was buggy) %>
+        <div class="dgi-scan-camera d-none" data-lookup-modal-target="camera">
+          <div id="dashboard-qr-reader" class="dgi-scan-reader" data-lookup-modal-target="reader"></div>
+          <p class="dgi-scan-camera-hint"><%= t("scan_result.camera_hint") %></p>
+          <button type="button" class="dgi-scan-qr-btn" data-action="lookup-modal#closeCamera">
+            <i class="ri-close-line me-2"></i><%= t("scan_result.close_camera") %>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%# ── Lookup Modal — small modal that shows progressive status then result ── %>
+  <div class="modal fade" id="bonidLookupModal" tabindex="-1" aria-labelledby="bonidLookupModalLabel" aria-hidden="true"
+       data-bs-backdrop="static" data-bs-keyboard="false"
+       data-lookup-modal-target="modal">
+    <%# Dialog starts fullscreen for loading, swaps to modal-lg when result renders %>
+    <div class="modal-dialog modal-fullscreen" data-lookup-modal-target="dialog">
+      <div class="modal-content" data-lookup-modal-target="content"
+           style="background:linear-gradient(135deg,#0d132d 0%,#1a2340 50%,#0d132d 100%);border:0;">
+        <%# Header is hidden during loading, shown when result renders %>
+        <div class="modal-header d-none" data-lookup-modal-target="header"
+             style="background:#fff;border-bottom:1px solid #e5e7eb;">
+          <h5 class="modal-title" id="bonidLookupModalLabel" style="color:#0F172A;">
+            <i class="ri-shield-check-line me-2" style="color:#525D70;"></i><%= t("scan_result.bonid_check") %>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<%= t("scan_result.close") %>"></button>
+        </div>
+        <%# Floating close button visible during loading (no header chrome) %>
+        <button type="button" class="btn-close btn-close-white"
+                data-bs-dismiss="modal" aria-label="<%= t("scan_result.close") %>"
+                data-lookup-modal-target="floatingClose"
+                style="position:absolute;top:1rem;right:1.25rem;z-index:10;"></button>
+        <div class="modal-body p-0" style="display:flex;flex-direction:column;">
+          <%# Progressive status block — fills the page, centered messages %>
+          <div data-lookup-modal-target="status"
+               class="text-center"
+               style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:2rem;min-height:60vh;">
+            <div class="spinner-border mb-3" role="status"
+                 style="width:2rem;height:2rem;color:#fff;border-width:.2rem;"></div>
+            <div data-lookup-modal-target="statusText"
+                 style="font-family:var(--font-heading);font-weight:400;font-size:1rem;color:rgba(255,255,255,0.9);letter-spacing:.01em;">
+              <%= t("scan_result.searching") %>
+            </div>
+          </div>
+          <%# Result is injected here — flush; the partial brings its own card chrome %>
+          <div id="scan_result_frame" data-lookup-modal-target="result"
+               class="d-none"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* Camera open: the card keeps the height it had (locked in JS) and the
+     camera fills that space in place of the ring, title and subtitle, so
+     the card never grows or shrinks. */
+  .dgi-scan-visual.is-camera .dgi-scan-ring,
+  .dgi-scan-visual.is-camera .dgi-scan-title,
+  .dgi-scan-visual.is-camera .dgi-scan-desc { display: none; }
+  .dgi-scan-camera {
+    position: relative; z-index: 1; height: 100%;
+    flex-direction: column; align-items: center; justify-content: center;
+  }
+  .dgi-scan-camera:not(.d-none) { display: flex; }
+  .dgi-scan-reader {
+    flex: 1 1 auto; min-height: 0; max-width: 100%; aspect-ratio: 1 / 1;
+    margin: 0 auto 12px; border-radius: 16px; overflow: hidden; background: #000;
+  }
+  .dgi-scan-reader video { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+  .dgi-scan-reader img { display: none !important; }
+  .dgi-scan-camera-hint { color: rgba(255,255,255,0.7); font-size: 0.85rem; margin: 0 0 12px; flex: none; }
+  .dgi-scan-camera .dgi-scan-qr-btn { flex: none; }
+  .dgi-scan-camera-msg { color: #FCD34D; font-size: 0.85rem; }
+  button.dgi-scan-qr-btn { cursor: pointer; }
+  /* Scanning is the main action: solid, full width, first */
+  .dgi-scan-qr-btn--primary {
+    width: 100%; justify-content: center; padding: 14px 28px; font-size: 0.95rem;
+    background: #FFF; color: #0d132d; border-color: #FFF;
+  }
+  .dgi-scan-qr-btn--primary:hover, .dgi-scan-qr-btn--primary:focus {
+    background: rgba(255,255,255,0.88); border-color: rgba(255,255,255,0.88); color: #0d132d;
+  }
+  .dgi-scan-camera-msg { margin: 12px 0 0; }
+</style>

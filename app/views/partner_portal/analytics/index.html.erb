@@ -1,12 +1,15 @@
-<%# Partner Portal — Analytics (API, Fiscal, Reconciliation) %>
+<%# Partner Portal — Analytics. Default (every sector): verification
+    analytics (_verification_overview). Tax tabs (payments / fiscal /
+    reconciliation) only for DGI / immigration (AnalyticsController::TAX_VIEWS). %>
 <%# Uses Chartkick + Chart.js for modern interactive graphs %>
 
-<div class="container-fluid py-4">
+<%# Centred, capped width like the other account pages (wider for charts) %>
+<div class="an-page">
 
   <%# ── Header ── %>
-  <div class="d-flex align-items-center justify-content-between mb-4">
+  <div class="an-header">
     <div>
-      <h1 class="h3 fw-bold mb-1">
+      <h1 class="an-title">
         <% case @view %>
         <% when "fiscal" %>
           <i class="ri-file-chart-line me-2"></i>Rapo Fiskal
@@ -15,10 +18,10 @@
         <% when "reconciliation" %>
           <i class="ri-scales-3-line me-2"></i>Rekonsilyasyon
         <% else %>
-          <i class="ri-bar-chart-box-line me-2"></i>Analitik API
+          <i class="ri-bar-chart-box-line me-2"></i><%= t("partner_portal.analytics.title") %>
         <% end %>
       </h1>
-      <p class="text-muted mb-0">
+      <p class="an-subtitle">
         <% case @view %>
         <% when "fiscal" %>
           Tout done sou kes fiskal, revni, ak distribisyon jewografik
@@ -27,21 +30,23 @@
         <% when "reconciliation" %>
           Rapwochman ant kes kreye ak kes konsome pa ajans
         <% else %>
-          Analize itilizasyon API ak pèfòmans
+          <%= t("partner_portal.analytics.subtitle") %>
         <% end %>
       </p>
     </div>
   </div>
 
-  <%# ── View Tabs ── %>
+  <%# ── View Tabs ── only DGI / immigration have tax tabs %>
+  <% if @tax_views.any? %>
   <ul class="nav nav-pills mb-4" style="gap: 8px;">
     <li class="nav-item">
       <%= link_to partner_portal_analytics_path,
           class: "nav-link #{'active' if @view.blank?}",
           style: @view.blank? ? "background: #00209F;" : "" do %>
-        <i class="ri-bar-chart-box-line me-1"></i>API
+        <i class="ri-shield-check-line me-1"></i><%= t("partner_portal.analytics.tab_verification") %>
       <% end %>
     </li>
+    <% if @tax_views.include?("payments") %>
     <li class="nav-item">
       <%= link_to partner_portal_analytics_path(view: "payments"),
           class: "nav-link #{'active' if @view == 'payments'}",
@@ -49,6 +54,8 @@
         <i class="ri-bank-card-line me-1"></i>Peman
       <% end %>
     </li>
+    <% end %>
+    <% if @tax_views.include?("fiscal") %>
     <li class="nav-item">
       <%= link_to partner_portal_analytics_path(view: "fiscal"),
           class: "nav-link #{'active' if @view == 'fiscal'}",
@@ -56,6 +63,8 @@
         <i class="ri-file-chart-line me-1"></i>Fiskal
       <% end %>
     </li>
+    <% end %>
+    <% if @tax_views.include?("reconciliation") %>
     <li class="nav-item">
       <%= link_to partner_portal_analytics_path(view: "reconciliation"),
           class: "nav-link #{'active' if @view == 'reconciliation'}",
@@ -63,7 +72,9 @@
         <i class="ri-scales-3-line me-1"></i>Rekonsilyasyon
       <% end %>
     </li>
+    <% end %>
   </ul>
+  <% end %>
 
   <% case @view
      # ════════════════════════════════════════════════════════════
@@ -218,6 +229,11 @@
           </div>
           <div class="card-body">
             <%= bar_chart @receipts_by_department, colors: ["#00209F"], library: { height: "300px" } %>
+            <% if @departments_hidden.positive? %>
+              <p class="small text-muted mb-0 mt-2">
+                <i class="ri-eye-off-line me-1"></i><%= t("partner_portal.analytics.small_departments_hidden", count: @departments_hidden) %>
+              </p>
+            <% end %>
           </div>
         </div>
       </div>
@@ -228,6 +244,11 @@
           </div>
           <div class="card-body">
             <%= bar_chart @receipts_by_commune, colors: ["#34a853"], library: { height: "300px" } %>
+            <% if @communes_hidden.positive? %>
+              <p class="small text-muted mb-0 mt-2">
+                <i class="ri-eye-off-line me-1"></i><%= t("partner_portal.analytics.small_communes_hidden", count: @communes_hidden) %>
+              </p>
+            <% end %>
           </div>
         </div>
       </div>
@@ -635,77 +656,16 @@
       </div>
     </div>
 
-  <% # ════════════════════════════════════════════════════════════
-     # DEFAULT API ANALYTICS VIEW
-     # ════════════════════════════════════════════════════════════
-     else %>
-
-    <%# KPI Cards %>
-    <div class="row g-3 mb-4">
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm rounded-4">
-          <div class="card-body text-center py-3">
-            <i class="ri-send-plane-line text-primary mb-2" style="font-size: 1.5rem;"></i>
-            <div class="fs-3 fw-bold text-primary"><%= number_with_delimiter(@total_requests) %></div>
-            <div class="text-muted small">Total Reket</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm rounded-4">
-          <div class="card-body text-center py-3">
-            <i class="ri-check-double-line text-success mb-2" style="font-size: 1.5rem;"></i>
-            <div class="fs-3 fw-bold text-success"><%= number_with_delimiter(@successful_calls) %></div>
-            <div class="text-muted small">Siksè</div>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="card border-0 shadow-sm rounded-4">
-          <div class="card-body text-center py-3">
-            <i class="ri-error-warning-line text-warning mb-2" style="font-size: 1.5rem;"></i>
-            <div class="fs-3 fw-bold text-warning"><%= number_with_delimiter(@throttled_calls) %></div>
-            <div class="text-muted small">Echwe</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="row g-4 mb-4">
-      <%# API Calls by Day %>
-      <div class="col-lg-8">
-        <div class="card border-0 shadow-sm rounded-4">
-          <div class="card-header bg-transparent border-0 pt-3">
-            <h6 class="fw-semibold mb-0"><i class="ri-line-chart-line me-2 text-primary"></i>Reket pa Jou (14 dènye jou)</h6>
-          </div>
-          <div class="card-body">
-            <% if @calls_by_day&.any? %>
-              <%= line_chart @calls_by_day, colors: ["#00209F"], library: { height: "280px" } %>
-            <% else %>
-              <div class="text-center py-4 text-muted">Pa gen done ankò</div>
-            <% end %>
-          </div>
-        </div>
-      </div>
-
-      <%# API Calls by Endpoint %>
-      <div class="col-lg-4">
-        <div class="card border-0 shadow-sm rounded-4">
-          <div class="card-header bg-transparent border-0 pt-3">
-            <h6 class="fw-semibold mb-0"><i class="ri-links-line me-2 text-info"></i>Pa Endpoint</h6>
-          </div>
-          <div class="card-body">
-            <% if @calls_by_endpoint&.any? %>
-              <%= pie_chart @calls_by_endpoint.first(8),
-                  colors: ["#00209F", "#1a73e8", "#34a853", "#ea4335", "#fbbc04", "#9334e6", "#ff6d01", "#46bdc6"],
-                  donut: true, library: { height: "280px" } %>
-            <% else %>
-              <div class="text-center py-4 text-muted">Pa gen done ankò</div>
-            <% end %>
-          </div>
-        </div>
-      </div>
-    </div>
+  <% else %>
+    <%= render "partner_portal/analytics/verification_overview", overview: @overview %>
 
   <% end %>
 </div>
+
+<style>
+  .an-page { width: 100%; max-width: 1200px; margin: 0 auto; }
+  .an-header { margin-bottom: 20px; }
+  .an-title { display: flex; align-items: center; gap: 4px; font-size: 1.4rem; font-weight: 800; color: #0F172A; margin: 0; }
+  .an-title i { color: #525D70; font-weight: 400; }
+  .an-subtitle { font-size: 0.875rem; color: #64748B; margin: 4px 0 0; }
+</style>

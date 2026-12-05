@@ -22,8 +22,11 @@
 
       <% group[:items].each do |product| %>
         <li>
-          <%= link_to product[:path],
-            class: "dropdown-item d-flex align-items-center gap-3" do %>
+          <%# Disabled items render as a non-link span; Bootstrap .disabled mutes them. %>
+          <%= content_tag(product[:disabled] ? :span : :a,
+            href: (product[:path] unless product[:disabled]),
+            class: "dropdown-item d-flex align-items-center gap-3#{' disabled' if product[:disabled]}",
+            "aria-disabled": (true if product[:disabled])) do %>
             <i class="<%= product[:icon] %> dropdown-icon"></i>
             <div>
               <strong><%= product[:name] %></strong>
@@ -43,8 +46,8 @@
       <div class="d-grid gap-2">
         <% getting_started_links.each do |link| %>
           <%= link_to link[:path],
-            class: "btn btn-sm fw-semibold text-white d-flex align-items-center justify-content-center gap-2",
-            style: "background-color: #00209F; border-color: #00209F;",
+            class: "btn btn-sm fw-semibold d-flex align-items-center justify-content-center gap-2 #{link[:outline] ? '' : 'text-white'}",
+            style: (link[:outline] ? "color: #00209F; border-color: #00209F; background: transparent;" : "background-color: #00209F; border-color: #00209F;"),
             data: link[:data] || {} do %>
             <i class="<%= link[:icon] %>"></i> <%= link[:title] %>
           <% end %>

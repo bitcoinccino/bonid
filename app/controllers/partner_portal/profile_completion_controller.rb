@@ -64,7 +64,7 @@ module PartnerPortal
     end
 
     def profile_completion_params
-      params.require(:partner).permit(
+      permitted = [
         # Contact info (most important)
         :contact_person,
         :phone_number,
@@ -74,18 +74,19 @@ module PartnerPortal
         :description,
         :logo,
 
-        # Unit info (law enforcement)
+        # Unit info (law enforcement). Never department_sector: it was chosen
+        # on the application and reviewed at approval ("cep" = election
+        # authority, voter status on scans).
         :unit_type,
-        :unit_name,
-        :department_sector,
-
-        # Address
-        address_attributes: [
-          :id, :street_address, :locality, :postal_code,
-          :department_id, :arrondissement_id, :commune_id,
-          :communal_section_id, :country
-        ]
-      )
+        :unit_name
+      ]
+      # The address can be filled in here once, when there is none yet; after
+      # that it's printed on invoices and changes go through BonID support.
+      unless @partner.address&.persisted?
+        permitted << { address_attributes: %i[street_address locality postal_code department_id arrondissement_id
+                                              commune_id communal_section_id country] }
+      end
+      params.require(:partner).permit(*permitted)
     end
   end
 end

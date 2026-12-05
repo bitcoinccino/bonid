@@ -26,10 +26,37 @@ class Address < ApplicationRecord
   delegate :arrondissement, to: :commune, allow_nil: true
   delegate :department, to: :arrondissement, allow_nil: true
 
+  # 50 states + DC + Puerto Rico, stored as the USPS two-letter code
+  US_STATES = {
+    "AL" => "Alabama", "AK" => "Alaska", "AZ" => "Arizona", "AR" => "Arkansas", "CA" => "California",
+    "CO" => "Colorado", "CT" => "Connecticut", "DE" => "Delaware", "DC" => "District of Columbia",
+    "FL" => "Florida", "GA" => "Georgia", "HI" => "Hawaii", "ID" => "Idaho", "IL" => "Illinois",
+    "IN" => "Indiana", "IA" => "Iowa", "KS" => "Kansas", "KY" => "Kentucky", "LA" => "Louisiana",
+    "ME" => "Maine", "MD" => "Maryland", "MA" => "Massachusetts", "MI" => "Michigan", "MN" => "Minnesota",
+    "MS" => "Mississippi", "MO" => "Missouri", "MT" => "Montana", "NE" => "Nebraska", "NV" => "Nevada",
+    "NH" => "New Hampshire", "NJ" => "New Jersey", "NM" => "New Mexico", "NY" => "New York",
+    "NC" => "North Carolina", "ND" => "North Dakota", "OH" => "Ohio", "OK" => "Oklahoma", "OR" => "Oregon",
+    "PA" => "Pennsylvania", "PR" => "Puerto Rico", "RI" => "Rhode Island", "SC" => "South Carolina",
+    "SD" => "South Dakota", "TN" => "Tennessee", "TX" => "Texas", "UT" => "Utah", "VT" => "Vermont",
+    "VA" => "Virginia", "WA" => "Washington", "WV" => "West Virginia", "WI" => "Wisconsin", "WY" => "Wyoming"
+  }.freeze
+  US_ZIP = /\A\d{5}(-\d{4})?\z/
+
   # === Validations ===
   validates :country, presence: true
   validates :communal_section_id, presence: true, if: -> { country == "Haiti" }
   validates :street_address, presence: true, if: -> { requires_street_address? }
+
+  # A citizen living abroad: street + city everywhere; in the US also a
+  # state and a ZIP code (12345 or 12345-6789)
+  with_options if: -> { abroad? && addressable_type == "User" } do
+    validates :street_address, presence: true
+    validates :city, presence: true
+  end
+  with_options if: -> { united_states? && addressable_type == "User" } do
+    validates :state, inclusion: { in: US_STATES.keys }
+    validates :postal_code, format: { with: US_ZIP }
+  end
 
   # === Geocoding ===
   geocoded_by :to_geocode
@@ -42,28 +69,52 @@ class Address < ApplicationRecord
 
   # === Callbacks ===
   before_validation :sync_inverse_addressable
+  before_validation :split_by_country
   before_validation :ensure_section_hierarchy
   before_save :generate_postal_code
   before_save :normalize_postal_code
   before_save :generate_plus_code, if: -> { latitude.present? && longitude.present? && plus_code.blank? }
 
   # === Instance Methods ===
+  def haiti?
+    country.blank? || country.to_s.strip.downcase.in?(%w[haiti haïti ht hti])
+  end
+
+  def abroad? = !haiti?
+
+  def united_states?
+    country.to_s.strip.downcase.in?([ "united states", "united states of america", "us", "usa" ])
+  end
+
+  # "1234 Miramar Pkwy, Apt 2B, Miramar, FL 33025, United States"
+  def abroad_line
+    [ street_address, street_address_2, city, [ state, postal_code ].compact_blank.join(" "), country ].compact_blank.join(", ")
+  end
+
   def to_geocode
+    return abroad_line if abroad?
+
     [ street_address, commune&.name || communal_section&.name, department&.name, country ].compact.join(", ")
   end
 
   def formatted_address
+    return abroad_line if abroad?
+
     [ street_address || locality, communal_section&.name, commune&.name,
      department&.name, postal_code, country ].compact_blank.join(", ")
   end
 
   def full_address
+    return abroad_line if abroad?
+
     [ street_address, locality, commune&.name, arrondissement&.name,
      department&.name, postal_code, country ].compact_blank.join(", ")
   end
   alias full_formatted full_address
 
   def city_label
+    return city.presence || "Unknown" if abroad?
+
     commune&.name || arrondissement&.name || department&.name || "Unknown"
   end
 
@@ -110,6 +161,19 @@ end
 
 
   private
+
+  # Each country keeps only its own fields: the Haiti dropdowns still post
+  # values when the citizen switches to another country, and city/state
+  # mean nothing for a Haitian address.
+  def split_by_country
+    if abroad?
+      self.department_id = self.arrondissement_id = self.commune_id = self.communal_section_id = nil
+      self.state = state.to_s.strip.upcase.presence if united_states?
+      self.postal_code = postal_code.to_s.strip.presence
+    else
+      self.city = self.state = nil
+    end
+  end
 
   def ensure_section_hierarchy
     return if communal_section_id.present?

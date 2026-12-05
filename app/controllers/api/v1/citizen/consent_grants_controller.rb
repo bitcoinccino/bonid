@@ -2,11 +2,15 @@
 module Api
   module V1
     module Citizen
+      # Citizen-only. A partner holds grant_token (request_consent, OAuth
+      # redirect), so the token alone must never be enough: the request has
+      # to come from the signed-in citizen who owns the grant, as a POST with
+      # a CSRF token (no skip) — never a GET link.
       class ConsentGrantsController < ApplicationController
-        skip_before_action :verify_authenticity_token
+        before_action :authenticate_citizen!
 
         def approve_consent
-          @grant = ConsentGrant.find_by(grant_token: params[:grant_token])
+          @grant = current_citizen.consent_grants.find_by(grant_token: params[:grant_token].to_s)
 
           if @grant.nil?
             respond_to do |format|
@@ -27,13 +31,11 @@ module Api
 
           case params[:decision]
           when "approve"
-            @grant.update!(status: :approved, granted_at: Time.current)
+            @grant.grant!(scopes: @grant.requested_scopes)
             System::OauthNotifier.consent_approved(@grant).deliver_later
             ConsentWebhookJob.perform_later(@grant.id, "consent.approved") rescue nil
           when "reject"
-            @grant.update!(status: :revoked, revoked_at: Time.current)
-            System::OauthNotifier.consent_revoked(@grant).deliver_later
-            ConsentWebhookJob.perform_later(@grant.id, "consent.revoked") rescue nil
+            reject_grant!
           else
             respond_to do |format|
               format.html { render plain: "Invalid decision parameter", status: :bad_request }
@@ -53,6 +55,17 @@ module Api
               }, status: :ok
             end
           end
+        end
+
+        private
+
+        # revoke! (not a bare status update): cancels the partner's tokens for
+        # this citizen, writes the audit trail and queues ONE consent.revoked
+        # webhook. There's no "request for more" case here: a citizen has at
+        # most one grant per partner (unique index on citizen_id+partner_id).
+        def reject_grant!
+          @grant.revoke!(reason: "Citizen rejected consent")
+          System::OauthNotifier.consent_revoked(@grant).deliver_later
         end
       end
     end

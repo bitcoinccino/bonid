@@ -79,6 +79,8 @@ class FaceCollectionService
         Rails.logger.error "[FaceCollectionService] Search error: #{e.class} - #{e.message}"
         { error: e.message }
       end
+    rescue *RekognitionErrors::THROTTLED
+      raise # FaceMatchJob waits and retries
     rescue Aws::Rekognition::Errors::ServiceError => e
       Rails.logger.error "[FaceCollectionService] Search error: #{e.class} - #{e.message}"
       { error: e.message }

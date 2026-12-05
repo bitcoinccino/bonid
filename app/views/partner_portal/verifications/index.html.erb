@@ -1,18 +1,107 @@
-<div class="container-fluid py-4">
-  <div class="d-flex align-items-center justify-content-between mb-4">
+<%# Verifications — one history of every identity check (Portal + API),
+    built by VerificationHistory. %>
+<% v = ->(key, **o) { t("partner_portal.verifications.#{key}", **o) } %>
+<% content_for(:title) { v.(:title) } %>
+<% h = @history %>
+<% filter_params = { channel: h.channel, outcome: h.outcome, from: params[:from].presence, to: params[:to].presence }.compact %>
+
+<div class="vh-page">
+  <div class="vh-header">
     <div>
-      <h4 class="pp-page-title">
-        <i class="ri-shield-check-line me-2 pp-text-brand"></i>Verifikasyon
-      </h4>
-      <p class="pp-page-subtitle">Dosye verifikasyon idantite</p>
+      <h1 class="vh-title"><i class="ri-shield-check-line" aria-hidden="true"></i><%= v.(:title) %></h1>
+      <p class="vh-subtitle"><%= v.(:subtitle) %></p>
     </div>
+    <%# Every row matching the current filters (not just this page) %>
+    <% if h.total_count.positive? %>
+      <%= link_to partner_portal_verifications_path(filter_params.merge(format: :csv)),
+                  class: "vh-btn vh-export", data: { turbo: false } do %>
+        <i class="ri-download-2-line me-1" aria-hidden="true"></i><%= v.(:export) %>
+      <% end %>
+    <% end %>
   </div>
 
-  <div class="pp-card card">
-    <div class="pp-empty-state">
-      <i class="ri-user-search-line"></i>
-      <h5>Dosye Verifikasyon</h5>
-      <p>Dosye verifikasyon ou yo ap parèt isit la.</p>
+  <%= render "partner_portal/verifications/tabs", active: "checks" %>
+
+  <%= form_tag partner_portal_verifications_path, method: :get, class: "vh-filters", data: { turbo: false } do %>
+    <div class="vh-filter">
+      <label for="vh-channel"><%= v.(:channel) %></label>
+      <%= select_tag :channel, options_for_select([ [ v.(:all), "" ], [ v.(:portal), "portal" ], [ v.(:api), "api" ] ], h.channel),
+                     id: "vh-channel", class: "vh-input" %>
     </div>
+    <div class="vh-filter">
+      <label for="vh-outcome"><%= v.(:outcome) %></label>
+      <%= select_tag :outcome, options_for_select([ [ v.(:all), "" ], [ v.(:success), "success" ], [ v.(:failure), "failure" ] ], h.outcome),
+                     id: "vh-outcome", class: "vh-input" %>
+    </div>
+    <div class="vh-filter">
+      <label for="vh-from"><%= v.(:date_from) %></label>
+      <%= date_field_tag :from, h.from, id: "vh-from", class: "vh-input" %>
+    </div>
+    <div class="vh-filter">
+      <label for="vh-to"><%= v.(:date_to) %></label>
+      <%= date_field_tag :to, h.to, id: "vh-to", class: "vh-input" %>
+    </div>
+    <div class="vh-filter-actions">
+      <button type="submit" class="vh-btn vh-btn--primary"><i class="ri-filter-3-line me-1" aria-hidden="true"></i><%= v.(:filter) %></button>
+      <% if filter_params.any? %>
+        <%= link_to v.(:reset), partner_portal_verifications_path, class: "vh-btn" %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <div class="vh-card">
+    <% if h.rows.empty? %>
+      <div class="vh-empty">
+        <i class="ri-user-search-line" aria-hidden="true"></i>
+        <h2><%= v.(:empty_title) %></h2>
+        <p><%= v.(:empty_body) %></p>
+      </div>
+    <% else %>
+      <div class="vh-table-wrap">
+        <table class="vh-table">
+          <thead>
+            <tr>
+              <th><%= v.(:col_date) %></th>
+              <th><%= v.(:col_citizen) %></th>
+              <th><%= v.(:col_method) %></th>
+              <th><%= v.(:col_outcome) %></th>
+              <th><%= v.(:col_staff) %></th>
+              <th class="vh-num"><%= v.(:col_cost) %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% h.rows.each do |row| %>
+              <tr data-row="<%= row.row_key %>">
+                <td class="vh-nowrap"><%= row.occurred_at ? l(row.occurred_at, format: "%d %b %Y · %H:%M") : "—" %></td>
+                <td>
+                  <% if row.citizen_name.present? %>
+                    <div class="vh-citizen"><%= row.citizen_name %></div>
+                  <% elsif row.outcome == "failed" %>
+                    <div class="vh-muted"><%= v.(:not_found) %></div>
+                  <% end %>
+                  <% if row.bonid.present? %><div class="vh-bonid"><%= mask_bonid(row.bonid) %></div><% end %>
+                </td>
+                <td class="vh-nowrap"><%= v.("method_#{row.method}") %></td>
+                <td><span class="vh-pill vh-pill--<%= row.success? ? 'ok' : 'bad' %>"><%= v.("outcome_#{row.outcome}") %></span></td>
+                <td><%= row.channel == "api" ? content_tag(:span, v.(:automated), class: "vh-muted") : (row.staff_name.presence || "—") %></td>
+                <td class="vh-num vh-nowrap">
+                  <% if row.credits.nil? %>—<% elsif row.credits.zero? %><%= v.(:free) %><% else %>$<%= number_with_precision(row.credits, precision: 2) %><% end %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="vh-footer">
+        <span class="vh-muted"><%= v.(:total, count: h.total_count) %> · <%= v.(:page, page: h.page, pages: h.total_pages) %></span>
+        <div class="vh-pager">
+          <% if h.prev_page %><%= link_to v.(:prev), partner_portal_verifications_path(filter_params.merge(page: h.prev_page)), class: "vh-btn" %><% end %>
+          <% if h.next_page %><%= link_to v.(:next), partner_portal_verifications_path(filter_params.merge(page: h.next_page)), class: "vh-btn" %><% end %>
+        </div>
+      </div>
+    <% end %>
   </div>
 </div>
+
+<%= render "partner_portal/verifications/styles" %>

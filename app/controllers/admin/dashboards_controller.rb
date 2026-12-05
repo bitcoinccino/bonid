@@ -36,23 +36,9 @@ class Admin::DashboardsController < Admin::ApplicationController
     @submissions_yearly  = IdentitySubmission.group_by_year(:created_at,  last: 5).count || {}
 
     # =======================================
-    # USER DEMOGRAPHICS
+    # VERIFIED CITIZEN DEMOGRAPHICS (admin only)
     # =======================================
-    @gender_breakdown = User.group(:sex).count || {}
-
-    @under_18 = User.where("dob > ?", 18.years.ago).count
-    @over_65  = User.where("dob < ?", 65.years.ago).count
-
-    @age_groups = {
-      "Under 18" => @under_18,
-      "18–65"    => User.where(dob: 65.years.ago..18.years.ago).count,
-      "Over 65"  => @over_65
-    }
-
-    @users_by_department = User
-      .joins(:address)
-      .group("addresses.department_id")
-      .count || {}
+    @demographics = CitizenDemographics.new
 
     # =======================================
     # PARTNER ANALYTICS
@@ -109,48 +95,19 @@ class Admin::DashboardsController < Admin::ApplicationController
 
 
   # ============================================================
-  # EXPORT: USERS CSV + PDF
+  # EXPORT: VERIFIED CITIZEN DEMOGRAPHICS (masked)
   # ============================================================
-  def export_users_csv
-    data = User.includes(:address)
+  # For sharing outside the admin screen: only the finest cells
+  # (area × sex × age bracket), counts of 1–4 shown as "< 5", no subtotals.
+  def demographics
+    cells = CitizenDemographics.new.masked_cells
+    columns = %i[residence country department commune sex age_bracket citizens]
 
-    csv = CSV.generate(headers: true) do |csv|
-      csv << %w[id full_name sex dob department]
-      data.each do |u|
-        csv << [
-          u.id,
-          u.full_name,
-          u.sex,
-          u.dob,
-          u.address&.department_id
-        ]
-      end
+    csv = CSV.generate(headers: true) do |out|
+      out << columns
+      cells.each { |c| out << c.values_at(*columns) }
     end
 
-    send_data csv, filename: "bonid_users_#{Date.today}.csv"
+    send_data csv, type: "text/csv", filename: "bonid_verified_citizens_#{Time.zone.today}.csv"
   end
-
-  def export_users_pdf
-    pdf = Prawn::Document.new
-    pdf.text "BonID Users Report", size: 24, style: :bold
-    pdf.move_down 15
-
-    User.limit(200).each do |u|
-      pdf.text "#{u.full_name} • #{u.sex} • #{u.dob}"
-    end
-
-    send_data pdf.render,
-              filename: "bonid_users_#{Date.today}.pdf",
-              type: "application/pdf"
-  end
-
-  # ============================================================
-  # EXPORT: OFFICERS CSV + PDF (ADD WHEN READY)
-  # ============================================================
-  # def export_officers_csv
-  # def export_officers_pdf
-  # def export_partners_csv
-  # def export_partners_pdf
-  # def export_verifications_csv
-  # def export_verifications_pdf
 end

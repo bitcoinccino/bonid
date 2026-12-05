@@ -88,6 +88,12 @@ class TransactionConsentService
         raise ExpiredError, "Consent has expired"
       end
 
+      # High-risk / identity:verify requests: approving needs the face check.
+      # Checked before the code so a blocked try doesn't use up an attempt.
+      if decision.to_s.downcase == "approve" && consent.face_check_required?
+        raise FaceCheckRequiredError, "This request can only be approved with a face check."
+      end
+
       # Check OTP lockout
       if consent.otp_locked?
         raise LockedError, "Too many attempts. Request a new consent."
@@ -135,4 +141,5 @@ class TransactionConsentService
   class ExpiredError < StandardError; end
   class LockedError < StandardError; end
   class InvalidOtpError < StandardError; end
+  class FaceCheckRequiredError < StandardError; end
 end

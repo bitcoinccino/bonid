@@ -2,8 +2,6 @@
 module PartnerPortal
   module PartnerAdmins
     class DashboardController < PartnerPortal::BaseController
-      before_action :authenticate_partner_admin!
-
       # 🧭 Redirect partner admins to their sector-specific dashboard
       def index
         partner = current_partner_admin&.partner

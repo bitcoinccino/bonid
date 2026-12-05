@@ -1,22 +1,5 @@
 <div class="charts-wrapper">
 
-  <!-- =========================== -->
-  <!-- EXPORT ACTIONS (GLOBAL)     -->
-  <!-- =========================== -->
-  <div class="d-flex justify-content-end gap-2 mb-4">
-
-    <%= link_to "Export Users CSV",
-        "#",
-        class:"btn btn-sm btn-outline-primary" %>
-
-    <%= link_to "Export Users PDF",
-        "#",
-        class:"btn btn-sm btn-outline-danger",
-        target:"_blank" %>
-
-  </div>
-
-
   <!-- ========================================================= -->
   <!--                VERIFICATION ANALYTICS                    -->
   <!-- ========================================================= -->
@@ -77,44 +60,134 @@
   <!--                USER DEMOGRAPHICS                           -->
   <!-- ========================================================= -->
   <section class="mb-5">
-    <h4 class="fw-bold text-haitian-blue mb-3">
-      <i class="ri-user-line me-1"></i>
-      User Demographics
-    </h4>
+    <% d = @demographics %>
+    <% bracket_labels = { "under_18" => "Under 18", "18_20" => "18–20", "21_64" => "21–64", "65_plus" => "65+", "unknown" => "No date of birth" } %>
+    <% sex_labels = { "female" => "Women", "male" => "Men", "other" => "Other", "unknown" => "Not recorded" } %>
+    <% pct = ->(n, total) { total.zero? ? "—" : "#{(n * 100.0 / total).round(1)}%" } %>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+      <div>
+        <h4 class="fw-bold text-haitian-blue mb-1">
+          <i class="ri-user-line me-1"></i>
+          Verified Citizens
+        </h4>
+        <p class="text-muted small mb-0">
+          <%= number_with_delimiter(d.total) %> verified · Haiti <%= number_with_delimiter(d.haiti_total) %> · Diaspora <%= number_with_delimiter(d.diaspora_total) %>.
+          Admin only: never shown to partners.
+        </p>
+      </div>
+      <%= link_to demographics_admin_dashboards_path(format: :csv), class: "btn btn-sm btn-outline-primary", data: { turbo: false } do %>
+        <i class="ri-download-2-line me-1"></i> Download CSV (counts under 5 hidden)
+      <% end %>
+    </div>
 
     <div class="row g-4">
 
-      <!-- GENDER -->
-      <div class="col-md-6">
-        <%= render "chart_card",
-          title: "Gender Breakdown",
-          subtitle: "Male vs Female",
-          icon: "ri-team-line",
-          chart: pie_chart(@gender_breakdown, colors: ["#04328C", "#E53E3E"], library: { height: "260px" })
-        %>
+      <!-- SEX × AGE -->
+      <div class="col-12">
+        <div class="card shadow-sm border-0">
+          <div class="card-header fw-semibold text-white" style="background:#04328C;">
+            <i class="ri-team-line me-1"></i> Sex × Age
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm mb-0 align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th></th>
+                    <% (CitizenDemographics::AGE_BRACKETS + [ "unknown" ]).each do |b| %>
+                      <th class="text-end"><%= bracket_labels[b] %></th>
+                    <% end %>
+                    <th class="text-end">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% d.sex_by_age.each do |sex, by_age| %>
+                    <% next if %w[other unknown].include?(sex) && by_age.values.sum.zero? %>
+                    <tr>
+                      <th scope="row"><%= sex_labels[sex] %></th>
+                      <% by_age.each_value do |n| %><td class="text-end"><%= number_with_delimiter(n) %></td><% end %>
+                      <td class="text-end fw-semibold"><%= number_with_delimiter(by_age.values.sum) %></td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- AGE GROUPS -->
-      <div class="col-md-6">
-        <%= render "chart_card",
-          title: "Age Groups",
-          subtitle: "Under 18 / 18–65 / Over 65",
-          icon: "ri-user-3-line",
-          chart: bar_chart(@age_groups, colors: ["#3182CE", "#1A936F", "#E53E3E"], library: { height: "260px" })
-        %>
+      <!-- HAITI: DEPARTMENT → COMMUNE -->
+      <div class="col-lg-7">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-header fw-semibold text-white" style="background:#04328C;">
+            <i class="ri-map-pin-line me-1"></i> Haiti by department
+            <small class="text-white-50 ms-1">Open a department for its communes</small>
+          </div>
+          <div class="card-body">
+            <% if d.departments.empty? %>
+              <p class="text-center text-muted mb-0">No verified citizens in Haiti yet.</p>
+            <% else %>
+              <div class="demo-row demo-head"><span>Department</span><span>Total</span><span>Women</span><span>Men</span></div>
+              <% d.departments.each do |dept| %>
+                <details class="demo-dept">
+                  <summary class="demo-row">
+                    <span><i class="ri-arrow-right-s-line demo-caret"></i><%= dept[:name] || "Not recorded" %></span>
+                    <span><%= number_with_delimiter(dept[:total]) %></span>
+                    <span><%= number_with_delimiter(dept[:female]) %> <small class="text-muted"><%= pct.(dept[:female], dept[:total]) %></small></span>
+                    <span><%= number_with_delimiter(dept[:male]) %> <small class="text-muted"><%= pct.(dept[:male], dept[:total]) %></small></span>
+                  </summary>
+                  <% dept[:communes].each do |c| %>
+                    <div class="demo-row demo-commune">
+                      <span><%= c[:name] || "Commune not recorded" %></span>
+                      <span><%= number_with_delimiter(c[:total]) %></span>
+                      <span><%= number_with_delimiter(c[:female]) %> <small class="text-muted"><%= pct.(c[:female], c[:total]) %></small></span>
+                      <span><%= number_with_delimiter(c[:male]) %> <small class="text-muted"><%= pct.(c[:male], c[:total]) %></small></span>
+                    </div>
+                  <% end %>
+                </details>
+              <% end %>
+            <% end %>
+          </div>
+        </div>
       </div>
 
-      <!-- DEPARTMENTS -->
-      <div class="col-md-12">
-        <%= render "chart_card",
-          title: "Users by Department",
-          subtitle: "Distribution across Haiti",
-          icon: "ri-map-pin-line",
-          chart: column_chart(@users_by_department, colors: ["#04328C"], library: { height: "260px" })
-        %>
+      <!-- DIASPORA BY COUNTRY -->
+      <div class="col-lg-5">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-header fw-semibold text-white" style="background:#04328C;">
+            <i class="ri-global-line me-1"></i> Diaspora by country
+          </div>
+          <div class="card-body">
+            <% if d.diaspora.empty? %>
+              <p class="text-center text-muted mb-0">No verified citizens abroad yet.</p>
+            <% else %>
+              <div class="demo-row demo-head"><span>Country</span><span>Total</span><span>Women</span><span>Men</span></div>
+              <% d.diaspora.each do |c| %>
+                <div class="demo-row">
+                  <span><%= c[:name] %> <small class="text-muted"><%= c[:country] %></small></span>
+                  <span><%= number_with_delimiter(c[:total]) %></span>
+                  <span><%= number_with_delimiter(c[:female]) %> <small class="text-muted"><%= pct.(c[:female], c[:total]) %></small></span>
+                  <span><%= number_with_delimiter(c[:male]) %> <small class="text-muted"><%= pct.(c[:male], c[:total]) %></small></span>
+                </div>
+              <% end %>
+            <% end %>
+          </div>
+        </div>
       </div>
 
     </div>
+
+    <style>
+      .demo-row { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 4px; border-bottom: 1px solid #F1F5F9; font-size: 0.875rem; align-items: center; }
+      .demo-row > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+      .demo-head { font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; }
+      .demo-dept > summary { list-style: none; cursor: pointer; font-weight: 600; }
+      .demo-dept > summary::-webkit-details-marker { display: none; }
+      .demo-caret { display: inline-block; transition: transform .15s; margin-right: 4px; color: #64748B; }
+      .demo-dept[open] .demo-caret { transform: rotate(90deg); }
+      .demo-commune { padding-left: 28px; background: #F8FAFC; }
+    </style>
   </section>
 
 

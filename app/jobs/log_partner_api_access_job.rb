@@ -5,8 +5,11 @@ class LogPartnerApiAccessJob < ApplicationJob
   retry_on ActiveRecord::ConnectionNotEstablished, wait: 5.seconds, attempts: 3
   discard_on ActiveRecord::RecordInvalid
 
-  def perform(partner_id:, endpoint:, request_method:, status_code:, response_time_ms:, ip_address:, user_agent:, requested_at:)
+  def perform(partner_id:, endpoint:, request_method:, status_code:, response_time_ms:, ip_address:, user_agent:, requested_at:,
+              bonid: nil, credits_charged: nil)
     PartnerApiLog.create!(
+      bonid: bonid,
+      credits_charged: credits_charged,
       partner_id: partner_id,
       endpoint: endpoint,
       request_method: request_method,

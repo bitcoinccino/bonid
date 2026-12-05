@@ -11,123 +11,462 @@
 
   <style>
     :root {
+      --navy: #000C1F;
       --bonid-blue: #00209F;
-      --bonid-blue-light: #e6ecf6;
-      --bonid-blue-hover: #001a7a;
-      --bonid-blue-10: rgba(0, 32, 159, 0.1);
-      --white: #ffffff;
-      --bg: #f8f9fc;
-      --text-muted: #6c757d;
+      --bonid-blue-hover: #032B77;
+      --bonid-blue-light: #E6ECF6;
+      --surface: #F4F6F9;
+      --border: #E5E7E9;
+      --muted: #525D70;
+      --white: #FFFFFF;
+      --flag-red: #D21034;
+      --green: #198754;
+      --amber: #B45309;
+      --code-bg: #000C1F;
+      --code-line: rgba(255, 255, 255, 0.08);
+      --code-text: #E2E8F0;
+      --code-muted: #8A96AB;
+      --header-h: 60px;
+      --mono: 'Source Code Pro', ui-monospace, Menlo, monospace;
     }
 
-    html { box-sizing: border-box; overflow-y: scroll; }
+    html { box-sizing: border-box; overflow-y: scroll; scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 12px); }
     *, *:before, *:after { box-sizing: inherit; }
-
     body {
       margin: 0;
-      background: var(--bg);
+      background: var(--white);
+      color: var(--navy);
       font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+    }
+    a { color: var(--bonid-blue); text-decoration: none; }
+    p a, td a, .note a { font-weight: 600; }
+    /* Underline only on hover, and only for links inside text */
+    p a:hover, td a:hover, .note a:hover { text-decoration: underline; text-underline-offset: 2px; }
+    code { font-family: var(--mono); font-size: 0.9em; }
+    p code, li code, td code, summary code {
+      background: var(--bonid-blue-light);
+      color: var(--bonid-blue);
+      padding: 1px 6px;
+      border-radius: 4px;
+      overflow-wrap: anywhere;
     }
 
-    /* ── Header ── */
-    .bonid-header {
-      background: var(--bonid-blue);
-      color: var(--white);
-      padding: 16px 28px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .bonid-header-left {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .bonid-header-left i {
-      font-size: 1.8rem;
-      opacity: 0.9;
-    }
-    .bonid-header h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }
-    .bonid-header p {
-      margin: 2px 0 0;
-      font-size: 0.78rem;
-      opacity: 0.8;
-      font-weight: 400;
-    }
-    .bonid-header-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .env-badge {
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-family: 'Montserrat', sans-serif;
-      letter-spacing: 0.3px;
-    }
-    .env-toggle-btn {
+    /* ── Topbar ── */
+    .topbar {
+      position: sticky; top: 0; z-index: 60;
+      height: var(--header-h);
       background: var(--white);
-      color: var(--bonid-blue);
-      border: none;
-      border-radius: 6px;
-      padding: 6px 14px;
-      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 16px;
+      padding: 0 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--navy); flex: none; width: 220px; }
+    .brand-mark {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: var(--bonid-blue); color: var(--white);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 18px; line-height: 1;
+    }
+    .brand-name { font-weight: 700; font-size: 1rem; white-space: nowrap; }
+    .version-pill {
+      font: 600 0.68rem/1 var(--mono); padding: 4px 7px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    }
+
+    .search { position: relative; flex: 1; min-width: 0; max-width: 520px; }
+    .search > i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .search input {
+      width: 100%; height: 38px; padding: 0 44px 0 36px;
+      font: 500 0.85rem 'Montserrat', sans-serif; color: var(--navy);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .search input:focus { outline: none; border-color: var(--bonid-blue); background: var(--white); box-shadow: 0 0 0 3px rgba(0,32,159,.12); }
+    .search kbd {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      font: 600 0.7rem var(--mono); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; background: var(--white);
+    }
+    .search-results {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+      background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0,12,31,.14);
+      padding: 6px; max-height: 60vh; overflow-y: auto;
+    }
+    .search-results a {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 8px;
+      text-decoration: none; color: var(--navy); font-size: 0.85rem;
+    }
+    .search-results a.is-active, .search-results a:hover { background: var(--surface); }
+    .search-results .path { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
+    .search-results .desc { color: var(--muted); font-size: 0.78rem; margin-left: auto; text-align: right; }
+    .search-results .ic { color: var(--bonid-blue); }
+    .search-empty { padding: 10px; color: var(--muted); font-size: 0.85rem; }
+
+    .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: none; }
+    .env-select {
+      font: 600 0.8rem 'Montserrat', sans-serif; color: var(--navy);
+      height: 38px; padding: 0 30px 0 12px;
+      background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%23525D70' d='M12 15l-5-5h10z'/%3E%3C/svg%3E") no-repeat right 10px center;
+      border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+      appearance: none; -webkit-appearance: none;
+    }
+    .env-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; }
+    .env-dot.is-production { background: var(--green); }
+    .env-dot.is-local { background: var(--muted); }
+    .partner-link {
+      display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px;
+      font: 600 0.82rem 'Montserrat', sans-serif; text-decoration: none;
+      color: var(--white); background: var(--bonid-blue); border-radius: 999px; white-space: nowrap;
+    }
+    .partner-link:hover { background: var(--bonid-blue-hover); }
+    .signin-link { font-size: 0.82rem; font-weight: 600; color: var(--bonid-blue); text-decoration: none; white-space: nowrap; padding: 0 4px; }
+    .signin-link:hover { text-decoration: underline; }
+    .tryit-note { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; font-size: 0.86rem; background: var(--bonid-blue-light); }
+    .tryit-note i { color: var(--bonid-blue); font-size: 1.05rem; line-height: 1.4; }
+    .tryit-note.is-production { background: #FDF3E2; }
+    .tryit-note.is-production i { color: var(--amber); }
+
+    /* ── Shell: nav | (prose | code) ── */
+    .docs-shell {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+    .docs-nav {
+      position: sticky; top: var(--header-h); align-self: start;
+      height: calc(100vh - var(--header-h));
+      overflow-y: auto;
+      padding: 20px 12px 40px;
+      border-right: 1px solid var(--border);
+      font-size: 0.86rem;
+      background: var(--white);
+    }
+    .docs-nav h4 {
+      margin: 20px 14px 6px;
+      font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .docs-nav h4:first-child { margin-top: 0; }
+    .docs-nav a {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 14px; border-radius: 999px;
+      color: var(--navy); text-decoration: none; font-weight: 500;
+    }
+    /* Same weight in every state: only the colours change */
+    .docs-nav a i { color: var(--muted); font-size: 1.2rem; line-height: 1; width: 20px; text-align: center; flex: none; }
+    .docs-nav a:hover { background: var(--surface); }
+    .docs-nav a.is-active { background: var(--bonid-blue-light); color: var(--bonid-blue); }
+    .docs-nav a.is-active i { color: var(--bonid-blue); }
+    .nav-drawer-head { display: none; }
+
+    .chip-bar { display: none; }
+    .drawer-scrim { display: none; }
+
+    .docs-main { min-width: 0; }
+
+    /* Each section: prose on the left, its code on the right */
+    .doc {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+      border-bottom: 1px solid var(--border);
+    }
+    .doc--wide { grid-template-columns: minmax(0, 1fr); }
+    .doc-prose { padding: 44px 44px 48px; min-width: 0; }
+    .doc--wide .doc-prose { max-width: 1100px; }
+    .doc-code {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 44px 24px 48px;
+      min-width: 0;
+    }
+    .doc-code-inner > * { min-width: 0; }
+    .doc-code-inner {
+      position: sticky; top: calc(var(--header-h) + 20px);
+      display: grid; gap: 14px;
+      max-height: calc(100vh - var(--header-h) - 40px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+
+    .doc-prose > h2, .doc-title {
+      margin: 0 0 8px;
+      font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.01em;
+      color: var(--navy);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .doc-prose > h2 i { color: var(--bonid-blue); font-size: 1.35rem; }
+    .eyebrow { display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--bonid-blue); margin-bottom: 6px; }
+    .lead { margin: 0 0 22px; color: var(--muted); font-size: 0.98rem; max-width: 680px; }
+    .doc-prose h3 { font-size: 1rem; margin: 30px 0 8px; }
+    .doc-prose .small { font-size: 0.9rem; color: var(--muted); margin: 0; }
+    .doc-prose .small + .small { margin-top: 10px; }
+
+    /* Steps (one list, numbered 1 → n) */
+    .steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; gap: 16px; }
+    .steps > li { counter-increment: step; position: relative; padding-left: 46px; }
+    .steps > li::before {
+      content: counter(step);
+      position: absolute; left: 0; top: 0;
+      width: 30px; height: 30px; border-radius: 50%;
+      background: var(--bonid-blue); color: var(--white);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 0.85rem;
+    }
+    .steps strong { display: block; }
+    .steps p { margin: 2px 0 0; color: var(--muted); font-size: 0.92rem; }
+
+    /* Use-case cards */
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .use-card {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 18px; border: 1px solid var(--border); border-radius: 12px;
+      text-decoration: none; color: var(--navy);
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+    }
+    .use-card:hover { border-color: var(--bonid-blue); box-shadow: 0 6px 18px rgba(0,32,159,0.08); transform: translateY(-1px); }
+    .use-card .ic {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--bonid-blue-light); color: var(--bonid-blue);
+      display: flex; align-items: center; justify-content: center; font-size: 1.3rem;
+    }
+    .use-card strong { font-size: 0.98rem; }
+    .use-card span { font-size: 0.85rem; color: var(--muted); }
+    .use-card .who { margin-top: auto; font-size: 0.75rem; font-weight: 600; color: var(--bonid-blue); }
+
+    /* Chips */
+    .meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.75rem; font-weight: 600;
+      padding: 3px 10px; border-radius: 20px;
+      background: var(--bonid-blue-light); color: var(--bonid-blue);
+    }
+    .chip.green { background: #E8F5EE; color: var(--green); }
+    .chip.amber { background: #FDF3E2; color: var(--amber); }
+    .chip.grey { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+
+    /* Endpoint list */
+    .endpoints { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+    .endpoints a {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+      text-decoration: none; color: var(--navy); font-size: 0.86rem;
+    }
+    .endpoints a:hover { border-color: var(--bonid-blue); background: #FAFBFF; }
+    .endpoints .path { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
+    .endpoints .desc { color: var(--muted); margin-left: auto; font-size: 0.8rem; }
+    .method {
+      display: inline-block; min-width: 46px; text-align: center;
+      font: 700 0.68rem/1.6 var(--mono); color: var(--white);
+      padding: 1px 6px; border-radius: 5px; background: var(--bonid-blue);
+    }
+    .method.post { background: var(--green); }
+    .badge-restricted {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    }
+    .endpoints--restricted a { background: var(--surface); }
+    .endpoints--restricted a:hover { background: var(--surface); }
+    .endpoints--restricted .path { color: var(--muted); }
+
+    /* Callouts */
+    .note {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 12px 14px; border-radius: 10px;
+      background: var(--bonid-blue-light);
+      font-size: 0.88rem; margin: 16px 0 0;
+    }
+    .note i { color: var(--bonid-blue); font-size: 1.1rem; line-height: 1.4; }
+    .note.warn { background: #FDF3E2; }
+    .note.warn i { color: var(--amber); }
+    .note p { margin: 0; }
+
+    /* Pricing callout */
+    .pricing {
+      margin-top: 28px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    }
+    .pricing-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--surface); font-weight: 700; font-size: 0.9rem; }
+    .pricing-head i { color: var(--bonid-blue); }
+    .pricing-head a { margin-left: auto; font-size: 0.8rem; font-weight: 600; text-decoration: none; }
+    .tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tier { padding: 14px 16px; border-top: 1px solid var(--border); }
+    .tier + .tier { border-left: 1px solid var(--border); }
+    .tier .price { font: 700 1.15rem/1.2 var(--mono); color: var(--navy); }
+    .tier .name { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--bonid-blue); margin-top: 2px; }
+    .tier p { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); }
+    .pricing-free { padding: 10px 16px; border-top: 1px solid var(--border); font-size: 0.82rem; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; }
+    .pricing-free i { color: var(--green); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table.simple { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    table.simple th, table.simple td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    table.simple th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+    details.more { margin-top: 14px; }
+    details.more summary { cursor: pointer; font-weight: 600; color: var(--bonid-blue); font-size: 0.88rem; }
+    .type-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .type-list code { background: var(--bonid-blue-light); color: var(--bonid-blue); padding: 2px 8px; border-radius: 4px; font-size: 0.78rem; }
+
+    /* ── Dark code cards ── */
+    .code-card {
+      background: var(--code-bg);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(0,12,31,.12), 0 8px 24px rgba(0,12,31,.10);
+      min-width: 0;
+    }
+    .code-head {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 8px 8px 14px;
+      border-bottom: 1px solid var(--code-line);
+      min-height: 42px;
+    }
+    .code-title {
+      flex: 1; min-width: 0;
+      font: 600 0.72rem/1.3 var(--mono); color: var(--code-muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .code-title .m { color: #8FB0FF; margin-right: 6px; }
+    .code-title .m.post { color: #7FD8A8; }
+    .lang-switch { display: flex; gap: 2px; background: rgba(255,255,255,.06); border-radius: 8px; padding: 2px; flex: none; }
+    .lang-switch button {
+      font: 600 0.68rem/1 'Montserrat', sans-serif; color: var(--code-muted);
+      background: none; border: 0; padding: 6px 8px; border-radius: 6px; cursor: pointer;
+    }
+    .lang-switch button:hover { color: var(--white); }
+    .lang-switch button.is-active { background: rgba(255,255,255,.14); color: var(--white); }
+    .copy-btn {
+      flex: none;
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(255,255,255,0.08); color: var(--code-text);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 7px; padding: 5px 9px;
+      font: 600 0.7rem/1 'Montserrat', sans-serif;
       cursor: pointer;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 0.78rem;
-      transition: background 0.2s;
     }
-    .env-toggle-btn:hover {
-      background: var(--bonid-blue-light);
+    .copy-btn:hover { background: rgba(255,255,255,0.16); }
+    .code-body {
+      margin: 0; padding: 14px 16px 16px;
+      color: var(--code-text);
+      font: 400 0.78rem/1.65 var(--mono);
+      overflow: auto; max-height: 520px; max-width: 100%;
+      white-space: pre;
+      -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+      tab-size: 2;
     }
+    .code-body code { font-size: inherit; }
+    .tok-c { color: #64748B; }
+    .tok-key { color: #9DB7FF; }
+    .tok-str { color: #A7E3C4; }
+    .lang-pane { display: none; }
+    .lang-pane.is-active { display: block; }
 
-    /* ── Content Card ── */
-    .api-card {
-      max-width: 1260px;
-      margin: 24px auto;
-      background: var(--white);
-      border-radius: 10px;
-      border: 1px solid #e5e7eb;
-      padding: 28px;
+    /* HTTP status pills */
+    .status-pill {
+      display: inline-flex; align-items: center;
+      font: 700 0.68rem/1 var(--mono); padding: 4px 8px; border-radius: 999px;
+      flex: none;
     }
-    .api-card-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 16px;
-      color: var(--bonid-blue);
-    }
-    .api-card-header i { font-size: 1.3rem; }
-    .api-card-header h2 {
-      margin: 0;
-      font-size: 1.1rem;
-      font-weight: 700;
-    }
+    .code-head .status-pill.ok   { background: rgba(25,135,84,.22); color: #7FD8A8; }
+    .code-head .status-pill.warn { background: rgba(245,158,11,.18); color: #FBC66B; }
+    .code-head .status-pill.err  { background: rgba(210,16,52,.25); color: #FF8DA3; }
+    .status-pill.p4xx { background: #FDF3E2; color: var(--amber); }
+    .status-pill.pauth { background: #FCE8EC; color: var(--flag-red); }
 
-    .info-banner {
-      background: var(--bonid-blue-light);
-      border-left: 4px solid var(--bonid-blue);
-      padding: 12px 16px;
-      border-radius: 6px;
-      margin-bottom: 20px;
-      font-size: 0.88rem;
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
+    /* Errors list */
+    .errors { display: grid; gap: 8px; margin-top: 14px; }
+    details.err { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; min-width: 0; }
+    .fixture { min-width: 0; }
+    details.err > summary {
+      list-style: none; cursor: pointer;
+      display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: start;
+      padding: 12px 14px; font-size: 0.88rem;
     }
-    .info-banner i {
-      font-size: 1.2rem;
-      color: var(--bonid-blue);
-      margin-top: 2px;
+    details.err > summary::-webkit-details-marker { display: none; }
+    details.err > summary:hover { background: #FAFBFC; }
+    details.err .err-what strong { display: block; }
+    details.err .err-what span { color: var(--muted); font-size: 0.84rem; }
+    details.err .err-chev { color: var(--muted); transition: transform .15s; }
+    details.err[open] .err-chev { transform: rotate(180deg); }
+    details.err .code-card { border-radius: 0; box-shadow: none; }
+    .fixture + .fixture { border-top: 1px solid var(--code-line); }
+    .fixture-label { padding: 10px 16px 0; font: 600 0.7rem var(--mono); color: var(--code-muted); }
+
+    /* Sector explorer */
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
+    .pill-row button {
+      font: 600 0.8rem 'Montserrat', sans-serif; color: var(--navy);
+      background: var(--white); border: 1px solid var(--border);
+      padding: 6px 14px; border-radius: 999px; cursor: pointer;
     }
-    .info-banner strong { color: var(--bonid-blue); }
+    .pill-row button:hover { border-color: var(--bonid-blue); color: var(--bonid-blue); }
+    .pill-row button.is-active { background: var(--bonid-blue); border-color: var(--bonid-blue); color: var(--white); }
+    .sector-panel { border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .sector-who { font-size: 0.85rem; color: var(--muted); margin: 0 0 12px; }
+    .sector-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+    .scope-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .scope-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font: 600 0.76rem var(--mono); padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); color: #A3AAB6; background: var(--white);
+    }
+    .scope-chip.is-on { background: var(--bonid-blue-light); border-color: transparent; color: var(--bonid-blue); }
+    .scope-chip i { font-size: 0.9rem; }
+    .type-chip { font: 500 0.76rem var(--mono); padding: 3px 9px; border-radius: 6px; background: var(--surface); color: var(--navy); border: 1px solid var(--border); }
+    .type-chip.face { border-color: #F3D9A4; background: #FDF3E2; color: var(--amber); }
+
+    /* ── Sign in with BonID button ── */
+    .bonid-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; min-width: 220px; padding: 0 24px; box-sizing: border-box; border-radius: 999px; font: 500 15px/1 "Montserrat", system-ui, sans-serif; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+    .bonid-btn__label { display: inline-flex; align-items: center; gap: 8px; }
+    .bonid-btn__brand { font-weight: 700; }
+    .bonid-btn--block { display: flex; width: 100%; }
+    .bonid-btn__mark { width: 24px; height: 24px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+    .bonid-btn__mark svg { width: 16px; height: 16px; display: block; }
+    .bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }
+    .bonid-btn--blue:hover { background: #032B77; border-color: #032B77; color: #FFFFFF; }
+    .bonid-btn--blue .bonid-btn__mark { background: #FFFFFF; color: #00209F; }
+    .bonid-btn--light { background: #FFFFFF; color: #000C1F; border: 1.5px solid #E5E7E9; }
+    .bonid-btn--light:hover { background: #F4F6F9; border-color: #CBD5E1; color: #000C1F; }
+    .bonid-btn--light .bonid-btn__mark { background: #00209F; color: #FFFFFF; }
+    .bonid-btn:focus-visible { outline: 3px solid rgba(0, 32, 159, .35); outline-offset: 2px; }
+    .bonid-btn-caption { margin: 8px 0 0; font-size: 12px; color: #525D70; text-align: center; }
+
+    .playground { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-top: 6px; }
+    .pg-stage {
+      min-height: 190px; padding: 36px 20px;
+      display: flex; align-items: center; justify-content: center;
+      background-color: var(--surface);
+      background-image:
+        linear-gradient(45deg, rgba(0,12,31,.035) 25%, transparent 25%, transparent 75%, rgba(0,12,31,.035) 75%),
+        linear-gradient(45deg, rgba(0,12,31,.035) 25%, transparent 25%, transparent 75%, rgba(0,12,31,.035) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+    }
+    .pg-stage.is-blue-bg { background-color: #00209F; background-image: none; }
+    .pg-stage.is-blue-bg .bonid-btn-caption { color: rgba(255,255,255,.85); }
+    .pg-stage.is-blue-bg .bonid-btn--light { border-color: #FFFFFF; }
+    .pg-frame { width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; }
+    .pg-hint { margin: 0; padding: 10px 16px; font-size: 0.82rem; color: var(--amber); background: #FDF3E2; display: flex; gap: 6px; align-items: center; }
+    .pg-hint[hidden] { display: none; }
+    .pg-controls { display: grid; gap: 12px; padding: 16px; border-top: 1px solid var(--border); }
+    .pg-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .pg-row > span { width: 84px; flex: none; font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+    .seg button {
+      font: 600 0.8rem 'Montserrat', sans-serif; color: var(--muted);
+      background: none; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer;
+    }
+    .seg button.is-active { background: var(--white); color: var(--navy); box-shadow: 0 1px 3px rgba(0,12,31,.12); }
+    .pg-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; font-weight: 500; cursor: pointer; }
+    .pg-check input { width: 16px; height: 16px; accent-color: var(--bonid-blue); }
+
+    /* Reference (Swagger) */
+    #reference .doc-prose { max-width: none; }
 
     /* ── Swagger UI Overrides ── */
     .swagger-ui .topbar { display: none !important; }
@@ -150,6 +489,42 @@
     }
     .swagger-ui .opblock-tag:hover {
       background: var(--bonid-blue-light);
+    }
+
+    /* Small screens: Swagger lays the tag name + description out in one
+       row with no wrapping, so long tags ("Crime & Incident Reports")
+       push the description off-screen. Stack them and let text wrap. */
+    @media (max-width: 640px) {
+      .swagger-ui .opblock-tag-section h3.opblock-tag {
+        flex-wrap: wrap;
+        row-gap: 4px;
+        padding: 10px 4px;
+        font-size: 18px;
+      }
+      .swagger-ui .opblock-tag a.nostyle,
+      .swagger-ui .opblock-tag a.nostyle span {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .swagger-ui .opblock-tag small {
+        order: 3;
+        flex: 1 0 100%;
+        padding: 0;
+        font-size: 13px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .swagger-ui .opblock-tag .info__externaldocs { order: 4; flex-basis: 100%; }
+      .swagger-ui .opblock-tag > button.expand-operation { margin-left: auto; }
+
+      /* Long endpoint paths and descriptions inside each operation */
+      .swagger-ui .opblock .opblock-summary { flex-wrap: wrap; }
+      .swagger-ui .opblock .opblock-summary-path,
+      .swagger-ui .opblock .opblock-summary-description {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        max-width: 100%;
+      }
     }
 
     .swagger-ui .opblock.opblock-get .opblock-summary-method { background: var(--bonid-blue); }
@@ -234,341 +609,1684 @@
       font-family: 'Source Code Pro', monospace;
     }
 
-    /* ── Testing Guide ── */
-    .test-guide { margin-top: 24px; }
-    .test-guide h3 {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: var(--bonid-blue);
-      margin-bottom: 12px;
-    }
-    .test-guide details {
-      margin-bottom: 8px;
-      border: 1px solid #e5e7eb;
-      border-radius: 6px;
-      overflow: hidden;
-    }
-    .test-guide summary {
-      padding: 10px 14px;
-      font-weight: 600;
-      font-size: 0.85rem;
-      cursor: pointer;
-      background: var(--bonid-blue-light);
-      color: var(--bonid-blue);
-    }
-    .test-guide summary:hover { background: #d4ddf0; }
-    .test-guide pre {
-      margin: 0;
-      padding: 14px;
-      background: #1e1e2e;
-      color: #e0e0e0;
-      font-size: 0.82rem;
-      font-family: 'Source Code Pro', monospace;
-      overflow-x: auto;
-      position: relative;
-    }
-    .copy-btn {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      background: var(--bonid-blue);
-      color: var(--white);
-      border: none;
-      border-radius: 4px;
-      padding: 3px 8px;
-      font-size: 0.72rem;
-      cursor: pointer;
-      font-family: 'Montserrat', sans-serif;
-      font-weight: 500;
-    }
-    .copy-btn:hover { background: var(--bonid-blue-hover); }
+
+    /* Our own overview replaces Swagger's info block */
+    .swagger-ui .information-container { display: none; }
+    .swagger-ui .wrapper { padding: 0; }
+    .swagger-ui .scheme-container { box-shadow: none; padding: 12px 0; margin: 0 0 8px; }
 
     /* ── Footer ── */
-    .bonid-footer {
-      text-align: center;
-      padding: 20px;
-      color: var(--text-muted);
-      font-size: 0.8rem;
-      border-top: 1px solid var(--bonid-blue-light);
-      margin-top: 20px;
-    }
-    .bonid-footer a {
-      color: var(--bonid-blue);
-      text-decoration: none;
-      font-weight: 600;
-    }
+    .bonid-footer { text-align: center; padding: 24px; color: var(--muted); font-size: 0.8rem; }
+    .bonid-footer a { color: var(--bonid-blue); text-decoration: none; font-weight: 600; }
 
-    /* ── Scrollbar ── */
-    ::-webkit-scrollbar { width: 8px; }
-    ::-webkit-scrollbar-track { background: var(--bonid-blue-light); }
-    ::-webkit-scrollbar-thumb { background: var(--bonid-blue); border-radius: 4px; }
+    /* ── Below 1100px: one column, code under each section, chip bar + drawer ── */
+    @media (max-width: 1099px) {
+      .brand { width: auto; }
+      .docs-shell { grid-template-columns: minmax(0, 1fr); }
+      .doc { grid-template-columns: minmax(0, 1fr); }
+      .doc-prose { padding: 28px 20px 18px; }
+      .doc-code { background: var(--white); border-left: 0; padding: 0 20px 32px; }
+      .doc-code:empty { display: none; }
+      .doc-code-inner { position: static; max-height: none; overflow: visible; }
 
-    /* ── Mobile ── */
-    @media (max-width: 768px) {
-      .bonid-header { padding: 12px 16px; flex-direction: column; gap: 10px; }
-      .bonid-header h1 { font-size: 1.1rem; }
-      .api-card { margin: 12px; padding: 16px; }
+      .chip-bar {
+        display: flex; gap: 6px; align-items: center;
+        position: sticky; top: var(--header-h); z-index: 50;
+        padding: 8px 12px; background: var(--white); border-bottom: 1px solid var(--border);
+        overflow-x: auto; scrollbar-width: none;
+      }
+      .chip-bar::-webkit-scrollbar { display: none; }
+      .chip-bar a, .chip-bar button {
+        flex: 0 0 auto; white-space: nowrap;
+        display: inline-flex; align-items: center; gap: 5px;
+        font: 600 0.78rem 'Montserrat', sans-serif; color: var(--navy); text-decoration: none;
+        border: 1px solid var(--border); background: var(--white); border-radius: 999px; padding: 6px 12px;
+      }
+      .chip-bar button { cursor: pointer; background: var(--surface); }
+      .chip-bar a.is-active { background: var(--bonid-blue); border-color: var(--bonid-blue); color: var(--white); }
+
+      .docs-nav {
+        position: fixed; top: 0; left: 0; bottom: 0; z-index: 80;
+        width: min(300px, 86vw); height: 100vh;
+        border-right: 1px solid var(--border);
+        box-shadow: 0 0 40px rgba(0,12,31,.2);
+        transform: translateX(-105%); transition: transform .2s ease;
+        padding-top: 12px;
+      }
+      .docs-nav.is-open { transform: none; }
+      .nav-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px 12px; font-weight: 700; }
+      .nav-drawer-head button { border: 0; background: var(--surface); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 1.1rem; color: var(--navy); }
+      .drawer-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(0,12,31,.35); }
+      .drawer-scrim.is-open { display: block; }
+      html { scroll-padding-top: calc(var(--header-h) + 60px); }
+    }
+    @media (max-width: 760px) {
+      :root { --header-h: 56px; }
+      .topbar { padding: 0 12px; gap: 10px; }
+      .brand-name, .version-pill { display: none; }
+      .search kbd { display: none; }
+      .search input { padding-right: 12px; }
+      .partner-link span { display: none; }
+      .signin-link { font-size: 0.78rem; }
+      .partner-link { padding: 0 12px; }
+      .env-select { padding: 0 26px 0 10px; }
+      .env-dot { display: none; }
+      .doc-prose > h2 { font-size: 1.25rem; }
+      .tiers { grid-template-columns: minmax(0, 1fr); }
+      .tier + .tier { border-left: 0; }
+      .endpoints .desc { margin-left: 0; flex-basis: 100%; }
+      details.err > summary { grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; }
+      .pg-row > span { width: 100%; }
     }
   </style>
 </head>
 
 <body>
 
-<div class="bonid-header">
-  <div class="bonid-header-left">
-    <i class="ri-shield-keyhole-line"></i>
-    <div>
-      <h1>BonID API Documentation</h1>
-      <p>Secure Digital Identity Verification for Haiti</p>
-    </div>
-  </div>
-  <div class="bonid-header-right">
-    <span class="env-badge" id="env-badge" style="background: var(--white); color: var(--bonid-blue);">Production</span>
-    <button class="env-toggle-btn" id="env-toggle">Switch Environment</button>
-  </div>
-</div>
+<header class="topbar">
+  <a class="brand" href="#start" aria-label="API docs, back to top">
+    <span class="brand-mark" aria-hidden="true"><i class="ri-fingerprint-line"></i></span>
+    <span class="brand-name">API Docs</span>
+    <span class="version-pill" id="version-pill">v1</span>
+  </a>
 
-<div class="api-card">
-  <div class="api-card-header">
-    <i class="ri-code-s-slash-line"></i>
-    <h2>Interactive API Explorer</h2>
+  <div class="search" role="search">
+    <i class="ri-search-line" aria-hidden="true"></i>
+    <input id="doc-search" type="search" autocomplete="off" spellcheck="false"
+           placeholder="Search endpoints and guides…" aria-label="Search endpoints and guides"
+           aria-controls="search-results" aria-expanded="false">
+    <kbd>/</kbd>
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
   </div>
 
-  <div class="info-banner">
-    <i class="ri-information-line"></i>
-    <div>
-      <strong>All endpoints are testable.</strong>
-      Click <em>Authorize</em> to enter your <code>X-Partner-Api-Key</code>, then expand
-      any endpoint and click <em>Try it out</em> to send live requests.
-    </div>
+  <div class="topbar-right">
+    <span class="env-dot" id="env-dot" aria-hidden="true"></span>
+    <select class="env-select" id="env-select" aria-label="API environment"></select>
+    <a class="signin-link" href="/partners/login">Sign in</a>
+    <a class="partner-link" href="/partners/new"><span>Become a partner</span><i class="ri-arrow-right-line"></i></a>
   </div>
+</header>
 
-  <div id="swagger-ui"></div>
+<!-- Phones and tablets: main guides as chips, everything else in the drawer -->
+<nav class="chip-bar" id="chip-bar" aria-label="Main guides">
+  <button type="button" data-open-drawer aria-label="All sections"><i class="ri-menu-line"></i> All</button>
+  <a href="#start">Quick start</a>
+  <a href="#verify">Verify ID</a>
+  <a href="#consent">Consent</a>
+  <a href="#signin-button">Button</a>
+  <a href="#webhooks">Webhooks</a>
+  <a href="#reference">Reference</a>
+</nav>
+<div class="drawer-scrim" id="drawer-scrim"></div>
 
-  <div class="test-guide">
-    <h3><i class="ri-terminal-box-line"></i> Quick Start (cURL)</h3>
+<div class="docs-shell">
 
-    <details>
-      <summary>Verify a Citizen's BonID</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X POST \
+  <!-- ─────────────── NAV ─────────────── -->
+  <nav class="docs-nav" id="docs-nav" aria-label="Documentation">
+    <div class="nav-drawer-head"><span>API Docs</span><button type="button" data-close-drawer aria-label="Close"><i class="ri-close-line"></i></button></div>
+
+    <h4>Get started</h4>
+    <a href="#start"><i class="ri-rocket-2-line"></i> Quick start</a>
+    <a href="#use-cases"><i class="ri-compass-3-line"></i> What are you building?</a>
+
+    <h4>Guides</h4>
+    <a href="#verify"><i class="ri-user-search-line"></i> Verify</a>
+    <a href="#consent"><i class="ri-shield-check-line"></i> Consent</a>
+    <a href="#signin-button"><i class="ri-login-box-line"></i> Sign-in</a>
+    <a href="#qr"><i class="ri-qr-scan-2-line"></i> Scan</a>
+    <a href="#webhooks"><i class="ri-link"></i> Webhooks</a>
+    <a href="#law"><i class="ri-police-badge-line"></i> Background</a>
+    <a href="#certificates"><i class="ri-file-shield-2-line"></i> Certificates</a>
+    <a href="#elections"><i class="ri-checkbox-circle-line"></i> Elections</a>
+
+    <h4>Essentials</h4>
+    <a href="#auth"><i class="ri-key-2-line"></i> Authentication</a>
+    <a href="#environments"><i class="ri-server-line"></i> Environments</a>
+    <a href="#errors"><i class="ri-error-warning-line"></i> Errors &amp; limits</a>
+
+    <h4>Reference</h4>
+    <a href="#reference"><i class="ri-book-open-line"></i> All endpoints</a>
+  </nav>
+
+  <main class="docs-main">
+
+    <!-- ─────────────── QUICK START ─────────────── -->
+    <section class="doc" id="start">
+      <div class="doc-prose">
+        <span class="eyebrow">Quick start</span>
+        <h2>Verify a BonID in three steps</h2>
+        <p class="lead">BonID lets your app confirm who someone is: a bank opening an account, a clinic checking in a patient, an embassy checking a document. Start in the sandbox, then switch to production when you're ready.</p>
+
+        <ol class="steps">
+          <li>
+            <strong>Become a partner</strong>
+            <p>Apply on the <a href="/partners">partners page</a>. Once BonID approves your organization, your API credentials are created for you.</p>
+          </li>
+          <li>
+            <strong>Get your API key</strong>
+            <p>Sign in to the <a href="/partners/login">partner portal</a> and open <em>API keys</em>. Your OAuth client ID and secret arrive in a one-time secure link (valid 72 hours, viewable once), so save them right away.</p>
+          </li>
+          <li>
+            <strong>Make your first call</strong>
+            <p>Check whether a BonID is valid. Pick your language on the right, replace the key, and run it.</p>
+          </li>
+        </ol>
+
+        <div class="pricing">
+          <div class="pricing-head"><i class="ri-coins-line"></i> Pay as you go: 1 credit = $1.00 <a href="/pricing">Pricing <i class="ri-arrow-right-line"></i></a></div>
+          <div class="tiers">
+            <div class="tier"><div class="price">$0.10</div><div class="name">Standard</div><p>BonID status check, QR scan</p></div>
+            <div class="tier"><div class="price">$0.45</div><div class="name">Verification</div><p>Identity details read with a consent; health, civil and contact data your sector allows</p></div>
+            <div class="tier"><div class="price">$0.85</div><div class="name">Premium</div><p>Consents that need a face check (<code>identity:verify</code>, wire transfers, crypto), background checks, incident reports</p></div>
+          </div>
+          <div class="pricing-free"><i class="ri-checkbox-circle-line"></i><span><strong>Free:</strong> sending a consent request (a consent is charged once, on your first read of the approved details; later reads are free), Sign in with BonID (OAuth <code>openid</code>), and public checks such as certificates and ballot receipts.</span></div>
+        </div>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request>
+          <pre class="code-body"><code>curl "https://sandbox.bonid.ht/api/v1/identity/BZ-1970-M-ND-P2334-0B6/status" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY"</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>{
+  "status": "success",
+  "bonid": "BZ-1970-M-ND-P2334-0B6",
+  "verification": {
+    "found": true,
+    "id_type": "cin",
+    "verified": true,
+    "status": "verified",
+    "expires_at": "2031-05-12T00:00:00Z"
+  },
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── USE CASES ─────────────── -->
+    <section class="doc doc--wide" id="use-cases">
+      <div class="doc-prose">
+        <h2><i class="ri-compass-3-line"></i> What are you building?</h2>
+        <p class="lead">Pick the task that matches your app. Each guide shows the steps, the code and the endpoints you'll use.</p>
+
+        <div class="card-grid">
+          <a class="use-card" href="#verify">
+            <span class="ic"><i class="ri-user-search-line"></i></span>
+            <strong>Verify an identity</strong>
+            <span>Check that a BonID is real, approved and not expired.</span>
+            <span class="who">Banks · clinics · employers</span>
+          </a>
+          <a class="use-card" href="#consent">
+            <span class="ic"><i class="ri-shield-check-line"></i></span>
+            <strong>Ask for consent</strong>
+            <span>Have a citizen approve a transaction before you see their details.</span>
+            <span class="who">Banks · fintech · insurers</span>
+          </a>
+          <a class="use-card" href="#signin-button">
+            <span class="ic"><i class="ri-login-box-line"></i></span>
+            <strong>Sign in with BonID</strong>
+            <span>Let citizens sign in to your app with their verified BonID.</span>
+            <span class="who">Any web or mobile app · free</span>
+          </a>
+          <a class="use-card" href="#qr">
+            <span class="ic"><i class="ri-qr-scan-2-line"></i></span>
+            <strong>Scan a QR code</strong>
+            <span>Verify the QR code on a citizen's BonID at your counter.</span>
+            <span class="who">Front desks · checkpoints</span>
+          </a>
+          <a class="use-card" href="#webhooks">
+            <span class="ic"><i class="ri-link"></i></span>
+            <strong>Get notified</strong>
+            <span>Hear from BonID when a citizen decides or their consent changes.</span>
+            <span class="who">Any server-side app</span>
+          </a>
+          <a class="use-card" href="#law">
+            <span class="ic"><i class="ri-police-badge-line"></i></span>
+            <strong>Background checks</strong>
+            <span>Check criminal records and incident reports.</span>
+            <span class="who">Police · embassies (authorized)</span>
+          </a>
+          <a class="use-card" href="#certificates">
+            <span class="ic"><i class="ri-file-shield-2-line"></i></span>
+            <strong>Check a certificate</strong>
+            <span>Confirm a BonID-issued certificate hasn't been forged.</span>
+            <span class="who">Anyone · no key needed</span>
+          </a>
+          <a class="use-card" href="#elections">
+            <span class="ic"><i class="ri-checkbox-circle-line"></i></span>
+            <strong>Elections</strong>
+            <span>Verify ballot receipts.</span>
+            <span class="who">Voters · auditors · press</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─────────────── VERIFY ─────────────── -->
+    <section class="doc" id="verify">
+      <div class="doc-prose">
+        <h2><i class="ri-user-search-line"></i> Verify an identity</h2>
+        <p class="lead">The quickest check: does this BonID exist, is it approved, and is it still valid? You get a yes/no answer without any personal details.</p>
+        <div class="meta-row">
+          <span class="chip"><i class="ri-key-2-line"></i> API key</span>
+          <span class="chip green"><i class="ri-timer-flash-line"></i> Usually under 200ms</span>
+          <span class="chip grey"><i class="ri-coins-line"></i> Standard · $0.10</span>
+        </div>
+
+        <h3>Parameters and headers</h3>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Name</th><th>In</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>X-Partner-Api-Key</code></td><td>header</td><td><strong>Required.</strong> Your API key for this environment.</td></tr>
+              <tr><td><code>bonid</code></td><td>path</td><td><strong>Required.</strong> The BonID to check, e.g. <code>BZ-1970-M-ND-P2334-0B6</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>What comes back</h3>
+        <p class="small"><code>verification.verified</code> is <code>true</code> only while the identity is approved and unexpired. <code>status</code> is <code>verified</code>, <code>pending</code> or <code>not_found</code>, and <code>id_type</code> says which document backs it (<code>cin</code> or <code>passport</code>).</p>
+
+        <div class="note">
+          <i class="ri-lock-line"></i>
+          <p><strong>Need the person's name, photo or address?</strong> Those are only shared after the citizen approves. Use <a href="#consent">Ask for consent</a>, then call the full identity endpoint with the <code>consent_token</code>. Without it, you only get the verification status.</p>
+        </div>
+
+        <h3>Endpoints</h3>
+        <ul class="endpoints">
+          <li><a href="#reference" data-op="Identity/getIdentityStatus"><span class="method">GET</span><span class="path">/identity/{bonid}/status</span><span class="desc">Yes/no status check</span></a></li>
+          <li><a href="#reference" data-op="Identity/getIdentity"><span class="method">GET</span><span class="path">/identity/{bonid}</span><span class="desc">Full details (with consent)</span></a></li>
+        </ul>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request>
+          <pre class="code-body"><code>curl "https://sandbox.bonid.ht/api/v1/identity/BZ-1970-M-ND-P2334-0B6/status" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY"</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>{
+  "status": "success",
+  "bonid": "BZ-1970-M-ND-P2334-0B6",
+  "verification": {
+    "found": true,
+    "id_type": "cin",
+    "verified": true,
+    "status": "verified",
+    "expires_at": "2031-05-12T00:00:00Z"
+  },
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK · not found">
+          <pre class="code-body"><code>{
+  "status": "success",
+  "bonid": "ZZ-0000-X-XX-P0000-000",
+  "verification": {
+    "found": false,
+    "id_type": null,
+    "verified": false,
+    "status": "not_found"
+  },
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── CONSENT ─────────────── -->
+    <section class="doc" id="consent">
+      <div class="doc-prose">
+        <h2><i class="ri-shield-check-line"></i> Ask a citizen for consent</h2>
+        <p class="lead">For a transaction, like a wire transfer or opening an account, the citizen approves your request in BonID with a code or a face check. You only receive the details they agreed to share.</p>
+        <div class="meta-row">
+          <span class="chip"><i class="ri-key-2-line"></i> API key</span>
+          <span class="chip"><i class="ri-list-check-2"></i> 40+ transaction types</span>
+          <span class="chip grey"><i class="ri-coins-line"></i> Free to send · charged once on first read</span>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <strong>Send the request</strong>
+            <p>Say what the transaction is and which details you need. Add a <code>callback_url</code> to be notified of the answer. You get a <code>consent_token</code> back.</p>
+          </li>
+          <li>
+            <strong>The citizen approves (or declines) in BonID</strong>
+            <p>If they don't answer, the request expires, after 5 to 15 minutes depending on the transaction type.</p>
+          </li>
+          <li>
+            <strong>Get the answer</strong>
+            <p>BonID sends a signed request to your <code>callback_url</code> (see <a href="#webhooks">Webhooks</a>). You can also check the status yourself any time with the <code>consent_token</code>.</p>
+          </li>
+          <li>
+            <strong>Fetch the approved details</strong>
+            <p>You get only what the citizen approved. The token works for 10 minutes after approval. For money transfers and payments it works only once, so fetch everything you need in a single call.</p>
+          </li>
+        </ol>
+
+        <div class="note">
+          <i class="ri-shield-user-line"></i>
+          <p>You can only send requests to citizens whose identity is verified <strong>right now</strong>. If their identity has expired or been suspended, you get <code>403</code> with <code>"reason": "bonid_not_verified"</code>, and they can't approve requests already sent.</p>
+        </div>
+
+        <h3>What you can ask for</h3>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Scope</th><th>Shares</th></tr></thead>
+            <tbody>
+              <tr><td><code>profile</code></td><td>Name, date of birth, age, sex, nationality and photo</td></tr>
+              <tr><td><code>address</code></td><td>Address, department and commune</td></tr>
+              <tr><td><code>email</code></td><td>Email address</td></tr>
+              <tr><td><code>phone</code></td><td>Phone number</td></tr>
+              <tr><td><code>identity:verify</code></td><td>Photo and biometric verification data</td></tr>
+              <tr><td><code>civil</code></td><td>Place of birth and family records</td></tr>
+              <tr><td><code>health</code></td><td>Blood type, organ donor status, allergies, conditions and medications</td></tr>
+              <tr><td><code>physical</code></td><td>Physical description (height, eye color and similar)</td></tr>
+              <tr><td><code>emergency_contacts</code></td><td>Emergency contact people</td></tr>
+              <tr><td><code>social</code></td><td>Social media handles</td></tr>
+              <tr><td><code>tax</code></td><td>Tax ID (NIF / Matricule Fiscale), where on file</td></tr>
+              <tr><td><code>identity:details</code></td><td>Everything above</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small" style="margin-top:10px;">Ask only for what the transaction needs. Citizens are more likely to approve a short list.</p>
+
+        <h3>When a face check is required</h3>
+        <p class="small">If your <code>scopes</code> include <code>identity:verify</code>, or the <code>transaction_type</code> is <code>wire_transfer</code> or <code>crypto_*</code>, the citizen can approve only with a live face check in BonID. Approving with a 6-digit code returns <code>403</code> with <code>"reason": "face_check_required"</code>. Declining with a code still works.</p>
+        <p class="small">Once approved, the consent and the webhook carry <code>verification_method</code>: <code>"biometric"</code> (face check) or <code>"otp"</code> (6-digit code). It is <code>null</code> until the consent is approved. Use it to decide how much assurance you got.</p>
+
+        <h3>What your sector allows</h3>
+        <p class="small">Your partner sector decides which transaction types you can use and which details you can ask for. Asking for something outside it returns <code>403</code> with the list you're allowed. Pick a sector:</p>
+        <div class="pill-row" id="sector-pills" role="tablist" aria-label="Sector"></div>
+        <div class="sector-panel" id="sector-panel" aria-live="polite"></div>
+        <details class="more">
+          <summary>All sectors as a table</summary>
+          <div class="table-wrap">
+            <table class="simple">
+              <thead><tr><th>Sector</th><th>Details you can ask for</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Finance</strong><br><span style="color:var(--muted);font-size:0.8rem;">Banks, microfinance, credit unions, fintech, insurance, crypto</span></td><td><code>profile</code> <code>address</code> <code>email</code> <code>phone</code> <code>identity:verify</code></td></tr>
+                <tr><td><strong>Government</strong><br><span style="color:var(--muted);font-size:0.8rem;">Ministries, municipalities, customs, immigration</span></td><td><code>profile</code> <code>address</code> <code>email</code> <code>phone</code> <code>identity:verify</code> <code>civil</code> <code>tax</code></td></tr>
+                <tr><td><strong>Law enforcement</strong></td><td><code>profile</code> <code>address</code> <code>phone</code> <code>identity:verify</code> <code>physical</code> <code>civil</code></td></tr>
+                <tr><td><strong>Diplomacy</strong><br><span style="color:var(--muted);font-size:0.8rem;">Embassies, consulates</span></td><td><code>profile</code> <code>address</code> <code>email</code> <code>phone</code> <code>identity:verify</code> <code>civil</code> <code>social</code></td></tr>
+                <tr><td><strong>Health</strong><br><span style="color:var(--muted);font-size:0.8rem;">Hospitals, clinics, pharmacies, labs</span></td><td><code>profile</code> <code>address</code> <code>phone</code> <code>identity:verify</code> <code>health</code> <code>physical</code> <code>emergency_contacts</code></td></tr>
+                <tr><td><strong>Civil</strong><br><span style="color:var(--muted);font-size:0.8rem;">Notaries, NGOs, social services</span></td><td><code>profile</code> <code>address</code> <code>email</code> <code>phone</code> <code>civil</code> <code>emergency_contacts</code></td></tr>
+                <tr><td><strong>Other</strong></td><td><code>profile</code> <code>phone</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <h3>Amounts and currencies</h3>
+        <p class="small">The citizen sees the amount and currency on their approval screen, so send the real ones. <code>amount</code> must be greater than 0.</p>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Currency</th><th>Codes</th><th>Decimals</th><th>Allowed on</th></tr></thead>
+            <tbody>
+              <tr><td>Regular money</td><td><code>HTG</code> (default), <code>USD</code>, <code>CAD</code>, <code>EUR</code>, <code>DOP</code></td><td>Up to 2</td><td>Any transaction type</td></tr>
+              <tr><td>Crypto</td><td><code>BTC</code>, <code>ETH</code>, <code>USDC</code>, <code>USDT</code></td><td>Up to 8</td><td><code>crypto_buy</code>, <code>crypto_sell</code>, <code>crypto_transfer</code>, <code>crypto_swap</code>, <code>crypto_kyc</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small" style="margin-top:10px;">Anything else gets a <code>422</code> that tells you which codes are accepted.</p>
+
+        <details class="more">
+          <summary>Supported transaction types</summary>
+          <div class="type-list" id="txn-types"></div>
+        </details>
+
+        <h3>Endpoints</h3>
+        <ul class="endpoints">
+          <li><a href="#reference" data-op="Transaction Consent/createTransactionConsent"><span class="method post">POST</span><span class="path">/transaction_consents</span><span class="desc">Send a consent request</span></a></li>
+          <li><a href="#reference" data-op="Transaction Consent/getTransactionConsent"><span class="method">GET</span><span class="path">/transaction_consents/{consent_token}</span><span class="desc">Check its status</span></a></li>
+          <li><a href="#reference" data-op="Identity/getIdentity"><span class="method">GET</span><span class="path">/identity/{bonid}?consent_token=…</span><span class="desc">Fetch approved details</span></a></li>
+        </ul>
+
+        <details class="more">
+          <summary>Signing citizens in with BonID (OAuth / OpenID Connect)</summary>
+          <p class="small" style="margin-top:10px;">If you want a "Sign in with BonID" button rather than per-transaction approval, use the OAuth flow: request consent, exchange the code for a token, then read the profile from <code>/userinfo</code>. Use the official button from <a href="#signin-button">Sign in with BonID button</a>. Signing in is free; it never uses credits.</p>
+          <ul class="endpoints">
+            <li><a href="#reference" data-op="OAuth & Consent/requestConsent"><span class="method post">POST</span><span class="path">/request_consent</span><span class="desc">Start sign-in</span></a></li>
+            <li><a href="#reference" data-op="OAuth & Consent/exchangeToken"><span class="method post">POST</span><span class="path">/oauth/token</span><span class="desc">Exchange code for token</span></a></li>
+            <li><a href="#reference" data-op="OAuth & Consent/getUserInfo"><span class="method">GET</span><span class="path">/userinfo</span><span class="desc">Read the profile</span></a></li>
+            <li><a href="#reference" data-op="OAuth & Consent/openidDiscovery"><span class="method">GET</span><span class="path">/.well-known/openid-configuration</span><span class="desc">OpenID discovery</span></a></li>
+          </ul>
+        </details>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request data-title="1 · Send the request">
+          <pre class="code-body"><code>curl -X POST "https://sandbox.bonid.ht/api/v1/transaction_consents" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -H "X-Partner-Api-Key: YOUR_API_KEY" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{"bonid": "JM-1968-M-OUEST-P2334-217"}' \
-  https://api.bonid.ht/api/v1/verify_identity</code></pre>
-    </details>
-
-    <details>
-      <summary>Get Full Identity Details</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X GET \
-  -H "X-Partner-Api-Key: YOUR_API_KEY" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  https://api.bonid.ht/api/v1/identity/JM-1968-M-OUEST-P2334-217</code></pre>
-    </details>
-
-    <details>
-      <summary>Check Crime Status</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X GET \
-  -H "X-Partner-Api-Key: YOUR_API_KEY" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  https://api.bonid.ht/api/v1/crime_status/JM-1968-M-OUEST-P2334-217</code></pre>
-    </details>
-
-    <details>
-      <summary>Exchange OAuth Token</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X POST \
-  -H "Content-Type: application/json" \
-  -H "X-Partner-Api-Key: YOUR_API_KEY" \
-  -d '{"grant_type": "authorization_code", "code": "AUTH_CODE"}' \
-  https://api.bonid.ht/api/v1/oauth/token</code></pre>
-    </details>
-
-    <details>
-      <summary>Verify Certificate Signature (Public)</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X POST \
-  -H "Content-Type: application/json" \
-  -d '{"certificate_id": "A3F8B2C1", "report_id": "PNH-DDO-HOMO-20260222", "algorithm": "RSASSA-PSS", "issued_at": "2026-02-22T10:30:00Z", "signature_value": "BASE64_SIG"}' \
-  https://api.bonid.ht/api/v1/certificates/verify</code></pre>
-    </details>
-
-    <details>
-      <summary>Create Transaction Consent</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code># Step 1: Request citizen consent
-curl -X POST \
-  -H "Content-Type: application/json" \
-  -H "X-Partner-Api-Key: YOUR_API_KEY" \
-  -d '{"bonid": "JM-1968-M-OUEST-P2334-217", "transaction_type": "wire_transfer", "scopes": ["profile", "address"], "amount": 5000, "currency": "HTG"}' \
-  https://api.bonid.ht/api/v1/transaction_consents</code></pre>
-    </details>
-
-    <details>
-      <summary>Double-Lock: Get Identity with Consent</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code># Step 2: After citizen approves, use consent_token to access identity data
-# Only the scopes the citizen consented to will be returned
-curl -X GET \
-  -H "X-Partner-Api-Key: YOUR_API_KEY" \
-  "https://api.bonid.ht/api/v1/identity/JM-1968-M-OUEST-P2334-217?consent_token=txn_abc123xyz"
-
-# Without consent_token, only verification status is returned:
-# { "verified": true, "bonid": "JM-1968-M-OUEST-P2334-217" }</code></pre>
-    </details>
-
-    <details>
-      <summary>Check Voter Eligibility (Election)</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X GET \
-  -H "X-BonID-Voter-Token: VOTER_SESSION_TOKEN" \
-  -H "X-BonID-Attestation: APP_HMAC_NONCE" \
-  -H "X-BonID-Timestamp: 1724947200" \
-  -H "X-BonID-Device: DEVICE_FINGERPRINT" \
-  https://api.bonid.ht/api/v1/election/2026-presidential-round1/eligibility</code></pre>
-    </details>
-
-    <details>
-      <summary>Cast a Vote (Election — ZKP Encrypted)</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code># The server NEVER sees the vote choice — only encrypted payload
-curl -X POST \
-  -H "Content-Type: application/json" \
-  -H "X-BonID-Voter-Token: VOTER_SESSION_TOKEN" \
-  -H "X-BonID-Attestation: APP_HMAC_NONCE" \
-  -H "X-BonID-Timestamp: 1724947200" \
-  -H "X-BonID-Source: remote" \
   -d '{
-    "nullifier": "e3b0c44298fc1c14...",
-    "encrypted_choice": {
-      "encrypted_choice": "BASE64...",
-      "encrypted_key": "BASE64...",
-      "iv": "BASE64...",
-      "auth_tag": "BASE64..."
-    },
-    "zkp_commitment": "a8f3b2c1...",
-    "zkp_proof": {
-      "challenge": "HEX...",
-      "response": "HEX...",
-      "public_commitment": "HEX..."
-    },
-    "liveness_session_id": "6e183b42-a256-45b1-af0c-1b7d4c5761ae",
-    "biometric_hash": "d4e5f607..."
-  }' \
-  https://api.bonid.ht/api/v1/election/2026-presidential-round1/cast</code></pre>
-    </details>
+    "bonid": "BZ-1970-M-ND-P2334-0B6",
+    "transaction_type": "wire_transfer",
+    "scopes": ["profile", "address"],
+    "amount": 5000,
+    "currency": "HTG",
+    "callback_url": "https://your-app.com/bonid/webhook"
+  }'</code></pre>
+        </div>
+        <div class="code-card" data-response="201 Created">
+          <pre class="code-body"><code>{
+  "status": "pending",
+  "consent_token": "a1b2c3d4e5f67890",
+  "transaction_type": "wire_transfer",
+  "expires_at": "2026-12-03T14:35:00Z",
+  "ttl_seconds": 300,
+  "message": "Consent request sent to citizen. Awaiting approval."
+}</code></pre>
+        </div>
+        <div class="code-card" data-request data-title="4 · Fetch the approved details">
+          <pre class="code-body"><code>curl "https://sandbox.bonid.ht/api/v1/identity/BZ-1970-M-ND-P2334-0B6?consent_token=CONSENT_TOKEN" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY"</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>// Shortened: only the scopes the citizen approved come back
+{
+  "status": "success",
+  "bonid": "BZ-1970-M-ND-P2334-0B6",
+  "verified": true,
+  "identity": {
+    "first_name": "Jean",
+    "last_name": "Louis",
+    "full_name": "Jean Louis",
+    "dob": "1990-05-21",
+    "sex": "M",
+    "nationality": "Haitian",
+    "address": {
+      "street_address": "Rue Chavannes, Saint-Martin",
+      "commune": "Delmas",
+      "department": "Ouest",
+      "country": "Haiti"
+    }
+  }
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
 
-    <details>
-      <summary>Verify Ballot — "Vòt ou konte" (Public)</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code># No authentication needed — anyone can verify
-curl -X GET \
-  https://api.bonid.ht/api/v1/election/2026-presidential-round1/verify/a8f3b2c1d4e5f607...
+    <!-- ─────────────── SIGN IN WITH BONID BUTTON ─────────────── -->
+    <section class="doc" id="signin-button">
+      <div class="doc-prose">
+        <h2><i class="ri-login-box-line"></i> Sign in with BonID button</h2>
+        <p class="lead">Use the official button to start the OAuth sign-in. Keeping it the same everywhere lets citizens recognise BonID at a glance, the way they recognise Apple or Google. Pick the options below; the code on the right follows.</p>
+        <div class="meta-row">
+          <span class="chip green"><i class="ri-coins-line"></i> Free, never uses credits</span>
+        </div>
 
-# Response: { "verified": true, "message": "Vòt ou konte", "position": 4523 }</code></pre>
-    </details>
+        <div class="playground" id="btn-playground">
+          <div class="pg-stage" id="pg-stage">
+            <div class="pg-frame" id="pg-frame"></div>
+          </div>
+          <p class="pg-hint" id="pg-hint" hidden><i class="ri-information-line"></i> On a blue background, use the <strong>Light</strong> theme so the button stands out.</p>
+          <div class="pg-controls">
+            <div class="pg-row"><span>Theme</span>
+              <div class="seg" data-pg="theme">
+                <button type="button" data-value="blue" class="is-active">Brand blue</button>
+                <button type="button" data-value="light">Light</button>
+              </div>
+            </div>
+            <div class="pg-row"><span>Wording</span>
+              <div class="seg" data-pg="verb">
+                <button type="button" data-value="signin" class="is-active">Sign in</button>
+                <button type="button" data-value="continue">Continue</button>
+              </div>
+            </div>
+            <div class="pg-row"><span>Language</span>
+              <div class="seg" data-pg="lang">
+                <button type="button" data-value="en" class="is-active">English</button>
+                <button type="button" data-value="fr">Français</button>
+                <button type="button" data-value="ht">Kreyòl</button>
+              </div>
+            </div>
+            <div class="pg-row"><span>Options</span>
+              <label class="pg-check"><input type="checkbox" data-pg="block"> Full width</label>
+              <label class="pg-check"><input type="checkbox" data-pg="trust"> Trust line</label>
+              <label class="pg-check"><input type="checkbox" data-pg="bluebg"> Preview on blue</label>
+            </div>
+          </div>
+        </div>
 
-    <details>
-      <summary>Register Consulate Kiosk (Election)</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X POST \
+        <p class="small" style="margin-top:14px;">Point the link at <code>/oauth/authorize</code> with your client ID, your registered redirect URI and a fresh <code>state</code> for every sign-in. Signed-in partners get this snippet with their own client ID already filled in, in the partner portal under <em>API keys</em>.</p>
+
+        <h3>Rules</h3>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Rule</th><th>Use</th></tr></thead>
+            <tbody>
+              <tr><td>Wording</td><td><strong>Sign in with BonID</strong> or <strong>Continue with BonID</strong>. Never "Login via BonID" or "Verify ID". The words before BonID are medium weight; <strong>BonID</strong> itself is bold.</td></tr>
+              <tr><td>French</td><td>Connecter avec BonID · Continuer avec BonID</td></tr>
+              <tr><td>Kreyòl</td><td>Konekte ak BonID · Kontinye ak BonID</td></tr>
+              <tr><td>Size</td><td>48px tall (44px at the least on compact forms), at least 220px wide, or full width inside a login card.</td></tr>
+              <tr><td>Space</td><td>At least 12px above and below, between the button and other buttons or an "or" divider.</td></tr>
+              <tr><td>Shape &amp; colour</td><td>Keep the pill shape (fully rounded ends), the colours and the round fingerprint mark as given. Don't stretch the mark, recolour the button or add a shadow.</td></tr>
+              <tr><td>Trust line (optional)</td><td>On sign-up or KYC screens you may add, right below the button: <em>Verified identity. Shared with consent.</em> French: <em>Identité vérifiée. Partagée avec accord.</em> Kreyòl: <em>Idantite verifye. Pataje ak akò ou.</em> (12px, <code>#525D70</code>, one line).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card">
+          <div class="code-head">
+            <span class="code-title">HTML + CSS · paste into your login page</span>
+            <button class="copy-btn" type="button"><i class="ri-file-copy-line"></i> Copy</button>
+          </div>
+          <pre class="code-body" style="max-height:none;"><code id="pg-snippet"></code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── QR ─────────────── -->
+    <section class="doc" id="qr">
+      <div class="doc-prose">
+        <h2><i class="ri-qr-scan-2-line"></i> Scan a QR code</h2>
+        <p class="lead">Every BonID carries a signed QR code. Scan it with your app, send what you read to BonID, and get back whether it's genuine and which BonID it belongs to. Need the name or photo too? Follow up with <a href="#consent">Ask for consent</a>.</p>
+        <div class="meta-row">
+          <span class="chip"><i class="ri-key-2-line"></i> API key</span>
+          <span class="chip grey"><i class="ri-coins-line"></i> Standard · $0.10</span>
+        </div>
+        <h3>Body</h3>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Field</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>qr_data</code></td><td><strong>Required.</strong> The exact text your scanner read from the QR code.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Endpoints</h3>
+        <ul class="endpoints">
+          <li><a href="#reference" data-op="Partners/scanQrCode"><span class="method post">POST</span><span class="path">/qr_scan</span><span class="desc">Verify a scanned QR</span></a></li>
+        </ul>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request>
+          <pre class="code-body"><code>curl -X POST "https://sandbox.bonid.ht/api/v1/qr_scan" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -H "X-BonID-Kiosk-Secret: CONSULATE_SECRET" \
   -d '{
-    "consulate_id": "HT-CONS-MIAMI",
-    "station_id": "KIOSK-01",
-    "latitude": 25.7617,
-    "longitude": -80.1918
-  }' \
-  https://api.bonid.ht/api/v1/election/2026-presidential-round1/kiosk/register</code></pre>
-    </details>
+    "qr_data": "CONTENTS_OF_THE_QR_CODE"
+  }'</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>{
+  "status": "verified",
+  "bonid": "BZ-1970-M-ND-P2334-0B6",
+  "version": 2
+}</code></pre>
+        </div>
+        <div class="code-card" data-response="401 Unauthorized · forged or altered QR">
+          <pre class="code-body"><code>{
+  "status": "invalid",
+  "message": "QR verification failed: invalid_signature",
+  "version": 2
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
 
-    <details>
-      <summary>Scan Voter BonID at Kiosk (Election)</summary>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -X POST \
+    <!-- ─────────────── WEBHOOKS ─────────────── -->
+    <section class="doc" id="webhooks">
+      <div class="doc-prose">
+        <h2><i class="ri-link"></i> Webhooks</h2>
+        <p class="lead">BonID tells your server when something changes, so you don't have to keep asking. Every notification is a signed <code>POST</code>. Check the signature before trusting it.</p>
+
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Sent to</th><th>When</th><th>Events</th></tr></thead>
+            <tbody>
+              <tr><td>The <code>callback_url</code> on a consent request</td><td>The citizen approves, declines or lets it expire</td><td><code>transaction_consent.approved</code>, <code>.denied</code>, <code>.expired</code></td></tr>
+              <tr><td>The webhook URL on your partner account</td><td>A citizen's consent or BonID changes</td><td><code>consent.approved</code>, <code>consent.revoked</code>, <code>consent.restored</code>, <code>bonid.changed</code>, <code>bonid.suspended</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Headers on every notification</h3>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Header</th><th>What it is</th></tr></thead>
+            <tbody>
+              <tr><td><code>X-BonID-Event</code></td><td>What happened, e.g. <code>transaction_consent.approved</code></td></tr>
+              <tr><td><code>X-BonID-Signature</code></td><td>HMAC-SHA256 of the raw request body, using your webhook secret (hex)</td></tr>
+              <tr><td><code>X-BonID-Timestamp</code></td><td>When it was sent (Unix seconds)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Consent decision fields</h3>
+        <p class="small"><code>transaction_consent.*</code> notifications include <code>verification_method</code> (<code>"biometric"</code>, <code>"otp"</code> or <code>null</code>). When it is <code>"biometric"</code>, a <code>biometric_verification</code> block carries the liveness and face-match scores (0 to 100).</p>
+
+        <div class="note warn">
+          <i class="ri-delete-bin-6-line"></i>
+          <p>When you receive <code>consent.revoked</code>, you must delete or anonymize that citizen's data within 30 days. The payload includes the deadline.</p>
+        </div>
+
+        <div class="note">
+          <i class="ri-refresh-line"></i>
+          <p>Reply with any <code>2xx</code> status quickly. If your server fails, BonID tries again a few times with growing delays. Don't have your webhook secret? Email <a href="mailto:support@verifyem.ht">support@verifyem.ht</a>.</p>
+        </div>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-multi data-title="Check the signature">
+          <div class="lang-pane" data-lang="node"><pre class="code-body"><code>const crypto = require("crypto");
+
+// rawBody must be the exact bytes BonID sent (not re-serialized JSON)
+function isFromBonID(rawBody, signature) {
+  const expected = crypto
+    .createHmac("sha256", process.env.BONID_WEBHOOK_SECRET)
+    .update(rawBody)
+    .digest("hex");
+  return signature?.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+}</code></pre></div>
+          <div class="lang-pane" data-lang="ruby"><pre class="code-body"><code>expected = OpenSSL::HMAC.hexdigest(
+  "SHA256", ENV.fetch("BONID_WEBHOOK_SECRET"), request.raw_post
+)
+signature = request.headers["X-BonID-Signature"].to_s
+
+head :unauthorized unless ActiveSupport::SecurityUtils.secure_compare(expected, signature)</code></pre></div>
+          <div class="lang-pane" data-lang="python"><pre class="code-body"><code>import hashlib, hmac, os
+
+def is_from_bonid(raw_body: bytes, signature: str) -> bool:
+    expected = hmac.new(
+        os.environ["BONID_WEBHOOK_SECRET"].encode(), raw_body, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature or "")</code></pre></div>
+        </div>
+        <div class="code-card" data-response="POST · transaction_consent.approved">
+          <pre class="code-body"><code>// X-BonID-Event: transaction_consent.approved
+// X-BonID-Signature: 9f2c4e…  X-BonID-Timestamp: 1764772260
+{
+  "consent_token": "a1b2c3d4e5f67890",
+  "bonid": "BZ-1970-M-ND-P2334-0B6",
+  "transaction_type": "wire_transfer",
+  "status": "approved",
+  "reference_id": null,
+  "amount": "5000.0",
+  "currency": "HTG",
+  "signature": "…",
+  "verification_method": "biometric",
+  "decided_at": "2026-12-03T14:31:00Z",
+  "expires_at": "2026-12-03T14:35:00Z",
+  "timestamp": "2026-12-03T14:31:00Z",
+  "biometric_verification": {
+    "liveness_passed": true,
+    "liveness_confidence": 98.4,
+    "face_matched": true,
+    "face_similarity": 96.2,
+    "compared_against": "bonid_selfie",
+    "threshold": 80.0,
+    "verified_at": "2026-12-03T14:31:00Z"
+  }
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── LAW ENFORCEMENT ─────────────── -->
+    <section class="doc" id="law">
+      <div class="doc-prose">
+        <h2><i class="ri-police-badge-line"></i> Background checks</h2>
+        <p class="lead">Authorized partners, such as the police and embassies, can check whether a person has a criminal record or active warrants, and pull incident reports.</p>
+        <div class="meta-row">
+          <span class="chip"><i class="ri-key-2-line"></i> API key + access token</span>
+          <span class="chip amber"><i class="ri-shield-user-line"></i> Approval required</span>
+          <span class="chip grey"><i class="ri-coins-line"></i> Premium · $0.85</span>
+        </div>
+
+        <div class="note warn">
+          <i class="ri-lock-2-line"></i>
+          <p>These endpoints need <strong>both</strong> your API key and an access token with the right permission (<code>crime:status</code>, <code>crime:reports</code> or <code>crime:certificate</code>). How much detail you see depends on your access level. Crime status checks are limited to 50 requests per 15 minutes.</p>
+        </div>
+
+        <h3>Endpoints</h3>
+        <ul class="endpoints">
+          <li><a href="#reference" data-op="Crime & Incident Reports/getCrimeStatus"><span class="method">GET</span><span class="path">/crime_status/{bonid}</span><span class="desc">Record &amp; warrant check</span></a></li>
+          <li><a href="#reference" data-op="Crime & Incident Reports/searchIncidentReports"><span class="method">GET</span><span class="path">/incident_reports</span><span class="desc">Search incident reports</span></a></li>
+          <li><a href="#reference" data-op="Crime & Incident Reports/getIncidentCertificate"><span class="method">GET</span><span class="path">/incident_reports/{id}/certificate</span><span class="desc">Signed report certificate</span></a></li>
+          <li><a href="#reference" data-op="Crime & Incident Reports/getOfficerComplaintSummary"><span class="method">GET</span><span class="path">/officers/{badge_id}/complaints/summary</span><span class="desc">Officer complaint summary</span></a></li>
+        </ul>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request>
+          <pre class="code-body"><code>curl "https://sandbox.bonid.ht/api/v1/crime_status/BZ-1970-M-ND-P2334-0B6" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>{
+  "status": "success",
+  "bonid": "BZ-1970-M-ND-P2334-0B6",
+  "crime_status": {
+    "has_record": true,
+    "involvement_type": "suspect",
+    "severity_level": "medium",
+    "total_incidents": 3,
+    "active_incidents": 1,
+    "breakdown_by_role": { "suspect": 2, "victim": 1, "witness": 0 }
+  },
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── CERTIFICATES ─────────────── -->
+    <section class="doc" id="certificates">
+      <div class="doc-prose">
+        <h2><i class="ri-file-shield-2-line"></i> Check a certificate</h2>
+        <p class="lead">Someone handed you a BonID certificate, such as a police report? Confirm its signature is genuine. No account needed.</p>
+        <div class="meta-row">
+          <span class="chip green"><i class="ri-earth-line"></i> Public, no key</span>
+          <span class="chip green"><i class="ri-coins-line"></i> Free</span>
+        </div>
+
+        <p class="small">Working offline? Download the public key once and check signatures yourself.</p>
+
+        <h3>Endpoints</h3>
+        <ul class="endpoints">
+          <li><a href="#reference" data-op="Crime & Incident Reports/verifyCertificate"><span class="method post">POST</span><span class="path">/certificates/verify</span><span class="desc">Check a signature</span></a></li>
+          <li><a href="#reference" data-op="Crime & Incident Reports/getCertificatePublicKey"><span class="method">GET</span><span class="path">/certificates/public_key</span><span class="desc">Public key for offline checks</span></a></li>
+          <li><a href="#reference" data-op="Public/publicBonidLookup"><span class="method">GET</span><span class="path">/public/bonid_lookup</span><span class="desc">Public BonID lookup</span></a></li>
+        </ul>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request>
+          <pre class="code-body"><code>curl -X POST "https://sandbox.bonid.ht/api/v1/certificates/verify" \
   -H "Content-Type: application/json" \
-  -H "X-BonID-Kiosk-Token: KIOSK_SESSION_TOKEN" \
-  -d '{"bonid": "VP-1970-M-US-P2334-4EC"}' \
-  https://api.bonid.ht/api/v1/election/2026-presidential-round1/kiosk/scan
+  -d '{
+    "certificate_id": "A3F8B2C1",
+    "report_id": "PNH-DDO-20260512-NB17",
+    "algorithm": "RSASSA-PSS",
+    "issued_at": "2026-05-12T10:30:00Z",
+    "signature_value": "BASE64_SIGNATURE"
+  }'</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>{
+  "valid": true,
+  "algorithm": "RSASSA-PSS",
+  "certificate_id": "A3F8B2C1",
+  "report_found": true,
+  "verified_at": "2026-12-03T14:30:00Z",
+  "message": "Certificate signature is valid.",
+  "issuer": "Police Nationale d'Haiti (PNH)"
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
 
-# Response: { "status": "eligible", "voter_token": "...", "display": { "title": "Elektè Elijib" } }</code></pre>
-    </details>
-  </div>
-</div>
+    <!-- ─────────────── ELECTIONS ─────────────── -->
+    <section class="doc" id="elections">
+      <div class="doc-prose">
+        <h2><i class="ri-checkbox-circle-line"></i> Elections (BonVote)</h2>
+        <p class="lead">Anyone can confirm that a ballot receipt was counted, with no login. That is the only election endpoint open to partners.</p>
+        <div class="meta-row">
+          <span class="chip green"><i class="ri-earth-line"></i> Receipt check is public</span>
+          <span class="chip green"><i class="ri-coins-line"></i> Free</span>
+        </div>
 
-<div class="bonid-footer">
-  Powered by <a href="https://bonid.ht" target="_blank">BonID</a> &mdash; Haiti's National Digital Identity Platform
+        <h3>Endpoints</h3>
+        <ul class="endpoints">
+          <li><a href="#reference" data-op="Election/verifyBallot"><span class="method">GET</span><span class="path">/election/{election_id}/verify/{hash}</span><span class="desc">Check a receipt (public)</span></a></li>
+        </ul>
+
+        <details class="more">
+          <summary>Restricted endpoints (not part of a partner integration)</summary>
+          <p class="small" style="margin-top:10px;">These only answer callers that prove who they are with signed headers or a kiosk credential. Your API key can't call them, so there's no need to build against them.</p>
+          <ul class="endpoints endpoints--restricted">
+            <li><a href="#reference" data-op="Election/checkEligibility"><span class="method">GET</span><span class="path">/election/{election_id}/eligibility</span><span class="badge-restricted"><i class="ri-smartphone-line"></i> Official BonID app only</span></a></li>
+            <li><a href="#reference" data-op="Election Kiosk/registerKiosk"><span class="method post">POST</span><span class="path">/election/{election_id}/kiosk/register</span><span class="badge-restricted"><i class="ri-government-line"></i> CEP consulate kiosks only</span></a></li>
+            <li><a href="#reference" data-op="Election Kiosk/kioskScan"><span class="method post">POST</span><span class="path">/election/{election_id}/kiosk/scan</span><span class="badge-restricted"><i class="ri-government-line"></i> CEP consulate kiosks only</span></a></li>
+          </ul>
+        </details>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request>
+          <pre class="code-body"><code>curl "https://sandbox.bonid.ht/api/v1/election/2026-presidential-round1/verify/RECEIPT_HASH"</code></pre>
+        </div>
+        <div class="code-card" data-response="200 OK">
+          <pre class="code-body"><code>{
+  "verified": true,
+  "message": "Vòt ou konte",
+  "election_id": "2026-presidential-round1",
+  "timestamp": "2026-12-03T14:30:00Z",
+  "position": 4523
+}</code></pre>
+        </div>
+        <div class="code-card" data-response="404 Not Found">
+          <pre class="code-body"><code>{
+  "verified": false,
+  "message": "Nou pa jwenn vòt sa a nan rejis la",
+  "election_id": "2026-presidential-round1",
+  "timestamp": null,
+  "position": null
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── AUTH ─────────────── -->
+    <section class="doc" id="auth">
+      <div class="doc-prose">
+        <h2><i class="ri-key-2-line"></i> Authentication</h2>
+        <p class="lead">Most requests only need your API key. Sensitive data, like background checks, also needs an access token.</p>
+
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>What</th><th>Header</th><th>When you need it</th></tr></thead>
+            <tbody>
+              <tr><td><strong>API key</strong></td><td><code>X-Partner-Api-Key: YOUR_API_KEY</code></td><td>Every partner request</td></tr>
+              <tr><td><strong>Access token</strong></td><td><code>Authorization: Bearer YOUR_ACCESS_TOKEN</code></td><td>Background checks and incident reports (together with the API key), and OAuth sign-in</td></tr>
+              <tr><td><strong>Nothing</strong></td><td>none</td><td>Public checks: certificates, ballot receipts, public keys</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Permissions (scopes)</h3>
+        <p class="small">Access tokens carry permissions. If one is missing, you get a <code>403</code> that names the permission you need.</p>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Scope</th><th>Lets you</th></tr></thead>
+            <tbody>
+              <tr><td><code>identity:verify</code></td><td>Check identity status and details</td></tr>
+              <tr><td><code>crime:status</code></td><td>Run background checks</td></tr>
+              <tr><td><code>crime:reports</code></td><td>Search incident reports</td></tr>
+              <tr><td><code>crime:certificate</code></td><td>Download signed report certificates</td></tr>
+              <tr><td><code>officer:complaints</code></td><td>Read officer complaint summaries</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note warn">
+          <i class="ri-eye-off-line"></i>
+          <p>Keep your API key and secrets on your server. Never put them in a mobile app or website code that users can download. The Node, Ruby and Python examples read them from environment variables (<code>BONID_API_KEY</code>, <code>BONID_ACCESS_TOKEN</code>).</p>
+        </div>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-request data-title="API key + access token">
+          <pre class="code-body"><code>curl "https://sandbox.bonid.ht/api/v1/crime_status/BZ-1970-M-ND-P2334-0B6" \
+  -H "X-Partner-Api-Key: YOUR_API_KEY" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"</code></pre>
+        </div>
+        <div class="code-card" data-response="403 Forbidden · insufficient scope">
+          <pre class="code-body"><code>{
+  "status": "forbidden",
+  "error": "Forbidden: insufficient scope",
+  "required_scope": "crime:status",
+  "scopes": ["identity:verify"],
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── ENVIRONMENTS ─────────────── -->
+    <section class="doc" id="environments">
+      <div class="doc-prose">
+        <h2><i class="ri-server-line"></i> Environments</h2>
+        <p class="lead">Build and test in the sandbox, then switch the base URL to go live. The environment picker at the top puts the right base URL into every example on this page.</p>
+        <div class="table-wrap">
+          <table class="simple">
+            <thead><tr><th>Environment</th><th>Base URL</th><th>Use it for</th></tr></thead>
+            <tbody id="env-table">
+              <tr><td><strong>Sandbox</strong></td><td><code>https://sandbox.bonid.ht/api/v1</code></td><td>Development and testing</td></tr>
+              <tr><td><strong>Production</strong></td><td><code>https://api.bonid.ht/api/v1</code></td><td>Real citizens and real data</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small" style="margin-top:14px;">Plain HTTPS with JSON, so it works from any language: Rails, Node, Go, Python, PHP and more. Each environment has its own API key.</p>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card">
+          <div class="code-head"><span class="code-title">Base URL · selected environment</span><button class="copy-btn" type="button"><i class="ri-file-copy-line"></i> Copy</button></div>
+          <pre class="code-body"><code class="base-url">https://sandbox.bonid.ht/api/v1</code></pre>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── ERRORS ─────────────── -->
+    <section class="doc" id="errors">
+      <div class="doc-prose">
+        <h2><i class="ri-error-warning-line"></i> Errors &amp; limits</h2>
+        <p class="lead">Errors come back as JSON with an <code>error</code> message you can log or show. Many also carry a machine-readable <code>reason</code>. Open a status to copy a sample body for your tests.</p>
+
+        <div class="errors">
+          <details class="err">
+            <summary><span class="status-pill pauth">401</span><span class="err-what"><strong>Missing or wrong API key or token</strong><span>Check the headers and that the key is for this environment.</span></span><i class="ri-arrow-down-s-line err-chev"></i></summary>
+            <div class="code-card" data-fixtures>
+              <div class="fixture"><pre class="code-body"><code>{
+  "status": "unauthorized",
+  "error": "Missing credentials",
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre></div>
+            </div>
+          </details>
+
+          <details class="err">
+            <summary><span class="status-pill pauth">403</span><span class="err-what"><strong>Not allowed</strong><span>Read <code>reason</code> or the list of what you're allowed (<code>required_scope</code>, <code>allowed_types</code>, <code>allowed_scopes</code>).</span></span><i class="ri-arrow-down-s-line err-chev"></i></summary>
+            <div class="code-card" data-fixtures>
+              <div class="fixture"><div class="fixture-label">bonid_not_verified · the citizen's identity has expired or been suspended</div><pre class="code-body"><code>{
+  "status": "forbidden",
+  "error": "This BonID is not currently verified",
+  "reason": "bonid_not_verified",
+  "hint": "The citizen's identity must be approved and unexpired before they can approve transactions. Ask them to renew or complete verification in BonID.",
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre></div>
+              <div class="fixture"><div class="fixture-label">face_check_required · approving this consent needs the face check</div><pre class="code-body"><code>{
+  "error": "This request can only be approved with a face check.",
+  "reason": "face_check_required"
+}</code></pre></div>
+              <div class="fixture"><div class="fixture-label">insufficient scope · your access token lacks a permission</div><pre class="code-body"><code>{
+  "status": "forbidden",
+  "error": "Forbidden: insufficient scope",
+  "required_scope": "crime:status",
+  "scopes": ["identity:verify"],
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre></div>
+              <div class="fixture"><div class="fixture-label">sector · you asked for a detail your sector can't request</div><pre class="code-body"><code>{
+  "status": "forbidden",
+  "error": "Partner not authorized to request: health",
+  "allowed_scopes": ["profile", "address", "email", "phone", "identity:verify"],
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre></div>
+            </div>
+          </details>
+
+          <details class="err">
+            <summary><span class="status-pill p4xx">404</span><span class="err-what"><strong>BonID or record not found</strong><span>Check the ID for typos.</span></span><i class="ri-arrow-down-s-line err-chev"></i></summary>
+            <div class="code-card" data-fixtures>
+              <div class="fixture"><pre class="code-body"><code>{
+  "error": "Citizen not found"
+}</code></pre></div>
+            </div>
+          </details>
+
+          <details class="err">
+            <summary><span class="status-pill p4xx">422</span><span class="err-what"><strong>Something in the request is missing or invalid</strong><span>Read the <code>error</code> message; most list the accepted values.</span></span><i class="ri-arrow-down-s-line err-chev"></i></summary>
+            <div class="code-card" data-fixtures>
+              <div class="fixture"><pre class="code-body"><code>{
+  "error": "Unknown scopes: passport",
+  "valid_scopes": ["profile", "address", "email", "phone", "identity:verify", "identity:details", "civil", "health", "physical", "tax", "emergency_contacts", "social"],
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre></div>
+            </div>
+          </details>
+
+          <details class="err">
+            <summary><span class="status-pill p4xx">429</span><span class="err-what"><strong>Too many requests</strong><span>Wait for the <code>Retry-After</code> seconds, then retry.</span></span><i class="ri-arrow-down-s-line err-chev"></i></summary>
+            <div class="code-card" data-fixtures>
+              <div class="fixture"><pre class="code-body"><code>// Retry-After: 60   X-RateLimit-Remaining: 0
+{
+  "status": "too_many_requests",
+  "error": "Rate limit exceeded",
+  "message": "Ou depase limit API a (1000/min). Rechaje kredi ou pou plis kapasite.",
+  "limit": 1000,
+  "reset_at": "2026-12-03T14:31:00Z",
+  "top_up_url": "/partner_portal/credits",
+  "timestamp": "2026-12-03T14:30:00Z"
+}</code></pre></div>
+            </div>
+          </details>
+        </div>
+
+        <div class="note">
+          <i class="ri-speed-up-line"></i>
+          <p>Each API key can make up to 1,000 requests per minute. Some sensitive endpoints have lower limits, shown on each endpoint in the reference.</p>
+        </div>
+      </div>
+      <aside class="doc-code"><div class="doc-code-inner">
+        <div class="code-card" data-multi data-title="Handle errors">
+          <div class="lang-pane" data-lang="node"><pre class="code-body"><code>const res = await fetch(url, { headers });
+const body = await res.json();
+
+if (!res.ok) {
+  switch (body.reason) {
+    case "bonid_not_verified":  // ask the citizen to renew in BonID
+    case "face_check_required": // they must approve with the face check
+      break;
+  }
+  if (res.status === 429) {
+    const wait = Number(res.headers.get("Retry-After") || 60);
+    // retry after `wait` seconds
+  }
+  throw new Error(body.error);
+}</code></pre></div>
+          <div class="lang-pane" data-lang="ruby"><pre class="code-body"><code>body = JSON.parse(res.body)
+
+unless res.is_a?(Net::HTTPSuccess)
+  case body["reason"]
+  when "bonid_not_verified"  then # ask the citizen to renew in BonID
+  when "face_check_required" then # they must approve with the face check
+  end
+  if res.code == "429"
+    wait = (res["Retry-After"] || 60).to_i # retry after wait seconds
+  end
+  raise body["error"]
+end</code></pre></div>
+          <div class="lang-pane" data-lang="python"><pre class="code-body"><code>body = res.json()
+
+if not res.ok:
+    if body.get("reason") == "bonid_not_verified":
+        pass  # ask the citizen to renew in BonID
+    elif body.get("reason") == "face_check_required":
+        pass  # they must approve with the face check
+    if res.status_code == 429:
+        wait = int(res.headers.get("Retry-After", 60))  # retry after wait seconds
+    raise RuntimeError(body.get("error"))</code></pre></div>
+        </div>
+      </div></aside>
+    </section>
+
+    <!-- ─────────────── REFERENCE ─────────────── -->
+    <section class="doc doc--wide" id="reference">
+      <div class="doc-prose">
+        <h2><i class="ri-book-open-line"></i> All endpoints</h2>
+        <p class="lead">The full reference. Click <em>Authorize</em> to enter your API key, open any endpoint, and use <em>Try it out</em> to send a real request to the environment selected at the top.</p>
+        <div class="tryit-note" id="tryit-note"><i class="ri-information-line"></i><span></span></div>
+        <div id="swagger-ui"></div>
+      </div>
+    </section>
+
+    <footer class="bonid-footer">
+      Questions? <a href="mailto:support@verifyem.ht">support@verifyem.ht</a> · Powered by <a href="https://bonid.ht" target="_blank" rel="noopener">BonID</a>
+    </footer>
+  </main>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
 
 <script>
-  function copyCode(btn) {
-    const code = btn.nextElementSibling.textContent;
-    navigator.clipboard.writeText(code);
-    btn.textContent = 'Copied!';
-    setTimeout(() => btn.textContent = 'Copy', 1500);
+(function () {
+  var SPEC_URL = './openapi.json';
+  // Every request example is written against the sandbox; the picker swaps it.
+  var SAMPLE_BASE = 'https://sandbox.bonid.ht/api/v1';
+  var ENVS = [
+    { key: 'sandbox',    name: 'Sandbox',    url: 'https://sandbox.bonid.ht/api/v1' },
+    { key: 'production', name: 'Production', url: 'https://api.bonid.ht/api/v1' }
+  ];
+  var host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1') {
+    ENVS.unshift({ key: 'local', name: 'Local', url: window.location.origin + '/api/v1' });
   }
 
-  window.onload = () => {
-    const specUrl = './openapi.json';
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-    const envs = [
-      { name: 'Local', url: 'http://localhost:3100/api/v1', badge: '#e67e22' },
-      { name: 'Sandbox', url: 'https://sandbox.bonid.ht/api/v1', badge: '#198754' },
-      { name: 'Production', url: 'https://api.bonid.ht/api/v1', badge: '#00209F' }
-    ];
+  var env = ENVS.find(function (e) { return e.key === load('bonid-docs-env'); }) || ENVS[0];
 
-    // Auto-detect environment
-    let envIdx = 2; // production default
-    const host = window.location.hostname;
-    if (host === 'localhost' || host === '127.0.0.1') {
-      envIdx = 0;
-    } else if (host.includes('sandbox') || host.includes('ngrok')) {
-      envIdx = 1;
-    }
+  // ── Light highlighting: comments, JSON keys, strings ──
+  function highlight(text) {
+    return text.split('\n').map(function (line) {
+      var t = line.trim();
+      if (t.indexOf('//') === 0 || (t.charAt(0) === '#' && t.charAt(1) !== '{')) {
+        return '<span class="tok-c">' + esc(line) + '</span>';
+      }
+      var out = '', last = 0, re = /"(?:[^"\\\n]|\\.)*"(\s*:)?/g, m;
+      while ((m = re.exec(line))) {
+        out += esc(line.slice(last, m.index));
+        out += '<span class="' + (m[1] ? 'tok-key' : 'tok-str') + '">' + esc(m[0].slice(0, m[0].length - (m[1] || '').length)) + '</span>' + (m[1] ? esc(m[1]) : '');
+        last = re.lastIndex;
+      }
+      return out + esc(line.slice(last));
+    }).join('\n');
+  }
+  function paint(codeEl, text) { codeEl.innerHTML = highlight(text); }
 
-    const badge = document.getElementById('env-badge');
-    const toggleBtn = document.getElementById('env-toggle');
+  // ── Request examples: parsed once from their cURL, rendered in 4 languages ──
+  var LANGS = [
+    { key: 'curl', label: 'cURL' }, { key: 'node', label: 'Node.js' },
+    { key: 'ruby', label: 'Ruby' }, { key: 'python', label: 'Python' }
+  ];
+  var lang = load('bonid-docs-lang');
+  if (!LANGS.some(function (l) { return l.key === lang; })) lang = 'curl';
 
-    function updateBadge() {
-      const env = envs[envIdx];
-      badge.textContent = env.name;
-      badge.style.background = 'var(--white)';
-      badge.style.color = env.badge;
-    }
+  function parseCurl(src) {
+    var flat = src.replace(/\\\n\s*/g, ' ');
+    var method = (flat.match(/-X\s+(\w+)/) || [, 'GET'])[1];
+    var url = (flat.match(/"(https?:\/\/[^"]+)"/) || [, ''])[1];
+    var headers = [], re = /-H\s+"([^:]+):\s*([^"]*)"/g, m;
+    while ((m = re.exec(flat))) headers.push([m[1], m[2]]);
+    var bodyMatch = src.match(/-d\s+'([\s\S]*)'/);
+    return {
+      method: method,
+      path: url.indexOf(SAMPLE_BASE) === 0 ? url.slice(SAMPLE_BASE.length) : url,
+      headers: headers,
+      body: bodyMatch ? JSON.parse(bodyMatch[1]) : null
+    };
+  }
 
-    function loadSwagger() {
-      const env = envs[envIdx];
-      document.getElementById('swagger-ui').innerHTML = '';
-
-      SwaggerUIBundle({
-        url: specUrl,
-        dom_id: '#swagger-ui',
-        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
-        layout: 'BaseLayout',
-        docExpansion: 'list',
-        defaultModelsExpandDepth: 2,
-        tryItOutEnabled: true,
-        persistAuthorization: true,
-        filter: true,
-        displayRequestDuration: true,
-        requestInterceptor: (req) => {
-          // Rewrite server URL to current environment
-          if (req.url && req.url.includes('/api/v1/')) {
-            const path = req.url.split('/api/v1/').pop();
-            req.url = env.url + '/' + path;
-          }
-          return req;
-        }
-      });
-    }
-
-    toggleBtn.addEventListener('click', () => {
-      envIdx = (envIdx + 1) % envs.length;
-      updateBadge();
-      loadSwagger();
+  var IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+  function lit(v, lng, depth) {
+    var unit = lng === 'python' ? '    ' : '  ';
+    var pad = function (n) { return new Array(n + 1).join(unit); };
+    if (v === null) return lng === 'ruby' ? 'nil' : lng === 'python' ? 'None' : 'null';
+    if (typeof v === 'boolean') return lng === 'python' ? (v ? 'True' : 'False') : String(v);
+    if (typeof v === 'number') return String(v);
+    if (typeof v === 'string') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(function (x) { return lit(x, lng, depth); }).join(', ') + ']';
+    var keys = Object.keys(v);
+    var rows = keys.map(function (k, i) {
+      var key = (lng === 'python' || lng === 'json') ? JSON.stringify(k) + ':'
+              : IDENT.test(k) ? k + ':'
+              : JSON.stringify(k) + (lng === 'ruby' ? ' =>' : ':');
+      // JSON has no trailing comma; JS, Ruby and Python allow it
+      var comma = (lng === 'json' && i === keys.length - 1) ? '' : ',';
+      return pad(depth + 1) + key + ' ' + lit(v[k], lng, depth + 1) + comma;
     });
+    return '{\n' + rows.join('\n') + '\n' + pad(depth) + '}';
+  }
 
-    updateBadge();
-    loadSwagger();
+  // Placeholder header values → environment variables in server code
+  function headerValue(value, lng) {
+    var envVar = value === 'YOUR_API_KEY' ? 'BONID_API_KEY'
+               : value === 'Bearer YOUR_ACCESS_TOKEN' ? 'BONID_ACCESS_TOKEN' : null;
+    var bearer = value.indexOf('Bearer ') === 0;
+    if (!envVar) return JSON.stringify(value);
+    if (lng === 'node') return bearer ? '`Bearer ${process.env.' + envVar + '}`' : 'process.env.' + envVar;
+    if (lng === 'ruby') return bearer ? '"Bearer #{ENV.fetch("' + envVar + '")}"' : 'ENV.fetch("' + envVar + '")';
+    return bearer ? 'f"Bearer {os.environ[\'' + envVar + '\']}"' : 'os.environ["' + envVar + '"]';
+  }
+
+  function render(req, lng) {
+    var url = env.url + req.path;
+    var post = req.method !== 'GET';
+    var hs = req.headers;
+    if (lng === 'curl') {
+      var lines = ['curl ' + (post ? '-X ' + req.method + ' ' : '') + '"' + url + '"'];
+      hs.forEach(function (h) { lines.push('  -H "' + h[0] + ': ' + h[1] + '"'); });
+      if (req.body) lines.push("  -d '" + lit(req.body, 'json', 1) + "'");
+      return lines.join(' \\\n');
+    }
+    if (lng === 'node') {
+      var opts = [];
+      if (post) opts.push('  method: "' + req.method + '",');
+      if (hs.length) {
+        opts.push('  headers: {');
+        hs.forEach(function (h) { opts.push('    "' + h[0] + '": ' + headerValue(h[1], 'node') + ','); });
+        opts.push('  },');
+      }
+      if (req.body) opts.push('  body: JSON.stringify(' + lit(req.body, 'node', 1) + '),');
+      return 'const res = await fetch("' + url + '"' + (opts.length ? ', {\n' + opts.join('\n') + '\n}' : '') + ');\n' +
+             'const data = await res.json();';
+    }
+    if (lng === 'ruby') {
+      var r = ['require "net/http"', 'require "json"', '', 'uri = URI("' + url + '")',
+               'req = Net::HTTP::' + req.method.charAt(0) + req.method.slice(1).toLowerCase() + '.new(uri)'];
+      hs.forEach(function (h) { r.push('req["' + h[0] + '"] = ' + headerValue(h[1], 'ruby')); });
+      if (req.body) r.push('req.body = ' + lit(req.body, 'ruby', 0) + '.to_json');
+      r.push('', 'res = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|',
+             '  http.request(req)', 'end', 'data = JSON.parse(res.body)');
+      return r.join('\n');
+    }
+    // python
+    var pyHeaders = hs.filter(function (h) { return !(req.body && h[0] === 'Content-Type'); });
+    var p = ['import os', 'import requests', '', 'res = requests.' + req.method.toLowerCase() + '(', '    "' + url + '",'];
+    if (pyHeaders.length === 1) {
+      p.push('    headers={"' + pyHeaders[0][0] + '": ' + headerValue(pyHeaders[0][1], 'python') + '},');
+    } else if (pyHeaders.length) {
+      p.push('    headers={');
+      pyHeaders.forEach(function (h) { p.push('        "' + h[0] + '": ' + headerValue(h[1], 'python') + ','); });
+      p.push('    },');
+    }
+    if (req.body) p.push('    json=' + lit(req.body, 'python', 1) + ',');
+    p.push('    timeout=10,', ')', 'data = res.json()');
+    if (!hs.some(function (h) { return /YOUR_/.test(h[1]); })) p.splice(0, 1);
+    return p.join('\n');
+  }
+
+  function langSwitch(keys) {
+    return '<div class="lang-switch" role="tablist">' + LANGS.filter(function (l) {
+      return keys.indexOf(l.key) !== -1;
+    }).map(function (l) {
+      return '<button type="button" data-lang="' + l.key + '">' + l.label + '</button>';
+    }).join('') + '</div>';
+  }
+  function copyButton() { return '<button class="copy-btn" type="button"><i class="ri-file-copy-line"></i> Copy</button>'; }
+
+  var requestCards = [], multiCards = [];
+
+  document.querySelectorAll('.code-card[data-request]').forEach(function (card) {
+    var code = card.querySelector('code');
+    var req = parseCurl(code.textContent);
+    var title = card.dataset.title
+      ? esc(card.dataset.title)
+      : '<span class="m' + (req.method === 'GET' ? '' : ' post') + '">' + req.method + '</span>' + esc(req.path.split('?')[0]);
+    card.insertAdjacentHTML('afterbegin', '<div class="code-head"><span class="code-title">' + title + '</span>' +
+      langSwitch(LANGS.map(function (l) { return l.key; })) + copyButton() + '</div>');
+    requestCards.push({ card: card, code: code, req: req });
+  });
+
+  document.querySelectorAll('.code-card[data-multi]').forEach(function (card) {
+    var keys = Array.prototype.map.call(card.querySelectorAll('.lang-pane'), function (p) { return p.dataset.lang; });
+    card.insertAdjacentHTML('afterbegin', '<div class="code-head"><span class="code-title">' + esc(card.dataset.title || '') + '</span>' +
+      langSwitch(keys) + copyButton() + '</div>');
+    card.querySelectorAll('.lang-pane code').forEach(function (c) { paint(c, c.textContent); });
+    multiCards.push({ card: card, keys: keys });
+  });
+
+  document.querySelectorAll('.code-card[data-response]').forEach(function (card) {
+    var label = card.dataset.response;
+    var code = parseInt(label, 10);
+    var kind = isNaN(code) ? 'ok' : code >= 400 ? (code === 401 || code === 403 ? 'err' : 'warn') : 'ok';
+    var pill = isNaN(code) ? label.split(' · ')[0] : String(code);
+    var rest = isNaN(code) ? label.split(' · ').slice(1).join(' · ') : label.replace(/^\d+\s*/, '');
+    card.insertAdjacentHTML('afterbegin', '<div class="code-head"><span class="status-pill ' + kind + '">' + esc(pill) + '</span>' +
+      '<span class="code-title">' + esc(rest || 'Response') + '</span>' + copyButton() + '</div>');
+    var c = card.querySelector('code'); paint(c, c.textContent);
+  });
+
+  document.querySelectorAll('.code-card[data-fixtures] .fixture').forEach(function (fx) {
+    fx.insertAdjacentHTML('afterbegin', '<div class="code-head" style="border:0;min-height:0;padding-bottom:0;"><span class="code-title"></span>' + copyButton() + '</div>');
+    var c = fx.querySelector('code'); paint(c, c.textContent);
+  });
+
+  function applyLang() {
+    requestCards.forEach(function (rc) { paint(rc.code, render(rc.req, lang)); });
+    multiCards.forEach(function (mc) {
+      var shown = mc.keys.indexOf(lang) !== -1 ? lang : mc.keys[0]; // cURL → first language
+      mc.card.querySelectorAll('.lang-pane').forEach(function (p) { p.classList.toggle('is-active', p.dataset.lang === shown); });
+      mc.card.querySelectorAll('.lang-switch button').forEach(function (b) { b.classList.toggle('is-active', b.dataset.lang === shown); });
+    });
+    requestCards.forEach(function (rc) {
+      rc.card.querySelectorAll('.lang-switch button').forEach(function (b) { b.classList.toggle('is-active', b.dataset.lang === lang); });
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.lang-switch button[data-lang]');
+    if (!b) return;
+    // Keep the clicked card still while every other card on the page re-renders
+    var card = b.closest('.code-card');
+    var before = card.getBoundingClientRect().top;
+    lang = b.dataset.lang;
+    store('bonid-docs-lang', lang);
+    applyLang();
+    window.scrollBy(0, card.getBoundingClientRect().top - before);
+  });
+
+  // ── Environment picker: base URL in every example and in Try it out ──
+  var select = document.getElementById('env-select');
+  var dot = document.getElementById('env-dot');
+  ENVS.forEach(function (e) {
+    var o = document.createElement('option');
+    o.value = e.key; o.textContent = e.name;
+    select.appendChild(o);
+  });
+  select.value = env.key;
+
+  var envTable = document.getElementById('env-table');
+  if (env.key === 'local' || ENVS[0].key === 'local') {
+    envTable.insertAdjacentHTML('afterbegin', '<tr><td><strong>Local</strong></td><td><code>' + esc(ENVS[0].url) + '</code></td><td>This machine (shown only on localhost)</td></tr>');
+  }
+
+  function applyEnv() {
+    document.querySelectorAll('.base-url').forEach(function (el) { el.textContent = env.url; });
+    dot.className = 'env-dot is-' + env.key;
+    var note = document.getElementById('tryit-note');
+    note.classList.toggle('is-production', env.key === 'production');
+    note.querySelector('span').innerHTML = env.key === 'production'
+      ? '<strong>Production is selected.</strong> Try it out sends real requests with your production API key, against real citizens\' data, and uses credits. Switch to Sandbox at the top to experiment.'
+      : 'Try it out sends requests to <strong>' + esc(env.name) + '</strong> (<code>' + esc(env.url) + '</code>). Endpoints that need a key answer <code>401</code> until you click <em>Authorize</em> and enter a key for this environment.';
+    applyLang();
+    renderButton();
+  }
+  select.addEventListener('change', function () {
+    env = ENVS.find(function (e) { return e.key === select.value; });
+    store('bonid-docs-env', env.key);
+    applyEnv();
+  });
+
+  // ── Copy buttons ──
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.copy-btn');
+    if (!btn) return;
+    var scope = btn.closest('.fixture') || btn.closest('.code-card');
+    var pane = scope.querySelector('.lang-pane.is-active code') || scope.querySelector('pre code');
+    var text = pane ? pane.textContent : '';
+    var html = btn.innerHTML;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {
+        btn.innerHTML = '<i class="ri-check-line"></i> Copied';
+        setTimeout(function () { btn.innerHTML = html; }, 1500);
+      }, function () {});
+    }
+  });
+
+  // ── Sign in with BonID button playground ──
+  var BTN_TEXT = {
+    en: { signin: 'Sign in with BonID', 'continue': 'Continue with BonID', trust: 'Verified identity. Shared with consent.' },
+    fr: { signin: 'Connecter avec BonID', 'continue': 'Continuer avec BonID', trust: 'Identité vérifiée. Partagée avec accord.' },
+    ht: { signin: 'Konekte ak BonID', 'continue': 'Kontinye ak BonID', trust: 'Idantite verifye. Pataje ak akò ou.' }
   };
+  var BTN_CSS = [
+    '.bonid-btn {',
+    '  display: inline-flex; align-items: center; justify-content: center; gap: 10px;',
+    '  height: 48px; min-width: 220px; padding: 0 24px; box-sizing: border-box;',
+    '  border-radius: 999px; font: 500 15px/1 "Montserrat", system-ui, sans-serif;',
+    '  text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s;',
+    '}',
+    '.bonid-btn__label { display: inline-flex; align-items: center; gap: 8px; }',
+    '.bonid-btn__brand { font-weight: 700; }',
+    '.bonid-btn--block { display: flex; width: 100%; }',
+    '.bonid-btn__mark {',
+    '  width: 24px; height: 24px; border-radius: 50%; flex: none;',
+    '  display: inline-flex; align-items: center; justify-content: center;',
+    '}',
+    '.bonid-btn__mark svg { width: 16px; height: 16px; display: block; }',
+    '.bonid-btn:focus-visible { outline: 3px solid rgba(0, 32, 159, .35); outline-offset: 2px; }'
+  ];
+  var BTN_THEME_CSS = {
+    blue: [
+      '.bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }',
+      '.bonid-btn--blue:hover { background: #032B77; border-color: #032B77; }',
+      '.bonid-btn--blue .bonid-btn__mark { background: #FFFFFF; color: #00209F; }'
+    ],
+    light: [
+      '.bonid-btn--light { background: #FFFFFF; color: #000C1F; border: 1.5px solid #E5E7E9; }',
+      '.bonid-btn--light:hover { background: #F4F6F9; border-color: #CBD5E1; }',
+      '.bonid-btn--light .bonid-btn__mark { background: #00209F; color: #FFFFFF; }'
+    ]
+  };
+  // Remix Icon fingerprint-line (Apache-2.0), inlined so the snippet needs no icon library
+  var MARK = '<span class="bonid-btn__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M17.0003 13V14C17.0003 16.7696 16.3364 19.445 15.0853 21.8455L14.8585 22.2663L13.1116 21.2924C14.2716 19.2115 14.9211 16.8817 14.9935 14.4559L15.0003 14V13H17.0003ZM11.0003 10H13.0003V14L12.9948 14.3787C12.9153 17.1495 11.9645 19.7731 10.3038 21.928L10.073 22.2189L8.52406 20.9536C10.0408 19.0969 10.9145 16.8017 10.9943 14.3663L11.0003 14V10ZM12.0003 6C14.7617 6 17.0003 8.23858 17.0003 11H15.0003C15.0003 9.34315 13.6571 8 12.0003 8C10.3434 8 9.00025 9.34315 9.00025 11V14C9.00025 16.2354 8.1806 18.3444 6.72928 19.9768L6.51767 20.2067L5.06955 18.8273C6.23328 17.6056 6.92099 16.0118 6.99381 14.3027L7.00025 14V11C7.00025 8.23858 9.23883 6 12.0003 6ZM12.0003 2C16.9708 2 21.0003 6.02944 21.0003 11V14C21.0003 15.6979 20.7985 17.3699 20.4035 18.9903L20.2647 19.5285L18.3349 19.0032C18.726 17.5662 18.9475 16.0808 18.9919 14.5684L19.0003 14V11C19.0003 7.13401 15.8662 4 12.0003 4C10.4279 4 8.97663 4.51841 7.80805 5.39364L6.38308 3.96769C7.92267 2.73631 9.87547 2 12.0003 2ZM4.96794 5.38282L6.39389 6.8078C5.5635 7.91652 5.0543 9.27971 5.00431 10.7593L4.99961 10.999L5.00378 13C5.00378 14.1195 4.73991 15.2026 4.24263 16.1772L4.08648 16.4663L2.34961 15.4747C2.72889 14.8103 2.95077 14.0681 2.99539 13.2924L3.00378 13L3.00361 11C3.00025 8.87522 3.73656 6.92242 4.96794 5.38282Z"/></svg></span>';
+  var pg = { theme: 'blue', verb: 'signin', lang: 'en', block: false, trust: false, bluebg: false };
+
+  function renderButton() {
+    var t = BTN_TEXT[pg.lang];
+    var label = t[pg.verb];
+    var cls = 'bonid-btn bonid-btn--' + pg.theme + (pg.block ? ' bonid-btn--block' : '');
+    var origin = env.url.replace(/\/api\/v1$/, '');
+    var href = origin + '/oauth/authorize?client_id=YOUR_CLIENT_ID&redirect_uri=YOUR_REDIRECT_URI&response_type=code&scope=openid&state=RANDOM_STATE';
+
+    var frame = document.getElementById('pg-frame');
+    frame.innerHTML = '<a class="' + cls + '" href="#signin-button" lang="' + pg.lang + '"><span class="bonid-btn__label">' + esc(label.replace(/BonID$/, '')) + MARK + '<span class="bonid-btn__brand">BonID</span></span></a>' +
+      (pg.trust ? '<p class="bonid-btn-caption">' + esc(t.trust) + '</p>' : '');
+    frame.style.alignItems = pg.block ? 'stretch' : 'center';
+    document.getElementById('pg-stage').classList.toggle('is-blue-bg', pg.bluebg);
+    document.getElementById('pg-hint').hidden = !(pg.bluebg && pg.theme === 'blue');
+
+    var html = [
+      '<a class="' + cls + '"',
+      '   href="' + href.replace(/&/g, '&amp;') + '">',
+      '  <span class="bonid-btn__label">' + label.replace(/\s*BonID$/, ''),
+      '    ' + MARK + '<span class="bonid-btn__brand">BonID</span>',
+      '  </span>',
+      '</a>'
+    ];
+    if (pg.trust) html.push('<p class="bonid-btn-caption">' + t.trust + '</p>');
+    if (pg.block) { html.unshift('<div style="max-width: 360px;">'); html.push('</div>'); }
+    html.push('<!-- Replace RANDOM_STATE with a new random value per sign-in, and check it on return. -->', '', '<style>');
+    BTN_CSS.concat(BTN_THEME_CSS[pg.theme]).forEach(function (l) { html.push('  ' + l); });
+    if (pg.trust) html.push('  .bonid-btn-caption { margin: 8px 0 0; font-size: 12px; color: #525D70; text-align: center; }');
+    html.push('</style>');
+    paint(document.getElementById('pg-snippet'), html.join('\n'));
+  }
+
+  document.getElementById('btn-playground').addEventListener('click', function (e) {
+    var b = e.target.closest('.seg button');
+    if (b) {
+      var seg = b.closest('.seg');
+      pg[seg.dataset.pg] = b.dataset.value;
+      seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+      renderButton();
+    }
+    if (e.target.closest('.pg-frame a')) e.preventDefault();
+  });
+  document.getElementById('btn-playground').addEventListener('change', function (e) {
+    var c = e.target.closest('input[data-pg]');
+    if (!c) return;
+    pg[c.dataset.pg] = c.checked;
+    renderButton();
+  });
+
+  // ── Sector explorer (mirrors TransactionConsent::DEFAULT_*_BY_SECTOR) ──
+  var ALL_SCOPES = ['profile', 'address', 'email', 'phone', 'identity:verify', 'civil', 'tax', 'physical', 'health', 'emergency_contacts', 'social', 'identity:details'];
+  var SCOPE_ICONS = {
+    'profile': 'ri-user-line', 'address': 'ri-map-pin-line', 'email': 'ri-mail-line', 'phone': 'ri-phone-line',
+    'identity:verify': 'ri-user-smile-line', 'civil': 'ri-parent-line', 'tax': 'ri-government-line',
+    'physical': 'ri-body-scan-line', 'health': 'ri-heart-pulse-line', 'emergency_contacts': 'ri-contacts-book-line',
+    'social': 'ri-group-line', 'identity:details': 'ri-id-card-line'
+  };
+  var FACE_TYPES = ['wire_transfer', 'crypto_buy', 'crypto_sell', 'crypto_transfer', 'crypto_swap', 'crypto_kyc'];
+  var SECTORS = [
+    { key: 'finance', label: 'Finance', who: 'Banks, microfinance, credit unions, fintech, insurance, crypto',
+      scopes: ['profile', 'address', 'email', 'phone', 'identity:verify'],
+      types: ['account_opening', 'wire_transfer', 'p2p_transfer', 'remittance', 'bill_payment', 'merchant_payment', 'cash_out', 'cash_in', 'mobile_topup', 'loan_application', 'kyc_check', 'balance_inquiry'] },
+    { key: 'government', label: 'Government', who: 'Ministries, municipalities, customs, immigration',
+      scopes: ['profile', 'address', 'email', 'phone', 'identity:verify', 'civil', 'tax'],
+      types: ['civil_registry', 'tax_service', 'identity_issuance', 'land_registry', 'voter_status', 'judicial_record', 'document_signing', 'age_verification', 'kyc_check', 'insurance_claim'] },
+    { key: 'law_enforcement', label: 'Law enforcement', who: 'Police and other authorized agencies',
+      scopes: ['profile', 'address', 'phone', 'identity:verify', 'physical', 'civil'],
+      types: ['kyc_check', 'age_verification', 'judicial_record', 'voter_status'] },
+    { key: 'diplomacy', label: 'Diplomacy', who: 'Embassies, consulates',
+      scopes: ['profile', 'address', 'email', 'phone', 'identity:verify', 'civil', 'social'],
+      types: ['consular_id', 'passport_renewal', 'citizen_services', 'visa_processing', 'diaspora_verify', 'kyc_check', 'identity_issuance'] },
+    { key: 'healthcare', label: 'Health', who: 'Hospitals, clinics, pharmacies, labs',
+      scopes: ['profile', 'address', 'phone', 'identity:verify', 'health', 'physical', 'emergency_contacts'],
+      types: ['medical_consultation', 'pharmacy_check', 'health_screening', 'organ_donor_check', 'blood_type_check', 'insurance_claim'] },
+    { key: 'civil', label: 'Civil', who: 'Notaries, NGOs, social services',
+      scopes: ['profile', 'address', 'email', 'phone', 'civil', 'emergency_contacts'],
+      types: ['civil_registry', 'family_verification', 'inheritance_check', 'social_trust_score', 'emergency_contact_lookup', 'lending_kyc'] },
+    { key: 'default', label: 'Other', who: 'Any other approved organization',
+      scopes: ['profile', 'phone'],
+      types: ['p2p_transfer', 'merchant_payment', 'mobile_topup', 'bill_payment', 'cash_out', 'cash_in', 'balance_inquiry'] }
+  ];
+  var pills = document.getElementById('sector-pills');
+  var panel = document.getElementById('sector-panel');
+  pills.innerHTML = SECTORS.map(function (s, i) {
+    return '<button type="button" role="tab" data-sector="' + s.key + '"' + (i === 0 ? ' class="is-active" aria-selected="true"' : ' aria-selected="false"') + '>' + s.label + '</button>';
+  }).join('');
+  function renderSector(key) {
+    var s = SECTORS.find(function (x) { return x.key === key; });
+    panel.innerHTML =
+      '<p class="sector-who">' + esc(s.who) + '</p>' +
+      '<p class="sector-label">Details you can ask for</p>' +
+      '<div class="scope-grid">' + ALL_SCOPES.map(function (sc) {
+        var on = s.scopes.indexOf(sc) !== -1;
+        return '<span class="scope-chip' + (on ? ' is-on' : '') + '" title="' + (on ? 'Allowed' : 'Not allowed for this sector') + '">' +
+               '<i class="' + (on ? SCOPE_ICONS[sc] : 'ri-close-line') + '"></i>' + sc + '</span>';
+      }).join('') + '</div>' +
+      '<p class="sector-label">Transaction types</p>' +
+      '<div class="type-list">' + s.types.map(function (t) {
+        var face = FACE_TYPES.indexOf(t) !== -1;
+        return '<span class="type-chip' + (face ? ' face' : '') + '"' + (face ? ' title="Needs the face check"' : '') + '>' + t + (face ? ' · face check' : '') + '</span>';
+      }).join('') + '</div>';
+  }
+  pills.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-sector]');
+    if (!b) return;
+    pills.querySelectorAll('button').forEach(function (x) {
+      x.classList.toggle('is-active', x === b);
+      x.setAttribute('aria-selected', x === b ? 'true' : 'false');
+    });
+    renderSector(b.dataset.sector);
+  });
+  renderSector('finance');
+
+  applyEnv();
+
+  // ── Mobile drawer ──
+  var nav = document.getElementById('docs-nav');
+  var scrim = document.getElementById('drawer-scrim');
+  function drawer(open) { nav.classList.toggle('is-open', open); scrim.classList.toggle('is-open', open); }
+  document.querySelector('[data-open-drawer]').addEventListener('click', function () { drawer(true); });
+  document.querySelector('[data-close-drawer]').addEventListener('click', function () { drawer(false); });
+  scrim.addEventListener('click', function () { drawer(false); });
+  nav.addEventListener('click', function (e) { if (e.target.closest('a')) drawer(false); });
+
+  // ── Highlight the current section (sidebar + chip bar) ──
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.docs-nav a, .chip-bar a'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var id = '#' + en.target.id;
+        navLinks.forEach(function (a) {
+          var on = a.getAttribute('href') === id;
+          a.classList.toggle('is-active', on);
+          if (on && a.parentElement.id === 'chip-bar') {
+            var bar = a.parentElement;
+            bar.scrollTo({ left: a.offsetLeft - 60, behavior: 'smooth' });
+          }
+        });
+      });
+    }, { rootMargin: '-30% 0px -65% 0px' });
+    document.querySelectorAll('.doc[id]').forEach(function (s) { io.observe(s); });
+  }
+
+  // ── Endpoint links → open that operation in the reference ──
+  function opElementId(op) {
+    var parts = op.split('/');
+    // Swagger UI builds ids as operations-<tag>-<operationId>, with spaces → "_"
+    // and "&" written as "\&" (e.g. operations-OAuth_\&_Consent-exchangeToken)
+    return 'operations-' + parts[0].replace(/\s/g, '_').replace(/&/g, '\\&') + '-' + parts[1];
+  }
+  function openOperation(opName) {
+    var el = document.getElementById(opElementId(opName));
+    if (!el) return false; // reference still loading: fall back to the #reference anchor
+    var section = el.closest('.opblock-tag-section');
+    if (section && !section.classList.contains('is-open')) {
+      var tagHeader = section.querySelector('.opblock-tag');
+      if (tagHeader) tagHeader.click();
+    }
+    setTimeout(function () {
+      var op = document.getElementById(opElementId(opName));
+      if (!op) return;
+      if (!op.classList.contains('is-open')) {
+        var summary = op.querySelector('.opblock-summary-control') || op.querySelector('.opblock-summary');
+        if (summary) summary.click();
+      }
+      op.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return true;
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-op]');
+    if (!a || a.closest('.search-results')) return;
+    if (openOperation(a.dataset.op)) e.preventDefault();
+  });
+
+  // ── Search: guides and endpoints ──
+  var input = document.getElementById('doc-search');
+  var results = document.getElementById('search-results');
+  var index = [];
+  document.querySelectorAll('.docs-nav a').forEach(function (a) {
+    index.push({ kind: 'guide', title: a.textContent.trim(), href: a.getAttribute('href'), icon: a.querySelector('i').className });
+  });
+  var seenOps = {};
+  document.querySelectorAll('.endpoints a[data-op]').forEach(function (a) {
+    var key = a.querySelector('.path').textContent + a.querySelector('.method').textContent;
+    if (seenOps[key]) return;
+    seenOps[key] = true;
+    var desc = a.querySelector('.desc') || a.querySelector('.badge-restricted');
+    index.push({
+      kind: 'endpoint', op: a.dataset.op,
+      method: a.querySelector('.method').textContent, path: a.querySelector('.path').textContent,
+      desc: desc ? desc.textContent.trim() : ''
+    });
+  });
+  var hits = [], cursor = 0;
+  function showResults() {
+    var q = input.value.trim().toLowerCase();
+    if (!q) { results.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
+    var words = q.split(/\s+/);
+    hits = index.filter(function (it) {
+      var hay = (it.title || '') + ' ' + (it.method || '') + ' ' + (it.path || '') + ' ' + (it.desc || '');
+      hay = hay.toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) !== -1; });
+    }).slice(0, 10);
+    cursor = 0;
+    results.innerHTML = hits.length ? hits.map(function (it, i) {
+      var cls = i === 0 ? ' class="is-active"' : '';
+      if (it.kind === 'guide') {
+        return '<a href="' + it.href + '"' + cls + ' role="option"><i class="ic ' + it.icon + '"></i><span>' + esc(it.title) + '</span><span class="desc">Guide</span></a>';
+      }
+      return '<a href="#reference" data-op="' + esc(it.op) + '"' + cls + ' role="option"><span class="method' + (it.method === 'POST' ? ' post' : '') + '">' + it.method + '</span><span class="path">' + esc(it.path) + '</span><span class="desc">' + esc(it.desc) + '</span></a>';
+    }).join('') : '<div class="search-empty">No match. Try "consent", "status" or "webhook".</div>';
+    results.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+  function go(a) {
+    if (!a) return;
+    results.hidden = true; input.blur();
+    if (a.dataset.op) {
+      if (!openOperation(a.dataset.op)) location.hash = '#reference';
+    } else {
+      location.hash = a.getAttribute('href');
+    }
+  }
+  input.addEventListener('input', showResults);
+  input.addEventListener('focus', showResults);
+  input.addEventListener('keydown', function (e) {
+    var items = results.querySelectorAll('a');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!items.length) return;
+      e.preventDefault();
+      cursor = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach(function (x, i) { x.classList.toggle('is-active', i === cursor); });
+      items[cursor].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault(); go(items[cursor]);
+    } else if (e.key === 'Escape') {
+      results.hidden = true; input.blur();
+    }
+  });
+  results.addEventListener('click', function (e) {
+    var a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault(); go(a);
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.search')) results.hidden = true; });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); input.focus(); }
+  });
+
+  // ── Interactive reference ──
+  var TAG_ORDER = [
+    'Identity', 'Transaction Consent', 'OAuth & Consent', 'Partners',
+    'Crime & Incident Reports', 'Public', 'Election', 'Election Kiosk'
+  ];
+  function tagRank(t) { var i = TAG_ORDER.indexOf(t); return i === -1 ? 99 : i; }
+
+  window.addEventListener('load', function () {
+    var ui = SwaggerUIBundle({
+      url: SPEC_URL,
+      dom_id: '#swagger-ui',
+      presets: [SwaggerUIBundle.presets.apis],
+      layout: 'BaseLayout',
+      docExpansion: 'list',
+      defaultModelsExpandDepth: -1,
+      tagsSorter: function (a, b) { return tagRank(a) - tagRank(b); },
+      tryItOutEnabled: false,
+      persistAuthorization: true,
+      filter: true,
+      displayRequestDuration: true,
+      requestInterceptor: function (req) {
+        // Send "Try it out" requests to the environment picked in the header
+        if (req.url && req.url.indexOf('/api/v1/') !== -1) {
+          req.url = env.url + '/' + req.url.split('/api/v1/').pop();
+        }
+        return req;
+      },
+      onComplete: function () {
+        try {
+          var spec = ui.specSelectors.specJson().toJS();
+          if (spec.info && spec.info.version) {
+            document.getElementById('version-pill').textContent = 'v' + spec.info.version;
+          }
+          var types = (((spec.components || {}).schemas || {}).TransactionType || {})['enum'] || [];
+          document.getElementById('txn-types').innerHTML = types.map(function (t) {
+            return '<code>' + esc(t) + '</code>';
+          }).join('');
+        } catch (e) {}
+      }
+    });
+  });
+})();
 </script>
 </body>
 </html>

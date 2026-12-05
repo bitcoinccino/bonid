@@ -1,10 +1,10 @@
 <%# Invalid/Failed BonID lookup result - Partner Portal %>
-<div class="card border-danger" data-result-type="invalid">
+<div class="card border-danger mx-auto" style="max-width: 640px;" data-result-type="invalid" data-result-status="<%= local_assigns[:status] %>">
   <div class="card-header bg-danger text-white py-2">
     <div class="d-flex align-items-center">
       <i class="ri-shield-cross-line me-2" style="font-size: 1.25rem;"></i>
       <span style="font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 0.9rem;">
-        Verification Failed
+        <%= t("scan_result.verification_failed") %>
       </span>
     </div>
   </div>
@@ -20,54 +20,54 @@
     <h5 class="mb-2" style="font-family: 'Montserrat', sans-serif; font-weight: 600; color: var(--dark-gray, #333);">
       <%= case status
           when :not_found
-            "BonID Not Found"
+            t("scan_result.not_found")
           when :expired
-            "BonID Has Expired"
+            t("scan_result.expired")
           when :invalid_format
-            "Invalid Format"
+            t("scan_result.invalid_format")
           when :too_many_failures
-            "Too Many Attempts"
+            t("scan_result.too_many")
           when :no_valid_submission
-            "No Approved BonID"
+            t("scan_result.no_approved")
           else
-            "Verification Failed"
+            t("scan_result.verification_failed")
           end %>
     </h5>
 
     <p class="text-muted mb-3" style="font-size: 0.85rem;">
-      <%= error || "Unable to verify the provided BonID." %>
+      <%= scan_error_text(error) || t("scan_result.unable_to_verify") %>
     </p>
 
     <% if bonid.present? %>
       <div class="mb-3">
         <span class="badge bg-light text-dark" style="font-size: 0.8rem;">
           <i class="ri-search-line me-1"></i>
-          Searched: <code><%= bonid %></code>
+          <%= t("scan_result.searched") %> <code><%= bonid %></code>
         </span>
       </div>
     <% end %>
 
     <%# Guidance based on error type %>
     <div class="alert alert-light text-start mb-3" style="font-size: 0.8rem;">
-      <strong><i class="ri-lightbulb-line me-1"></i>Suggestions:</strong>
+      <strong><i class="ri-lightbulb-line me-1"></i><%= t("scan_result.suggestions") %></strong>
       <ul class="mb-0 mt-1 ps-3">
         <% case status %>
         <% when :not_found %>
-          <li>Enter the last 6 characters of the BonID (e.g., <code>697XDS</code>)</li>
-          <li>Ask the citizen to show their BonID card</li>
-          <li>Try scanning their QR code instead</li>
+          <li><%= t("scan_result.sug_last6_html") %></li>
+          <li><%= t("scan_result.sug_ask_card") %></li>
+          <li><%= t("scan_result.sug_scan_qr") %></li>
         <% when :expired %>
-          <li>The citizen's BonID has expired</li>
-          <li>Advise them to renew their BonID</li>
+          <li><%= t("scan_result.sug_expired") %></li>
+          <li><%= t("scan_result.sug_renew") %></li>
         <% when :invalid_format %>
-          <li>Full BonID format: <code>DV-1989-M-SE-P8697XDS</code></li>
-          <li>Manual entry: last 6 characters (e.g., <code>697XDS</code>)</li>
+          <li><%= t("scan_result.sug_full_format_html") %></li>
+          <li><%= t("scan_result.sug_manual_html") %></li>
         <% when :too_many_failures %>
-          <li>Wait 10 minutes before trying again</li>
-          <li>Contact your administrator if urgent</li>
+          <li><%= t("scan_result.sug_wait") %></li>
+          <li><%= t("scan_result.sug_contact_admin") %></li>
         <% else %>
-          <li>Try scanning the QR code on their BonID card</li>
-          <li>Ensure the BonID is entered correctly</li>
+          <li><%= t("scan_result.sug_scan_card_qr") %></li>
+          <li><%= t("scan_result.sug_check_typed") %></li>
         <% end %>
       </ul>
     </div>
@@ -77,13 +77,13 @@
       <button type="button" class="btn"
               data-action="click->partner-scanner#rescan"
               style="font-family: 'Montserrat', sans-serif; font-weight: 500; background: transparent; color: var(--haitian-blue, #00209F); border: 1px solid var(--haitian-blue, #00209F);">
-        <i class="ri-refresh-line me-1"></i>Try Again
+        <i class="ri-refresh-line me-1"></i><%= t("scan_result.try_again") %>
       </button>
 
       <button type="button" class="btn btn-outline-secondary"
               data-action="click->partner-scanner#showManualSection"
               style="font-family: 'Montserrat', sans-serif; font-weight: 500;">
-        <i class="ri-keyboard-line me-1"></i>Manual Entry
+        <i class="ri-keyboard-line me-1"></i><%= t("scan_result.manual_entry") %>
       </button>
     </div>
   </div>

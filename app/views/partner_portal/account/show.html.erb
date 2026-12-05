@@ -1,0 +1,97 @@
+<%# app/views/partner_portal/account/show.html.erb
+    My profile: the signed-in person. The organization is on Organization. %>
+
+<div class="st-page">
+  <header class="st-header">
+    <h1 class="st-title"><i class="ri-user-line" aria-hidden="true"></i>My profile</h1>
+    <p class="st-subtitle">Your own details at <%= @current_partner.name %>.</p>
+  </header>
+
+  <div class="st-layout">
+    <nav class="st-nav" aria-label="Profile sections">
+      <a href="#details" class="st-nav-link"><i class="ri-user-line" aria-hidden="true"></i>Your details</a>
+      <% if @user.partner_admin? %>
+        <a href="#password" class="st-nav-link"><i class="ri-lock-password-line" aria-hidden="true"></i>Password</a>
+      <% end %>
+      <span class="st-nav-sep" aria-hidden="true"></span>
+      <%= link_to edit_partner_portal_partner_admin_profile_path, class: "st-nav-link st-nav-link--out" do %><i class="ri-building-line" aria-hidden="true"></i>Organization<i class="ri-arrow-right-up-line st-nav-out" aria-hidden="true"></i><% end %>
+      <%= link_to partner_portal_settings_path, class: "st-nav-link st-nav-link--out" do %><i class="ri-settings-3-line" aria-hidden="true"></i>Settings<i class="ri-arrow-right-up-line st-nav-out" aria-hidden="true"></i><% end %>
+    </nav>
+
+    <div class="st-sections">
+      <%= form_with model: @user, url: partner_portal_account_path, method: :patch, scope: :user, id: "detailsForm", class: "st-form" do |f| %>
+        <section id="details" class="st-card" aria-labelledby="details-title">
+          <div class="st-card-head">
+            <h2 id="details-title" class="st-card-title">Your details</h2>
+            <p class="st-card-sub">Shown to your team and in the activity log.</p>
+          </div>
+          <div class="st-grid">
+            <div class="st-field">
+              <%= f.label :first_name, "First name", class: "st-label" %>
+              <%= f.text_field :first_name, class: "st-input", autocomplete: "given-name" %>
+            </div>
+            <div class="st-field">
+              <%= f.label :last_name, "Last name", class: "st-label" %>
+              <%= f.text_field :last_name, class: "st-input", autocomplete: "family-name" %>
+            </div>
+            <div class="st-field">
+              <%= f.label :phone, "Phone", class: "st-label" %>
+              <%= f.telephone_field :phone, class: "st-input", autocomplete: "tel", placeholder: "+509" %>
+            </div>
+            <div class="st-field">
+              <%= f.label :email, "Sign-in email", class: "st-label" %>
+              <%= f.email_field :email, class: "st-input", readonly: true, aria: { describedby: "login-email-hint" } %>
+              <span id="login-email-hint" class="st-hint"><i class="ri-lock-line" aria-hidden="true"></i>Used to sign in.</span>
+            </div>
+            <div class="st-field">
+              <%= f.label :preferred_locale, "Language", class: "st-label" %>
+              <%= f.select :preferred_locale, [ [ "Kreyòl Ayisyen", "ht" ], [ "Français", "fr" ], [ "English", "en" ] ],
+                           { selected: @user.portal_locale }, class: "st-input", aria: { describedby: "language-hint" } %>
+              <span id="language-hint" class="st-hint">The portal opens in it when you sign in. Your BonID citizen account uses the same language.</span>
+            </div>
+            <div class="st-field">
+              <span class="st-label">Role</span>
+              <span><span class="st-badge st-badge--muted"><%= @user.partner_admin? ? "Partner admin" : "Agent" %></span></span>
+            </div>
+          </div>
+          <div class="st-card-foot">
+            <%= f.submit "Save details", class: "st-btn st-btn--primary" %>
+          </div>
+        </section>
+      <% end %>
+
+      <% if @user.partner_admin? %>
+        <%= form_with model: @user, url: password_partner_portal_account_path, method: :patch, scope: :user, id: "passwordForm", class: "st-form" do |f| %>
+          <section id="password" class="st-card" aria-labelledby="password-title">
+            <div class="st-card-head">
+              <h2 id="password-title" class="st-card-title">Password</h2>
+              <p class="st-card-sub">At least 8 characters. You stay signed in on this device.</p>
+            </div>
+            <% if @password_errors.present? %>
+              <div class="st-errors" role="alert"><ul><% @password_errors.each do |msg| %><li><%= msg %></li><% end %></ul></div>
+            <% end %>
+            <div class="st-grid">
+              <div class="st-field st-field--wide">
+                <%= f.label :current_password, "Current password", class: "st-label" %>
+                <%= f.password_field :current_password, class: "st-input", autocomplete: "current-password", required: true %>
+              </div>
+              <div class="st-field">
+                <%= f.label :password, "New password", class: "st-label" %>
+                <%= f.password_field :password, class: "st-input", autocomplete: "new-password", required: true, minlength: 8 %>
+              </div>
+              <div class="st-field">
+                <%= f.label :password_confirmation, "Confirm new password", class: "st-label" %>
+                <%= f.password_field :password_confirmation, class: "st-input", autocomplete: "new-password", required: true, minlength: 8 %>
+              </div>
+            </div>
+            <div class="st-card-foot">
+              <%= f.submit "Change password", class: "st-btn st-btn--primary" %>
+            </div>
+          </section>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+<%= render "partner_portal/shared/settings_styles" %>

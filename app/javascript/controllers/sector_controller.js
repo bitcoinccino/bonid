@@ -19,6 +19,12 @@ export default class extends Controller {
     "pnhNotice"
   ];
 
+  // Prompts come from the page (translated); English is only a fallback.
+  static values = {
+    unitNamePrompt: { type: String, default: "Select unit name" },
+    useCasePrompt: { type: String, default: "Select a use case" }
+  };
+
   connect() {
     console.log("📌 SectorController connected");
 
@@ -80,7 +86,7 @@ export default class extends Controller {
     // Clear unit fields when not PNH
     if (!isPNH && this.hasUnitTypeSelectTarget && this.hasUnitNameSelectTarget) {
       this.unitTypeSelectTarget.value = "";
-      this.unitNameSelectTarget.innerHTML = '<option value="">Select Unit Name</option>';
+      this.resetSelect(this.unitNameSelectTarget, this.unitNamePromptValue);
     }
 
     // Show/hide country field for embassy/consulate/international sectors
@@ -105,7 +111,7 @@ export default class extends Controller {
 
     const names = this.unitOptions[selectedUnitType] || [];
 
-    this.unitNameSelectTarget.innerHTML = '<option value="">Select Unit Name</option>';
+    this.resetSelect(this.unitNameSelectTarget, this.unitNamePromptValue);
 
     names.forEach((name) => {
       const opt = document.createElement("option");
@@ -130,13 +136,14 @@ export default class extends Controller {
     const useCases = this.useCaseOptions[sector] || this.useCaseOptions["default"];
 
     // Reset options
-    this.useCaseSelectTarget.innerHTML = '<option value="">Select a use case</option>';
+    this.resetSelect(this.useCaseSelectTarget, this.useCasePromptValue);
 
-    // Fill dropdown
+    // Fill dropdown: each entry is [value, translated label] (or a plain string)
     useCases.forEach((uc) => {
+      const [value, label] = Array.isArray(uc) ? uc : [uc, uc];
       const opt = document.createElement("option");
-      opt.value = uc;
-      opt.textContent = uc;
+      opt.value = value;
+      opt.textContent = label;
       this.useCaseSelectTarget.appendChild(opt);
     });
   }
@@ -154,6 +161,14 @@ export default class extends Controller {
     this.otherUseCaseWrapperTarget.classList.toggle("d-none", !isOther);
 
     if (!isOther) this.otherUseCaseInputTarget.value = "";
+  }
+
+  resetSelect(select, prompt) {
+    select.innerHTML = "";
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = prompt;
+    select.appendChild(opt);
   }
 
   // ----------------------------------------

@@ -33,7 +33,7 @@
             <%= t("transaction_consents.types.#{consent.transaction_type}", default: consent.transaction_type.titleize) %>
             <% if consent.amount.present? && consent.amount > 0 %>
               — <span class="fw-bold" style="color: var(--primary);">
-                <%= number_to_currency(consent.amount, unit: consent.currency == "HTG" ? "G " : "$ ", precision: 2) %>
+                <%= consent_amount_display(consent.amount, consent.currency) %>
               </span>
             <% end %>
           </p>
@@ -87,14 +87,14 @@
           <%# Action buttons — ONE shows at a time based on which trigger opened the modal %>
           <div class="d-grid gap-2">
             <button type="button"
-                    class="btn btn-success fw-bold py-2 rounded-3"
+                    class="btn btn-primary fw-bold py-2"
                     disabled
                     data-otp-consent-target="approveBtn"
                     data-action="click->otp-consent#approve">
               <i class="ri-check-double-line me-1"></i><%= t("transaction_consents.approve_with_otp") %>
             </button>
             <button type="button"
-                    class="btn btn-danger fw-bold py-2 rounded-3 d-none"
+                    class="btn btn-danger fw-bold py-2 d-none"
                     disabled
                     data-otp-consent-target="denyBtn"
                     data-action="click->otp-consent#deny">
@@ -109,7 +109,7 @@
           <div class="text-center mt-3">
             <span class="small text-danger">
               <i class="ri-error-warning-line me-1"></i>
-              <%= TransactionConsent::MAX_OTP_ATTEMPTS - consent.otp_attempts %> attempt<%= (TransactionConsent::MAX_OTP_ATTEMPTS - consent.otp_attempts) != 1 ? 's' : '' %> remaining
+              <%= t("citizen_portal.consents.attempts_left", count: TransactionConsent::MAX_OTP_ATTEMPTS - consent.otp_attempts) %>
             </span>
           </div>
         <% end %>

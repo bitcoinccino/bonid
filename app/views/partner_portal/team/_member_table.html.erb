@@ -1,0 +1,107 @@
+<%# Team members table. Locals: members, tm (translator), is_admin, is_supervisor, role_choices
+    ([[key, label]] from the Invite modal's list, for Change role).
+    Admins manage anyone but themselves; supervisors can suspend/reactivate
+    agents (not admins or other supervisors); only admins remove. %>
+<% supervisor_roles = %i[partner_supervisor bank_supervisor] %>
+<div class="tm-table-wrap">
+  <table class="tm-table">
+    <thead>
+      <tr>
+        <th><%= tm.(:col_name) %></th>
+        <th class="tm-col-email"><%= tm.(:col_email) %></th>
+        <th class="tm-col-bonid"><%= tm.(:col_bonid) %></th>
+        <th><%= tm.(:col_role) %></th>
+        <th><%= tm.(:col_status) %></th>
+        <th><%= tm.(:col_last_seen) %></th>
+        <th><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      <% members.each do |member| %>
+        <%
+          role_key =
+            if member.has_role?(:partner_admin) then :role_admin
+            elsif member.has_role?(:partner_agent_surveyor) then :role_surveyor
+            elsif member.has_role?(:partner_agent_notary) then :role_notary
+            elsif member.has_role?(:bank_agent) then :role_bank_agent
+            elsif member.has_role?(:bank_teller) then :role_bank_teller
+            elsif member.has_role?(:bank_supervisor) then :role_bank_supervisor
+            elsif member.has_role?(:partner_supervisor) then :role_supervisor
+            elsif member.has_role?(:partner_agent) then :role_agent
+            else :role_none
+            end
+          staff_admin = member.has_role?(:partner_admin)
+          staff_supervisor = supervisor_roles.any? { |r| member.has_role?(r) }
+          can_toggle = member != current_user && (is_admin || (is_supervisor && !staff_admin && !staff_supervisor))
+        %>
+        <tr class="<%= 'is-suspended' unless member.active? %>">
+          <%# Never the email (full_name falls back to it): it's masked next door %>
+          <td class="tm-name"><%= team_member_name(member) %></td>
+          <%# Masked like the BonID (re*****id@yahoo.com); the full address is in the Security log %>
+          <td class="tm-col-email tm-email"><%= mask_email(member.email) %></td>
+          <%# Masked: initials + last 6 (the full BonID carries the birth year and CIN digits) %>
+          <td class="tm-col-bonid"><span class="tm-bonid"><%= mask_bonid(member.bonid) %></span></td>
+          <td><span class="tm-badge <%= role_key == :role_none ? 'tm-badge--muted' : 'tm-badge--role' %>"><%= tm.(role_key) %></span></td>
+          <td>
+            <% if !member.active? %>
+              <span class="tm-badge tm-badge--off"><%= tm.(:status_suspended) %></span>
+            <% elsif member.invitation_sent_at.present? && member.invitation_accepted_at.nil? %>
+              <span class="tm-badge tm-badge--wait"><%= tm.(:status_pending) %></span>
+            <% else %>
+              <span class="tm-badge tm-badge--ok"><%= tm.(:status_active) %></span>
+            <% end %>
+          </td>
+          <%# Session: Active now (seen < 15 min), Signed in (session still
+              open, within the 30-min idle timeout), Signed out (explicit
+              sign-out or a reset from this page), otherwise when they were
+              last seen. IP, device and city stay in the Security log. %>
+          <td class="tm-seen">
+            <% seen = member.last_portal_activity_at %>
+            <% ago = ->(at) { at > 7.days.ago ? tm.(:ago, time: time_ago_in_words(at)) : l(at.to_date, format: "%d %b %Y") } %>
+            <% if member.active? && (member == current_user || member.online?) %>
+              <span class="tm-online"><span class="tm-dot" aria-hidden="true"></span><%= tm.(:active_now) %></span>
+            <% elsif member.active? && member.portal_session_open? %>
+              <span class="tm-online"><span class="tm-dot tm-dot--idle" aria-hidden="true"></span><time datetime="<%= seen.iso8601 %>" title="<%= l(seen, format: '%d %b %Y %H:%M') %>"><%= tm.(:signed_in_ago, time: ago.(seen)) %></time></span>
+            <% elsif seen.nil? %>
+              <span class="tm-muted"><%= tm.(:never) %></span>
+            <% elsif member.signed_out_since_seen? %>
+              <time datetime="<%= member.signed_out_at.iso8601 %>" title="<%= l(member.signed_out_at, format: '%d %b %Y %H:%M') %>"><%= tm.(:signed_out_ago, time: ago.(member.signed_out_at)) %></time>
+            <% else %>
+              <time datetime="<%= seen.iso8601 %>" title="<%= l(seen, format: '%d %b %Y %H:%M') %>"><%= ago.(seen) %></time>
+            <% end %>
+          </td>
+          <td>
+            <% if member == current_user %>
+              <div class="tm-actions"><span class="tm-badge tm-badge--you"><%= tm.(:you) %></span></div>
+            <% elsif can_toggle || is_admin %>
+              <%# One "…" button: the actions open in the Team actions modal
+                  (team/index), each with an icon, a line of text and a
+                  confirm step. Only the actions this viewer may take. %>
+              <% actions = [] %>
+              <% locked = last_active_admin?(member) %>
+              <% if is_admin && !locked %>
+                <% current_keys = role_choices.map(&:first).select { |k| member.has_role?(k) } %>
+                <% choices = role_choices.reject { |k, _| current_keys == [k] } %>
+                <% actions << { key: "role", url: update_role_partner_portal_team_path(member), method: "patch", roles: choices } if choices.any? %>
+              <% end %>
+              <% if can_toggle && !(locked && member.active?) %>
+                <% actions << (member.active? ?
+                     { key: "suspend", url: suspend_partner_portal_team_path(member), method: "patch" } :
+                     { key: "reactivate", url: reactivate_partner_portal_team_path(member), method: "patch" }) %>
+              <% end %>
+              <% actions << { key: "remove", url: partner_portal_team_path(member), method: "delete" } if is_admin && !locked %>
+              <div class="tm-actions">
+                <button type="button" class="tm-icon-btn tm-more-btn" data-bs-toggle="modal" data-bs-target="#tmActionsModal"
+                        data-tm-name="<%= team_member_name(member) %>" data-tm-actions="<%= actions.to_json %>"
+                        data-tm-locked="<%= locked %>"
+                        title="<%= tm.(:more_actions) %>" aria-label="<%= tm.(:more_actions_for, name: team_member_name(member)) %>">
+                  <i class="ri-more-fill" aria-hidden="true"></i>
+                </button>
+              </div>
+            <% end %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

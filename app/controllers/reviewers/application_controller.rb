@@ -7,23 +7,28 @@ module Reviewers
     before_action :track_last_seen
 
     # --------------------------------------------------------
-    # AUTH CHECK — Must have reviewer role + VERIFIED BonID
+    # AUTH CHECK — signed in on the :reviewer Devise scope, with the
+    # reviewer role and a VERIFIED BonID. A session whose user has since
+    # lost either is ended, not just turned away.
     # --------------------------------------------------------
     def authenticate_reviewer!
-      unless current_user&.has_role?(:reviewer) && current_user&.bonid_verified?
-        redirect_to new_reviewer_session_path,
-          alert: "You must have a VERIFIED BonID to continue."
-      end
+      return if current_reviewer
+
+      sign_out(:reviewer) if warden.authenticated?(:reviewer)
+      redirect_to new_reviewer_session_path,
+        alert: "You must have a VERIFIED BonID to continue."
     end
 
     # --------------------------------------------------------
-    # CURRENT REVIEWER HELPER
+    # CURRENT REVIEWER — the :reviewer session's user, only while they
+    # still hold the role and a verified BonID. (Its own ivar: Devise's
+    # current_reviewer caches the raw session user in @current_reviewer.)
     # --------------------------------------------------------
     def current_reviewer
-      return nil unless current_user&.has_role?(:reviewer)
-      return nil unless current_user&.bonid_verified?
+      return @verified_reviewer if defined?(@verified_reviewer)
 
-      current_user
+      user = warden.authenticate(scope: :reviewer)
+      @verified_reviewer = (user if user&.has_role?(:reviewer) && user.bonid_verified?)
     end
     helper_method :current_reviewer
 

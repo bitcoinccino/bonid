@@ -2,6 +2,7 @@
 
 module PartnerPortal
   class ServicesController < PartnerPortal::BaseController
+    include PartnerServicesPausable # v1: paused unless CITIZEN_SERVICES_ENABLED=true
     before_action :set_service, only: %i[edit update destroy toggle publish version_history]
     before_action :enable_immersive_form, only: %i[new create edit]
 

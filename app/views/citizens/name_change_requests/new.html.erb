@@ -1,179 +1,154 @@
-<%# app/views/citizens/name_change_requests/new.html.erb %>
+<% content_for :title, "#{t("citizen_portal.name_change.title")} — BonID" %>
+<%# app/views/citizens/name_change_requests/new.html.erb
+    Correction request, one card: the citizen ticks what to correct (names,
+    date of birth), sees only those fields as "current → new" (pre-filled
+    with the current value), then gives a reason and a document. %>
+<% req = @name_change_request %>
+<% ticked = Array(req.change_fields).map(&:to_s) %>
+<% empty = t("citizen_portal.profile.review.empty") %>
+<% fields = [
+     { key: "first_name",  label: t("citizen_portal.name_change.first_name"),  current: current_citizen.first_name,  ph: t("citizen_portal.name_change.ph_first"),  autocomplete: "given-name" },
+     { key: "middle_name", label: t("citizen_portal.name_change.middle_name"), current: current_citizen.middle_name, ph: t("citizen_portal.name_change.ph_middle"), autocomplete: "additional-name" },
+     { key: "last_name",   label: t("citizen_portal.name_change.last_name"),   current: current_citizen.last_name,   ph: t("citizen_portal.name_change.ph_last"),   autocomplete: "family-name" },
+     { key: "dob",         label: t("citizen_portal.name_change.dob"),         current: (current_citizen.dob ? long_date(current_citizen.dob) : nil) }
+   ] %>
 
-<%# Header chrome matches the Anrejistre wizard (.ballot-wrap / .ballot-head)
-    so the name-change flow reads as part of the same citizen wizard. %>
-<div class="ballot-wrap px-0" style="padding-bottom: 0;">
+<%# Same frame as Transaction approvals: centred wizard header, one
+    44rem column, a white card per section, big 0.75rem buttons. %>
+<div class="ballot-wrap px-0 correction-page" style="padding-bottom: 0;">
 
-  <%# ── Page Header (wizard style) ── %>
   <div class="ballot-head text-center">
     <h1 class="ballot-title">
-      <i class="ri-edit-line me-2"></i>Request a Name Change
+      <i class="ri-edit-line me-2"></i><%= t("citizen_portal.name_change.title") %>
     </h1>
-    <p class="ballot-subtitle mb-0">
-      Submit a request to update your legal name with supporting documentation.
-    </p>
+    <p class="ballot-subtitle mb-0"><%= t("citizen_portal.name_change.subtitle") %></p>
   </div>
 
-  <div class="complaint-form-wrapper">
-    <%= simple_form_for @name_change_request,
+  <div class="consent-page-col">
+
+    <%= simple_form_for req,
           url: citizens_name_change_requests_path,
-          html: { class: "profile-form", multipart: true, data: { turbo: false } } do |f| %>
+          html: { class: "profile-form", multipart: true, data: { turbo: false, controller: "correction-picker" } } do |f| %>
 
-      <%# Current Name (read-only) %>
-      <div class="ballot-section card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-
-          <div class="ballot-section-head mb-4">
-            <h2 class="ballot-section-title">Current Name</h2>
-            <p class="ballot-section-desc mb-0">
-              These names come from your existing BonID profile and cannot be
-              edited here.
-            </p>
-          </div>
-
-          <div class="row g-3">
-            <div class="col-md-4">
-              <label class="form-label text-muted small">First Name</label>
-              <div class="form-control bg-light"><%= current_citizen.first_name %></div>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label text-muted small">Middle Name</label>
-              <div class="form-control bg-light"><%= current_citizen.middle_name.presence || "—" %></div>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label text-muted small">Last Name</label>
-              <div class="form-control bg-light"><%= current_citizen.last_name %></div>
-            </div>
-          </div>
+      <% if req.errors[:base].any? %>
+        <div class="correction-callout correction-callout--error" role="alert">
+          <i class="ri-error-warning-line" aria-hidden="true"></i>
+          <span><%= req.errors[:base].to_sentence %></span>
         </div>
+      <% end %>
+
+      <%# ── 1. What to correct ── %>
+      <section class="correction-card correction-section">
+        <h2 class="correction-section__title"><%= t("citizen_portal.name_change.what_title") %></h2>
+        <p class="correction-section__desc"><%= t("citizen_portal.name_change.what_desc") %></p>
+
+        <div class="correction-choices">
+          <% fields.each do |fld| %>
+            <label class="correction-choice">
+              <input type="checkbox" name="name_change_request[change_fields][]" value="<%= fld[:key] %>"
+                     <%= "checked" if ticked.include?(fld[:key]) %>
+                     data-correction-picker-target="choice"
+                     data-action="change->correction-picker#toggle">
+              <span class="correction-choice__box" aria-hidden="true"><i class="ri-check-line"></i></span>
+              <span class="correction-choice__text">
+                <span class="correction-choice__label"><%= fld[:label] %></span>
+                <span class="correction-choice__current <%= 'is-empty' if fld[:current].blank? %>"><%= fld[:current].presence || empty %></span>
+              </span>
+            </label>
+          <% end %>
+        </div>
+      </section>
+
+      <%# ── 2. Current → new, only for ticked fields ── %>
+      <section class="correction-card correction-section correction-reveal" data-correction-picker-target="changes"
+               <%= "hidden" if ticked.empty? %>>
+        <h2 class="correction-section__title"><%= t("citizen_portal.name_change.changes_title") %></h2>
+        <p class="correction-section__desc"><%= t("citizen_portal.name_change.changes_desc") %></p>
+
+        <div class="correction-rows">
+          <% fields.each do |fld| %>
+            <div class="correction-row correction-reveal" data-correction-picker-target="row" data-field="<%= fld[:key] %>"
+                 <%= "hidden" unless ticked.include?(fld[:key]) %>>
+              <div class="correction-row__current">
+                <span class="correction-eyebrow"><%= fld[:label] %> · <%= t("citizen_portal.name_change.current") %></span>
+                <span class="correction-row__value <%= 'is-empty' if fld[:current].blank? %>"><%= fld[:current].presence || empty %></span>
+              </div>
+              <span class="correction-row__arrow" aria-hidden="true">
+                <i class="ri-arrow-right-line d-none d-sm-inline"></i><i class="ri-arrow-down-line d-sm-none"></i>
+              </span>
+              <div class="correction-row__new">
+                <% if fld[:key] == "dob" %>
+                  <%= f.input :new_dob, as: :date, html5: true,
+                        label: "#{fld[:label]} · #{t('citizen_portal.name_change.new')}",
+                        input_html: { class: "form-control", max: 18.years.ago.to_date.iso8601, min: "1900-01-01" },
+                        label_html: { class: "correction-eyebrow" } %>
+                <% else %>
+                  <%= f.input "new_#{fld[:key]}",
+                        label: "#{fld[:label]} · #{t('citizen_portal.name_change.new')}",
+                        input_html: { class: "form-control", placeholder: fld[:ph], autocomplete: fld[:autocomplete] },
+                        label_html: { class: "correction-eyebrow" } %>
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      </section>
+
+      <%# ── 3. Reason & document ── %>
+      <section class="correction-card correction-section" data-controller="name-change-reason">
+        <h2 class="correction-section__title"><%= t("citizen_portal.name_change.reason_title") %></h2>
+        <p class="correction-section__desc"><%= t("citizen_portal.name_change.reason_desc") %></p>
+
+        <%= f.input :reason, required: true,
+              collection: NameChangeRequest::REASONS.map { |k, v| [t("citizen_portal.name_change.reasons.#{k}", default: v), k] },
+              include_blank: t("citizen_portal.name_change.select_reason"),
+              input_html: {
+                class: "form-select",
+                data: { name_change_reason_target: "reason", action: "change->name-change-reason#toggle" }
+              },
+              label: t("citizen_portal.name_change.reason_label"),
+              label_html: { class: "form-label" } %>
+
+        <div class="correction-other" data-name-change-reason-target="otherField" style="<%= 'display: none;' unless req.reason == 'other' %>">
+          <%= f.input :other_reason,
+                input_html: { placeholder: t("citizen_portal.name_change.other_placeholder"), class: "form-control", rows: 2 },
+                label: t("citizen_portal.name_change.other_reason"),
+                label_html: { class: "form-label" } %>
+        </div>
+
+        <div class="correction-file">
+          <span class="form-label d-block"><%= t("citizen_portal.name_change.supporting_document") %> <abbr title="required">*</abbr></span>
+          <label class="correction-drop <%= 'is-invalid' if req.errors[:supporting_document].any? %>">
+            <%= f.file_field :supporting_document, accept: ".pdf,.jpg,.jpeg,.png", required: true,
+                  class: "correction-drop__input",
+                  data: { correction_picker_target: "file", action: "change->correction-picker#pickFile" } %>
+            <i class="ri-upload-cloud-2-line correction-drop__icon" aria-hidden="true"></i>
+            <span class="correction-drop__title" data-correction-picker-target="fileName"
+                  data-empty="<%= t("citizen_portal.name_change.drop_title") %>"><%= t("citizen_portal.name_change.drop_title") %></span>
+            <span class="correction-drop__hint"><%= t("citizen_portal.name_change.supporting_hint") %></span>
+          </label>
+          <% if req.errors[:supporting_document].any? %>
+            <div class="invalid-feedback d-block"><%= req.errors[:supporting_document].to_sentence %></div>
+          <% end %>
+        </div>
+
+      </section>
+
+      <div class="correction-callout">
+        <i class="ri-shield-check-line" aria-hidden="true"></i>
+        <span><%= t("citizen_portal.name_change.next_steps") %></span>
       </div>
 
-      <%# New Name %>
-      <div class="ballot-section card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
-
-          <div class="ballot-section-head mb-4">
-            <h2 class="ballot-section-title">New Name</h2>
-            <p class="ballot-section-desc mb-0">
-              Enter the legal name you would like on file going forward.
-            </p>
-          </div>
-
-          <div class="row g-3">
-            <div class="col-md-4">
-              <%= f.input :new_first_name, required: true,
-                input_html: {
-                  placeholder: "e.g. Marie",
-                  class: "form-control",
-                  autocomplete: "given-name"
-                },
-                label: "First Name",
-                label_html: { class: "form-label" } %>
-            </div>
-            <div class="col-md-4">
-              <%= f.input :new_middle_name,
-                input_html: {
-                  placeholder: "e.g. Claudette (optional)",
-                  class: "form-control",
-                  autocomplete: "additional-name"
-                },
-                label: "Middle Name",
-                label_html: { class: "form-label" } %>
-            </div>
-            <div class="col-md-4">
-              <%= f.input :new_last_name, required: true,
-                input_html: {
-                  placeholder: "e.g. Dupont",
-                  class: "form-control",
-                  autocomplete: "family-name"
-                },
-                label: "Last Name",
-                label_html: { class: "form-label" } %>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <%# Reason & Document %>
-      <div class="ballot-section card border-0 shadow-sm mb-4" data-controller="name-change-reason">
-        <div class="card-body p-4">
-
-          <div class="ballot-section-head mb-4">
-            <h2 class="ballot-section-title">Reason &amp; Supporting Document</h2>
-            <p class="ballot-section-desc mb-0">
-              Select why you are changing your name and upload a document that
-              proves the change.
-            </p>
-          </div>
-
-          <div class="row g-3">
-            <div class="col-md-6">
-              <%= f.input :reason, required: true,
-                collection: NameChangeRequest::REASONS.map { |k, v| [v, k] },
-                include_blank: "Select a reason",
-                input_html: {
-                  class: "form-select",
-                  data: {
-                    name_change_reason_target: "reason",
-                    action: "change->name-change-reason#toggle"
-                  }
-                },
-                label: "Reason for Name Change",
-                label_html: { class: "form-label" } %>
-            </div>
-
-            <div class="col-md-6" data-name-change-reason-target="otherField" style="display: none;">
-              <%= f.input :other_reason,
-                input_html: {
-                  placeholder: "Please describe...",
-                  class: "form-control",
-                  rows: 2
-                },
-                label: "Other Reason",
-                label_html: { class: "form-label" } %>
-            </div>
-
-            <div class="col-12">
-              <%= f.input :supporting_document, as: :file, required: true,
-                input_html: {
-                  class: "form-control",
-                  accept: ".pdf,.jpg,.jpeg,.png"
-                },
-                label: "Supporting Document",
-                label_html: { class: "form-label" },
-                hint: "Upload a marriage certificate, court order, or official document (PDF, JPG, or PNG)." %>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <%# Privacy Notice — highlighted using the wizard's tip-box idiom %>
-      <div class="enroll-helpful-tip mb-4">
-        <i class="ri-shield-check-line"></i>
-        <div>
-          <strong>Your request is encrypted and secure.</strong>
-          Only authorized administrators can review name change requests.
-          You will be notified by email once your request is reviewed.
-        </div>
-      </div>
-
-      <%# Submit %>
-      <div class="d-flex justify-content-between align-items-center">
-        <%= link_to edit_citizens_profile_path,
-              class: "btn btn-outline-secondary fw-semibold px-4 py-2",
-              style: "font-size: 0.85rem;" do %>
-          <i class="ri-arrow-left-line me-1"></i> Cancel
-        <% end %>
-
-        <%= f.submit "Submit Request",
-            class: "btn btn-primary fw-semibold px-4 py-2",
-            style: "font-size: 0.85rem;",
-            data: { disable_with: "Submitting..." } %>
+      <div class="correction-actions">
+        <%= link_to t("citizen_portal.common.cancel"), edit_citizens_profile_path, class: "btn correction-btn correction-btn--cancel" %>
+        <%= f.submit t("citizen_portal.name_change.submit"),
+              class: "btn correction-btn correction-btn--send",
+              data: { disable_with: t("citizen_portal.submission.submitting"), correction_picker_target: "submit" } %>
       </div>
     <% end %>
-
-    <div class="mt-4 text-center small text-muted">
-      <i class="ri-lock-2-fill text-success me-2"></i>Encrypted • Haiti Government Compliant
-    </div>
   </div>
+
+  <p class="correction-footer">
+    <i class="ri-lock-2-line" aria-hidden="true"></i><%= t("citizen_portal.profile.encrypted_footer") %>
+  </p>
 </div>

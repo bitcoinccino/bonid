@@ -1,0 +1,54 @@
+<%# Partner registered address: the same cascade citizens use (address
+    Stimulus controller: Department → Arrondissement → Commune → Communal
+    section, postal code filled from the section), in the account-page style.
+    Haiti only: it's printed on invoices in the standard Haitian format.
+    Prefilled from the saved address. Locals: f (the partner form). %>
+<% departments = Department.order(:name) %>
+<%= f.fields_for :address, (f.object.address || f.object.build_address) do |a| %>
+  <%= a.hidden_field :country, value: "Haiti" %>
+  <div class="st-grid" data-controller="address" data-address-loading-value="Loading…">
+    <div data-address-target="error" class="st-errors st-field--wide d-none" role="alert">
+      Couldn't load the address list. <a href="#" data-action="click->address#retry">Try again</a>
+    </div>
+
+    <div class="st-field">
+      <%= a.label :department_id, "Department", class: "st-label", for: "address_department_id" %>
+      <%= a.select :department_id, departments.map { |d| [ d.name, d.id ] }, { include_blank: "Select department" },
+                   id: "address_department_id", class: "st-input",
+                   data: { address_target: "department", action: "change->address#loadArrondissements",
+                           slug_map_value: departments.index_by(&:id).transform_values(&:slug).to_json,
+                           prompt: "Select department", selected: a.object.department_id.to_s } %>
+    </div>
+    <div class="st-field">
+      <%= a.label :arrondissement_id, "Arrondissement", class: "st-label", for: "address_arrondissement_id" %>
+      <%= a.select :arrondissement_id, [], { include_blank: "Select arrondissement" },
+                   id: "address_arrondissement_id", class: "st-input", disabled: true,
+                   data: { address_target: "arrondissement", action: "change->address#loadCommunes",
+                           prompt: "Select arrondissement", selected: a.object.arrondissement_id.to_s } %>
+    </div>
+    <div class="st-field">
+      <%= a.label :commune_id, "Commune", class: "st-label", for: "address_commune_id" %>
+      <%= a.select :commune_id, [], { include_blank: "Select commune" },
+                   id: "address_commune_id", class: "st-input", disabled: true,
+                   data: { address_target: "commune", action: "change->address#loadCommunalSections",
+                           prompt: "Select commune", selected: a.object.commune_id.to_s } %>
+    </div>
+    <div class="st-field">
+      <%= a.label :communal_section_id, "Communal section", class: "st-label", for: "address_communal_section_id" %>
+      <%= a.select :communal_section_id, [], { include_blank: "Select communal section" },
+                   id: "address_communal_section_id", class: "st-input", disabled: true,
+                   data: { address_target: "section", action: "change->address#loadPostalCode",
+                           prompt: "Select communal section", selected: a.object.communal_section_id.to_s } %>
+    </div>
+    <div class="st-field">
+      <%= a.label :street_address, "Street address", class: "st-label" %>
+      <%= a.text_field :street_address, class: "st-input", placeholder: "e.g. 21 Rue Capois", autocomplete: "street-address" %>
+    </div>
+    <div class="st-field">
+      <%= a.label :postal_code, "Postal code", class: "st-label" %>
+      <%= a.text_field :postal_code, class: "st-input", readonly: true, placeholder: "HT…",
+                       data: { address_target: "postalCode" }, aria: { describedby: "postal-hint" } %>
+      <span id="postal-hint" class="st-hint">Filled in from the communal section.</span>
+    </div>
+  </div>
+<% end %>

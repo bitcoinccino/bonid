@@ -13,7 +13,13 @@ export default class extends Controller {
 
   static values = {
     expiresAt: String,
-    soundUrl: { type: String, default: "" }
+    soundUrl: { type: String, default: "" },
+    // "Expires in %{time}" / "Expired" (transaction_consents.expires_in / expired_label)
+    expiresInLabel: { type: String, default: "Expires in %{time}" },
+    expiredLabel: { type: String, default: "Expired" },
+    // Translated by the view (transaction_consents.connection_*)
+    liveLabel: { type: String, default: "Live" },
+    reconnectingLabel: { type: String, default: "Reconnecting..." }
   }
 
   connect() {
@@ -50,11 +56,8 @@ export default class extends Controller {
     if (this.hasCountdownTarget) {
       const mins = Math.floor(remaining / 60)
       const secs = remaining % 60
-      if (mins > 0) {
-        this.countdownTarget.textContent = `${mins}m ${secs}s remaining`
-      } else {
-        this.countdownTarget.textContent = `${secs}s remaining`
-      }
+      const time = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`
+      this.countdownTarget.textContent = this.expiresInLabelValue.replace("%{time}", time)
     }
 
     if (remaining <= 0) {
@@ -69,7 +72,7 @@ export default class extends Controller {
       this.focusCardTarget.style.pointerEvents = "none"
     }
     if (this.hasCountdownTarget) {
-      this.countdownTarget.textContent = "Expired"
+      this.countdownTarget.textContent = this.expiredLabelValue
     }
   }
 
@@ -97,16 +100,12 @@ export default class extends Controller {
   monitorConnection() {
     this._updateConnectionUI(true) // optimistic
     this.connectionTimer = setInterval(() => {
-      let connected = false
-      try {
-        // turbo-rails exposes cable consumer at Turbo.cable
-        const cable = window.Turbo?.cable
-        if (cable?.connection) {
-          connected = cable.connection.isOpen?.() ?? false
-        }
-      } catch (_e) {
-        connected = false
-      }
+      // turbo-rails marks each <turbo-cable-stream-source> with a
+      // `connected` attribute while its subscription is live (there is no
+      // window.Turbo.cable.connection in turbo-rails 8, which made this
+      // always read "Reconnecting").
+      const source = this.element.querySelector("turbo-cable-stream-source")
+      const connected = !!source && source.hasAttribute("connected")
       this._updateConnectionUI(connected)
     }, 3000)
   }
@@ -117,7 +116,7 @@ export default class extends Controller {
       this.connectionDotTarget.style.animationName = connected ? "pulse-live" : "none"
     }
     if (this.hasConnectionLabelTarget) {
-      this.connectionLabelTarget.textContent = connected ? "Live" : "Reconnecting..."
+      this.connectionLabelTarget.textContent = connected ? this.liveLabelValue : this.reconnectingLabelValue
       this.connectionLabelTarget.style.color = connected ? "#198754" : "#ffc107"
     }
   }

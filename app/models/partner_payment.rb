@@ -5,6 +5,7 @@ class PartnerPayment < ApplicationRecord
   # ASSOCIATIONS
   # ============================================================
   belongs_to :partner
+  has_one :invoice, dependent: :restrict_with_exception
 
   # ============================================================
   # ENUMS (string-backed for clarity)
@@ -12,6 +13,23 @@ class PartnerPayment < ApplicationRecord
   STATUSES       = %w[pending completed failed refunded].freeze
   PAYMENT_TYPES  = %w[top_up].freeze
   PAYMENT_METHODS = %w[moncash stripe].freeze
+
+  # USDC through Stripe Checkout (Stripe's stablecoin payments). Off until
+  # STRIPE_STABLECOIN_ENABLED=true and Stablecoins is on in the Stripe
+  # Dashboard. Recorded as payment_method "stripe" + metadata rail
+  # "stablecoin", so the webhook and fulfillment stay the same.
+  def self.stablecoin_enabled?
+    ActiveModel::Type::Boolean.new.cast(ENV.fetch("STRIPE_STABLECOIN_ENABLED", false))
+  end
+
+  # What the partner paid with: "stablecoin", "stripe" (card) or "moncash"
+  def method_key
+    stablecoin? ? "stablecoin" : payment_method
+  end
+
+  def stablecoin?
+    payment_method == "stripe" && metadata.is_a?(Hash) && metadata["rail"] == "stablecoin"
+  end
 
   validates :status, inclusion: { in: STATUSES }
   validates :payment_type, inclusion: { in: PAYMENT_TYPES }
@@ -71,8 +89,16 @@ class PartnerPayment < ApplicationRecord
     if currency == "HTG"
       "#{amount.to_i.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse} HTG"
     else
-      "$#{amount}"
+      # "$100.00", "$1,000.00" (was "$100.0")
+      "$#{ActiveSupport::NumberHelper.number_to_delimited(format('%.2f', amount.to_d))}"
     end
+  end
+
+  # The first 8 hex characters of the order number (BONID-73AF3971BFAFD3AF-20261204
+  # -> 73AF3971), short enough to stay on one line on mobile Checkout. The full
+  # order_id stays in Stripe metadata and on the invoice PDF.
+  def short_reference
+    order_id.to_s.split("-")[1].to_s[0, 8].presence || order_id.to_s
   end
 
   private

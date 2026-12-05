@@ -26,10 +26,15 @@
 
 module PartnerPortal
   class TeamController < PartnerPortal::BaseController
+    INVITE_HIDDEN_ROLES = %w[partner_supervisor bank_supervisor].freeze
+
     before_action :set_partner_alias
     before_action :redirect_law_enforcement
-    before_action :set_member, only: [ :destroy, :suspend, :reactivate, :update_role ]
-    before_action :require_admin!, only: [ :new, :lookup, :create, :destroy, :update_role ]
+    before_action :set_member, only: [ :destroy, :suspend, :reactivate, :update_role, :resend_invite, :cancel_invite ]
+    before_action :require_admin!, only: [ :new, :lookup, :create, :destroy, :update_role, :resend_invite, :cancel_invite ]
+    # The organization always keeps one active Admin (backend guard; the
+    # Team actions modal hides these actions for that member too)
+    before_action :protect_last_admin!, only: [ :destroy, :suspend ]
     before_action :require_admin_or_supervisor!, only: [ :suspend, :reactivate ]
 
     # === LIST TEAM MEMBERS ===
@@ -41,6 +46,8 @@ module PartnerPortal
 
       @admins  = @team_members.select { |u| u.has_role?(:partner_admin) }
       @pending = @team_members.select { |u| u.invitation_accepted_at.nil? && u.invitation_sent_at.present? }
+      # One list on the page: everyone not waiting on an invitation, admins first
+      @members = (@team_members.to_a - @pending).sort_by { |u| [ u.has_role?(:partner_admin) ? 0 : 1, u.full_name.to_s.downcase ] }
 
       # Sectors with specialized roles get their own groups
       if onaca_sector?
@@ -66,39 +73,27 @@ module PartnerPortal
       @role_options = role_options
       return unless params[:bonid].present?
 
-      @bonid = params[:bonid].to_s.strip
-      @person = TeamInvitationService.lookup(@bonid)
-      return if @person.nil? || !@person[:verified]
-
-      load_electoral_offices_for_cep
-      render :confirm
+      run_lookup
     end
 
     # === BONID LOOKUP (AJAX or form post) ===
     # Partner admin enters a BonID code → we return the person's name + masked email
     # so they can confirm before sending the invitation.
+    # Free (it's the partner's own staff), but every lookup is in the
+    # security log. When several BonIDs end with the code, ask for the birth
+    # year like the dashboard does; never guess between people.
     def lookup
-      @bonid = params[:bonid].to_s.strip
-      @person = TeamInvitationService.lookup(@bonid)
       @role_options = role_options
-
-      if @person.nil?
-        flash.now[:error] = "Pa gen moun ak BonID \"#{@bonid}\". Verifye kòd la epi eseye ankò."
-        return render :new
-      end
-
-      unless @person[:verified]
-        flash.now[:error] = "#{@person[:full_name]} gen yon kont BonID men li poko verifye."
-        return render :new
-      end
-
-      # Render the confirmation step with person details
-      load_electoral_offices_for_cep
-      render :confirm
+      run_lookup
     end
 
     # === SEND INVITATION ===
     def create
+      if INVITE_HIDDEN_ROLES.include?(params[:role].to_s)
+        flash[:error] = tt(:msg_role_invalid, role: params[:role])
+        return redirect_to new_partner_portal_team_path
+      end
+
       if (reason = cep_invite_invalid_reason)
         flash[:error] = reason
         return redirect_to new_partner_portal_team_path(bonid: params[:bonid])
@@ -114,7 +109,7 @@ module PartnerPortal
       )
 
       if result.success?
-        flash[:success] = "Envitasyon voye bay #{result.user.full_name}."
+        flash[:success] = tt(:msg_invited, name: result.user.full_name)
         redirect_to partner_portal_team_index_path
       else
         flash[:error] = result.error
@@ -125,7 +120,7 @@ module PartnerPortal
     # === REVOKE ACCESS ===
     def destroy
       if @member == current_user
-        flash[:error] = "Ou pa ka retire tèt ou nan ekip la."
+        flash[:error] = tt(:msg_remove_self)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -133,6 +128,7 @@ module PartnerPortal
         # Remove all possible partner roles
         all_partner_role_keys.each { |r| @member.remove_role(r) if @member.has_role?(r) }
         @member.update!(partner_id: nil)
+        @member.reset_staff_sessions!
 
         PartnerAuditLog.create!(
           partner:    @partner,
@@ -153,30 +149,31 @@ module PartnerPortal
         ).deliver_later
       end
 
-      flash[:success] = "#{@member.full_name} retire nan ekip la."
+      flash[:success] = tt(:msg_removed, name: @member.full_name)
       redirect_to partner_portal_team_index_path
     end
 
     # === SUSPEND MEMBER ===
     def suspend
       if @member == current_user
-        flash[:error] = "Ou pa ka sispann tèt ou."
+        flash[:error] = tt(:msg_suspend_self)
         return redirect_to partner_portal_team_index_path
       end
 
       # Supervisors can only suspend agents/tellers, not admins
       if supervisor_only? && @member.has_role?(:partner_admin)
-        flash[:error] = "Sèlman administratè ka sispann yon lòt administratè."
+        flash[:error] = tt(:msg_suspend_admin)
         return redirect_to partner_portal_team_index_path
       end
 
       unless @member.active?
-        flash[:warning] = "#{@member.full_name} deja sispann."
+        flash[:warning] = tt(:msg_already_suspended, name: @member.full_name)
         return redirect_to partner_portal_team_index_path
       end
 
       ActiveRecord::Base.transaction do
         @member.update!(active: false)
+        @member.reset_staff_sessions!
 
         PartnerAuditLog.create!(
           partner:    @partner,
@@ -198,19 +195,19 @@ module PartnerPortal
         ).deliver_later
       end
 
-      flash[:success] = "#{@member.full_name} sispann."
+      flash[:success] = tt(:msg_suspended, name: @member.full_name)
       redirect_to partner_portal_team_index_path
     end
 
     # === REACTIVATE MEMBER ===
     def reactivate
       if supervisor_only? && @member.has_role?(:partner_admin)
-        flash[:error] = "Sèlman administratè ka reaktive yon lòt administratè."
+        flash[:error] = tt(:msg_reactivate_admin)
         return redirect_to partner_portal_team_index_path
       end
 
       if @member.active?
-        flash[:warning] = "#{@member.full_name} deja aktif."
+        flash[:warning] = tt(:msg_already_active, name: @member.full_name)
         return redirect_to partner_portal_team_index_path
       end
 
@@ -235,27 +232,55 @@ module PartnerPortal
         ).deliver_later
       end
 
-      flash[:success] = "#{@member.full_name} reaktive."
+      flash[:success] = tt(:msg_reactivated, name: @member.full_name)
+      redirect_to partner_portal_team_index_path
+    end
+
+    # === PENDING INVITATIONS ===
+    # New link (the old one stops working), sent again to the verified email
+    def resend_invite
+      return redirect_to(partner_portal_team_index_path, alert: tt(:msg_not_pending)) unless invitation_pending?(@member)
+
+      TeamInvitationService.resend!(user: @member, partner: @partner, by: current_user)
+      flash[:success] = tt(:msg_invite_resent, name: member_display_name(@member))
+      redirect_to partner_portal_team_index_path
+    end
+
+    # Withdraw before it's accepted: roles and team link removed, link dead
+    def cancel_invite
+      return redirect_to(partner_portal_team_index_path, alert: tt(:msg_not_pending)) unless invitation_pending?(@member)
+
+      TeamInvitationService.cancel!(user: @member, partner: @partner, by: current_user)
+      flash[:success] = tt(:msg_invite_cancelled, name: member_display_name(@member))
       redirect_to partner_portal_team_index_path
     end
 
     # === REASSIGN ROLE ===
     def update_role
       if @member == current_user
-        flash[:error] = "Ou pa ka chanje wòl tèt ou."
+        flash[:error] = tt(:msg_role_self)
         return redirect_to partner_portal_team_index_path
       end
 
       new_role = params[:role].to_s
       sector = partner_sector_key
-      valid_keys = GovernmentRoleConstants.valid_role_keys_for(sector)
+      # Same list as the Invite modal (no hidden v1 roles, no admin for CEP)
+      valid_keys = GovernmentRoleConstants.valid_role_keys_for(sector) & role_options.map(&:last)
 
       unless valid_keys.include?(new_role)
-        flash[:error] = "Wòl \"#{new_role}\" pa valid pou sektè sa a."
+        flash[:error] = tt(:msg_role_invalid, role: new_role)
         return redirect_to partner_portal_team_index_path
       end
 
       old_roles = all_partner_role_keys.select { |r| @member.has_role?(r) }
+      if old_roles == [ new_role ]
+        flash[:warning] = tt(:msg_role_same, name: member_display_name(@member))
+        return redirect_to partner_portal_team_index_path
+      end
+      if new_role != "partner_admin" && last_active_admin?(@member)
+        flash[:error] = tt(:msg_last_admin)
+        return redirect_to partner_portal_team_index_path
+      end
 
       ActiveRecord::Base.transaction do
         # Remove all existing partner roles
@@ -263,6 +288,9 @@ module PartnerPortal
 
         # Assign new role
         @member.add_role(new_role)
+        # Partner Portal (admin) and Agent portal (agents) are different
+        # sign-ins: end open sessions so they sign in under the new role
+        @member.reset_staff_sessions!
 
         new_label = GovernmentRoleConstants.role_label(sector, new_role)
 
@@ -281,12 +309,58 @@ module PartnerPortal
         )
       end
 
-      new_label = GovernmentRoleConstants.role_label(sector, new_role)
-      flash[:success] = "#{@member.full_name} se #{new_label} kounye a."
+      flash[:success] = tt(:msg_role_changed, name: @member.full_name, role: GovernmentRoleConstants.translated_label(sector, new_role))
       redirect_to partner_portal_team_index_path
     end
 
     private
+
+    # Shared by #new (?bonid= links) and #lookup (the form). Errors stay in
+    # the invite step (shown in the modal), not as toasts.
+    def run_lookup
+      @bonid      = TeamInvitationService.clean_suffix(params[:bonid])
+      @birth_year = params[:birth_year].to_s.strip.presence
+      status, user = TeamInvitationService.resolve(@bonid, birth_year: @birth_year)
+      audit_invite_lookup(status, user)
+
+      case status
+      when :multiple
+        @needs_birth_year = true
+        @lookup_error = @birth_year ? tt(:msg_multi_after_year) : tt(:msg_multi)
+        return render :new, status: :unprocessable_entity
+      when :not_found
+        @needs_birth_year = @birth_year.present?
+        @lookup_error = tt(:msg_no_bonid, bonid: @bonid)
+        return render :new, status: :unprocessable_entity
+      end
+
+      @person = TeamInvitationService.profile(user)
+      unless @person && @person[:verified]
+        @lookup_error = tt(:msg_not_verified, name: user.full_name)
+        return render :new, status: :unprocessable_entity
+      end
+
+      load_electoral_offices_for_cep
+      render :confirm
+    end
+
+    def audit_invite_lookup(status, user)
+      PartnerAuditLog.log!(@partner, current_user, "team_invite_lookup", {
+        bonid_suffix:    @bonid.last(6),
+        birth_year:      @birth_year.present?,
+        result:          status.to_s,
+        matched_user_id: user&.id,
+        looked_up_by:    current_user.full_name,
+        looked_up_by_id: current_user.id,
+        ip:              request.remote_ip
+      })
+    rescue StandardError => e
+      Rails.logger.error("[TeamController] invite lookup audit failed: #{e.class}: #{e.message}")
+    end
+
+    def tt(key, **opts)
+      t("partner_portal.team_page.#{key}", **opts)
+    end
 
     # Alias so controller + views can use current_user consistently
     def current_user
@@ -309,7 +383,7 @@ module PartnerPortal
     def set_member
       @member = @partner.users.find(params[:id])
     rescue ActiveRecord::RecordNotFound
-      flash[:error] = "Manm ekip la pa jwenn."
+      flash[:error] = tt(:msg_not_found)
       redirect_to partner_portal_team_index_path
     end
 
@@ -322,7 +396,10 @@ module PartnerPortal
       # partner_admin from the CEP role picker. See 2026-04-20
       # scope reframe (verify + register voters only).
       options = options.reject { |(_, key)| key == "partner_admin" } if sector == "cep"
-      options
+      # v1: supervisors have no portal yet (not an Agent-portal role, not an
+      # admin), so an invited supervisor couldn't sign in anywhere. The roles
+      # stay defined; they're just not offered until v1.1.
+      options.reject { |(_, key)| INVITE_HIDDEN_ROLES.include?(key) }
     end
 
     # ============================================================
@@ -331,7 +408,7 @@ module PartnerPortal
     def require_admin!
       return if current_user.has_role?(:partner_admin)
 
-      flash[:error] = "Sèlman administratè ka fè aksyon sa a."
+      flash[:error] = tt(:msg_only_admin)
       redirect_to partner_portal_team_index_path
     end
 
@@ -340,7 +417,7 @@ module PartnerPortal
       return if current_user.has_role?(:partner_supervisor)
       return if current_user.has_role?(:bank_supervisor)
 
-      flash[:error] = "Sèlman administratè oswa sipèvizè ka fè aksyon sa a."
+      flash[:error] = tt(:msg_only_admin_or_supervisor)
       redirect_to partner_portal_team_index_path
     end
 
@@ -410,13 +487,13 @@ module PartnerPortal
       when "partner_admin"
         # Admin seat is seeded, not invited. Block at the controller so a
         # crafted form post can't grant admin via the invite endpoint.
-        "Envitasyon admin pa disponib. Ou ka sèlman envite Ajan Enskripsyon."
+        tt(:msg_cep_no_admin)
       when "partner_agent"
-        return "Chwazi yon BEK pou Ajan Enskripsyon an." if raw.blank?
-        return "BEK chwazi a pa egziste." unless ElectoralOffice.bek.exists?(id: raw)
+        return tt(:msg_cep_choose_bek) if raw.blank?
+        return tt(:msg_cep_bek_missing) unless ElectoralOffice.bek.exists?(id: raw)
         nil
       else
-        "Wòl pa valid pou yon envitasyon CEP."
+        tt(:msg_cep_role_invalid)
       end
     end
 
@@ -428,6 +505,34 @@ module PartnerPortal
     def all_partner_role_keys
       ALL_PARTNER_ROLES
     end
+
+    def invitation_pending?(user) = user.invitation_sent_at.present? && user.invitation_accepted_at.nil?
+
+    # Active, signed-up Admins (a pending invitee can't sign in yet)
+    def active_admin_ids
+      @active_admin_ids ||= @partner.users.with_role(:partner_admin).where(active: true)
+                                    .where("users.invitation_sent_at IS NULL OR users.invitation_accepted_at IS NOT NULL")
+                                    .pluck(:id)
+    end
+
+    def last_active_admin?(member)
+      member.has_role?(:partner_admin) && active_admin_ids.include?(member.id) && active_admin_ids.size <= 1
+    end
+    helper_method :last_active_admin?
+
+    def protect_last_admin!
+      # Acting on yourself, or a supervisor on an Admin: those checks answer first
+      return if @member == current_user || supervisor_only?
+      return unless last_active_admin?(@member)
+
+      flash[:error] = tt(:msg_last_admin)
+      redirect_to partner_portal_team_index_path
+    end
+
+    def member_display_name(user) = helpers.team_member_name(user)
+
+    # Change role in the Team actions modal: the Invite modal's list
+    helper_method :role_options
 
     helper_method :onaca_sector?, :banking_sector?, :cep_sector?
   end

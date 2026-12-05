@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
-# Validates Haitian CIN (Carte d'Identification Nationale) numbers
-# and passport numbers.
+# Validates the two numbers a Haitian ID profile holds:
 #
-# CIN: either the number printed on the CIN card (9 letters/digits,
-# e.g. T1K2N8697 — the format the profile form shows as its example) or
-# the 10-digit NINU (Numéro d'Identification National Unique).
-#
-# Passport: 6-9 alphanumeric characters
+# - NINU (Numéro d'Identification National Unique): 10 digits, printed on
+#   the CIN, the same for life across every new card. Required for a CIN,
+#   optional for a passport (.ninu_required?). It ties one person to one
+#   BonID. Checked with .valid_ninu?.
+# - The document's own number (.valid? with the id type), which identifies
+#   the physical document and changes with each new one:
+#     CIN card: 9 letters/digits (e.g. T1K2N8697)
+#     Passport: 6-9 letters/digits (e.g. R10772334)
 #
 class CinNumberValidator
   # NINU — 10-digit Numéro d'Identification National Unique.
@@ -19,7 +21,7 @@ class CinNumberValidator
   # Haitian passport — alphanumeric, 6–9 characters
   PASSPORT_FORMAT = /\A[A-Z0-9]{6,9}\z/i
 
-  CIN_ERROR = "Nimewo CIN pa valid. Antre nimewo ki sou kat CIN ou (egz. T1K2N8697) oswa NINU 10 chif ou."
+  CIN_ERROR = "Nimewo kat CIN pa valid. Antre nimewo 9 karaktè ki sou kat la (egz. T1K2N8697)."
 
   # Validate a document number against the expected format for the given ID type.
   # Strips dashes and spaces before checking.
@@ -30,7 +32,7 @@ class CinNumberValidator
 
     case id_type.to_s
     when "cin"
-      cleaned.match?(NINU_FORMAT) || cleaned.match?(CIN_CARD_FORMAT)
+      cleaned.match?(CIN_CARD_FORMAT)
     when "passport"
       cleaned.match?(PASSPORT_FORMAT)
     else
@@ -56,6 +58,18 @@ class CinNumberValidator
     return :cin_card if cleaned.match?(CIN_CARD_FORMAT)
 
     nil
+  end
+
+  # NINU rule: required for a CIN, optional for a passport (minors and
+  # some diaspora holders have a passport but no CIN). When given, it must
+  # be 10 digits and is unique per person either way.
+  def self.ninu_required?(id_type)
+    id_type.to_s == "cin"
+  end
+
+  # The 10-digit NINU, with or without separators.
+  def self.valid_ninu?(number)
+    normalize(number).match?(NINU_FORMAT)
   end
 
   # Strip dashes, spaces, and dots from the number.

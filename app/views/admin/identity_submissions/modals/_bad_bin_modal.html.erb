@@ -1,9 +1,12 @@
+<% bad_bin_url = (defined?(current_reviewer) && current_reviewer.present?) ?
+     reject_bin_reviewers_identity_submission_path(submission) :
+     reject_bin_admin_identity_submission_path(submission.uuid) %>
 <div class="modal fade" id="badBinModal" tabindex="-1" aria-labelledby="badBinModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content rounded-3 bg-white">
-      <%= form_with url: reject_bin_admin_identity_submission_path(submission.uuid),
+      <%= form_with url: bad_bin_url,
+                    scope: :identity_submission,
                     method: :patch,
-                    data: { turbo_frame: "modal-body" },
                     local: true do |form| %>
         <div class="modal-header gradient-bg text-white">
           <h5 class="modal-title" id="badBinModalLabel">
@@ -13,12 +16,8 @@
         </div>
 
         <div class="modal-body" id="modal-body">
-          <% if flash[:alert].present? %>
-            <div class="alert alert-dismissible fade show alert-danger"><%= flash[:alert] %></div>
-          <% end %>
-
           <p class="text-muted small mb-3">
-            Moving this submission to <strong>BadBin</strong> will stage it for rejection. 
+            Moving this submission to <strong>BadBin</strong> stages it for rejection. The citizen is told only when the BadBin is rejected.
             Please select a reason below.
           </p>
 

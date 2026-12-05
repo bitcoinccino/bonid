@@ -17,41 +17,81 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
   before_action :require_partner_admin!, only: [:top_up, :reconcile]
 
   # ============================================================
-  # GET /partner_portal/credits
-  # "Gas Gauge" wallet dashboard
+  # GET /partner_portal/credits — Credits & Billing (one page)
+  #   Wallet  · balance, free lookups left today, runway
+  #   Top up  · packages / custom ($10–$10,000, same as #top_up) + pending MonCash
+  #   Prices  · one table: tier, covers, price per call, calls the balance covers
+  #   History · tabs: charges (ledger) | payments (top-up orders, was /billing)
   # ============================================================
+  PAYMENT_STATUSES = %w[completed pending failed refunded].freeze
+  PAYMENT_METHODS  = %w[moncash stripe].freeze
+
   def show
     @partner = @current_partner
-    @balance = @partner.credit_balance
-    @purchasing_power = @partner.credit_purchasing_power
+    # Back from Stripe: credit first (if the webhook is late), so the wallet below is current
+    @stripe_return = stripe_return_status if params[:stripe_session].present?
+    @balance = @partner.reload.credit_balance.to_d
 
-    # Exchange rate for HTG pricing
     @rate = CurrencyRate.current(from: "USD", to: "HTG")
     @htg_rate = @rate&.effective_rate || 150.0
-
-    # Top-up packages with dynamic HTG pricing
     @packages = top_up_packages
 
-    # Combined activity feed (top-ups + deductions, chronological)
-    @activity = @partner.credit_ledger_entries.recent.limit(50)
+    @free_left = @partner.free_portal_lookups_remaining
+    @free_total = CreditLedgerEntry::TRIAL_PORTAL_LOOKUPS
 
-    # Usage stats
-    @stats = {
-      credits_used_today: @partner.credit_ledger_entries.deductions.today.sum(:amount).abs,
-      credits_used_this_month: @partner.credits_used_this_month,
-      credits_added_this_month: @partner.credits_added_this_month,
-      top_api_calls: @partner.credit_ledger_entries.deductions.this_month
-                            .group(:endpoint_key).sum(:amount)
-                            .transform_values(&:abs)
-                            .sort_by { |_, v| -v }.first(5)
-    }
+    # Runway: balance ÷ average daily paid spend over 30 days (nil = no paid usage)
+    spent_30 = @partner.credit_ledger_entries.deductions.where(created_at: 30.days.ago..).sum(:amount).abs.to_d
+    @spent_30 = spent_30
+    @runway_days = spent_30.positive? ? (@balance / (spent_30 / 30)).floor : nil
 
-    # Pending MonCash payments (for reconciliation)
+    @tiers = CreditLedgerEntry.active_tiers.map do |name, tier|
+      { key: name.parameterize(separator: "_"), cost: tier[:cost], covers: (@balance / tier[:cost]).floor }
+    end
+
     @pending_payments = @partner.partner_payments
                                .where(payment_method: "moncash", status: "pending")
                                .where("created_at > ?", 24.hours.ago)
                                .order(created_at: :desc)
+
+    @stats = {
+      spent_today: @partner.credit_ledger_entries.deductions.today.sum(:amount).abs,
+      spent_month: @partner.credits_used_this_month,
+      added_month: @partner.credits_added_this_month
+    }
+
+    @tab = params[:tab] == "payments" ? "payments" : "charges"
+    if @tab == "payments"
+      @status = params[:status].presence_in(PAYMENT_STATUSES)
+      @method = params[:method].presence_in(PAYMENT_METHODS)
+      scope = @partner.partner_payments.includes(:invoice).recent
+      scope = scope.where(status: @status) if @status
+      scope = scope.where(payment_method: @method) if @method
+      @payments = scope.page(params[:page]).per(25)
+    else
+      @activity = @partner.credit_ledger_entries.recent.page(params[:page]).per(25)
+    end
   end
+
+  # Back from Stripe Checkout (success_url). The webhook usually credits the
+  # wallet first; if it hasn't yet, ask Stripe for the session and fulfil it
+  # here (same idempotent service). Returns :added, :confirming or nil.
+  def stripe_return_status
+    payment = @partner.partner_payments.stripe.find_by(stripe_session_id: params[:stripe_session].to_s)
+    return nil unless payment
+    return :added if payment.completed?
+
+    session = Stripe::Checkout::Session.retrieve(payment.stripe_session_id)
+    result = StripeTopUpFulfillment.call(session)
+    if %i[fulfilled already_fulfilled].include?(result.status)
+      :added
+    else
+      :confirming
+    end
+  rescue Stripe::StripeError => e
+    Rails.logger.warn("[Credits#show] Stripe session check failed: #{e.message}")
+    :confirming
+  end
+  private :stripe_return_status
 
   # ============================================================
   # POST /partner_portal/credits/top_up
@@ -75,6 +115,12 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
       top_up_moncash(partner, credits, usd_amount)
     when "stripe"
       top_up_stripe(partner, credits, usd_amount)
+    when "stablecoin"
+      if PartnerPayment.stablecoin_enabled?
+        top_up_stripe(partner, credits, usd_amount, stablecoin: true)
+      else
+        redirect_to partner_portal_credits_path, alert: "Peman an stablecoin poko disponib."
+      end
     else
       redirect_to partner_portal_credits_path, alert: "Chwazi yon metòd peman (MonCash oswa Stripe)."
     end
@@ -178,33 +224,97 @@ class PartnerPortal::CreditsController < PartnerPortal::BaseController
   # ============================================================
   # Stripe Top-Up
   # ============================================================
-  def top_up_stripe(partner, credits, usd_amount)
-    stripe_customer_id = partner.stripe_customer_id || create_stripe_customer!(partner)
+  # Card top-up. The pending order is saved BEFORE the redirect (so it shows
+  # under Payments and the webhook can find it); credits are only added by
+  # StripeTopUpFulfillment once Stripe reports the session paid.
+  # stablecoin: true opens the same Checkout with USDC as the only method
+  # (Stripe settles it to the account in USD). Card otherwise.
+  def top_up_stripe(partner, credits, usd_amount, stablecoin: false)
+    stripe_customer_id = stripe_customer_for(partner)
+
+    payment = PartnerPayment.create!(
+      partner: partner,
+      payment_method: "stripe",
+      amount: usd_amount,
+      currency: "USD",
+      status: "pending",
+      payment_type: "top_up",
+      metadata: { credits: credits, usd_amount: usd_amount, initiated_at: Time.current.iso8601,
+                  initiated_by: current_partner_admin&.id, rail: (stablecoin ? "stablecoin" : "card") }
+    )
 
     session = Stripe::Checkout::Session.create(
       customer: stripe_customer_id,
-      payment_method_types: ["card"],
-      line_items: [{
+      payment_method_types: [ stablecoin ? "crypto" : "card" ],
+      line_items: [ {
         price_data: {
           currency: "usd",
           unit_amount: (usd_amount * 100).to_i,
+          # Shown on Checkout's left panel, in the partner's language: which
+          # account is being funded and a short order reference (the full
+          # order number is in metadata and on the invoice PDF)
           product_data: {
-            name: "BonID Credits",
-            description: "#{credits.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse} Credits"
+            name: t("partner_portal.credits.checkout.name"),
+            description: t("partner_portal.credits.checkout.description",
+                           credits: checkout_credit_count(credits), partner: partner.name,
+                           ref: payment.short_reference)
           }
         },
         quantity: 1
-      }],
+      } ],
       mode: "payment",
-      success_url: partner_portal_credits_url(success: true, credits: credits),
+      # Checkout's own labels; Stripe has no Kreyòl, so ht follows the browser
+      locale: (%w[en fr].include?(I18n.locale.to_s) ? I18n.locale.to_s : "auto"),
+      # One line above the Pay button; crypto can take minutes to confirm
+      custom_text: { submit: { message: t("partner_portal.credits.checkout.submit_notice", partner: partner.name) } },
+      # Shown in the Stripe Dashboard's Description column, for reconciling payouts
+      payment_intent_data: {
+        description: "BonID credits top-up — #{partner.name} (#{payment.order_id})",
+        metadata: { order_number: payment.order_id, payment_id: payment.id }
+      },
+      client_reference_id: payment.id.to_s,
+      # {CHECKOUT_SESSION_ID} must reach Stripe unescaped; it fills it in
+      success_url: stripe_success_url,
       cancel_url: partner_portal_credits_url(cancel: true),
-      metadata: { partner_id: partner.id, credits: credits, type: "credit_top_up" }
+      metadata: { payment_id: payment.id, partner_id: partner.id, credits: credits, type: "credit_top_up",
+                  order_number: payment.order_id }
     )
+    payment.update!(stripe_session_id: session.id, payment_token: session.id)
 
     redirect_to session.url, allow_other_host: true
   rescue Stripe::StripeError => e
+    payment&.fail!(reason: e.message)
     Rails.logger.error("[Credits#top_up_stripe] Stripe error: #{e.message}")
     redirect_to partner_portal_credits_path, alert: "Erè Stripe: #{e.message}"
+  end
+
+  # "10" for whole amounts, "12.50" otherwise ("12,50" in French)
+  def checkout_credit_count(credits)
+    return credits.to_i.to_s if credits == credits.to_i
+    text = format("%.2f", credits)
+    I18n.locale.to_s == "fr" ? text.tr(".", ",") : text
+  end
+
+  # Where Stripe sends the partner back. {CHECKOUT_SESSION_ID} must reach
+  # Stripe unescaped, so it can't go through the URL helper, and the helper's
+  # URL may already have a query (?lang=en): add it with "&" then.
+  def stripe_success_url
+    base = partner_portal_credits_url
+    "#{base}#{base.include?('?') ? '&' : '?'}stripe_session={CHECKOUT_SESSION_ID}"
+  end
+
+  # The saved customer, or a new one if it's gone from this Stripe account
+  # (deleted, or the keys now point to a different account)
+  def stripe_customer_for(partner)
+    if partner.stripe_customer_id.present?
+      begin
+        customer = Stripe::Customer.retrieve(partner.stripe_customer_id)
+        return customer.id unless customer.respond_to?(:deleted) && customer.deleted
+      rescue Stripe::InvalidRequestError => e
+        raise unless e.code.to_s == "resource_missing"
+      end
+    end
+    create_stripe_customer!(partner)
   end
 
   def create_stripe_customer!(partner)

@@ -38,6 +38,27 @@ RSpec.describe "OAuth Consent Flow", type: :request do
       expect(response.body).to include("Unibank")
     end
 
+    it "lists each requested scope with the fields the partner receives" do
+      authorize!
+      follow_redirect!
+      expect(response.body).to include("Identity", "Email address", "passport details")
+      expect(response.body).to include('data-bs-target="#oc-deny-modal"', 'form="deny-form"')
+      expect(response.body).to include("Deny Unibank&#39;s request?", "You may not be able to sign in to Unibank")
+      bonid = citizen.identity_submissions.approved.first.bonid
+      expect(response.body).to include(ApplicationController.helpers.citizen_masked_bonid(bonid))
+    end
+
+    it "splits new scopes from already-granted ones on an upgrade" do
+      create(:consent_grant, :approved, citizen: citizen, partner: partner,
+                             requested_scopes: %w[openid profile], granted_scopes: %w[openid profile])
+      authorize!
+      follow_redirect!
+      body = response.body
+      expect(body).to include("New permissions requested", "Already granted")
+      expect(body.index("Email address")).to be < body.index("Already granted")
+      expect(body.index("Already granted")).to be < body.index("passport details")
+    end
+
     it "returns the consent payload as JSON" do
       authorize!
       get "/oauth/consent.json"
@@ -109,6 +130,52 @@ RSpec.describe "OAuth Consent Flow", type: :request do
     it "does not leave a flash behind for the BonID dashboard" do
       authorize!
       expect(flash[:notice]).to be_blank
+    end
+
+    describe "Deny" do
+      let(:grant) { citizen.consent_grants.find_by(partner: partner) }
+      let!(:token) do
+        OauthAccessToken.create!(partner: partner, citizen: citizen,
+                                 scopes: %w[openid profile email], expires_at: 1.hour.from_now)
+      end
+
+      def deny!
+        get "/oauth/consent"
+        state = response.body[/name="state" value="([^"]+)"/, 1] || "partner-state-123"
+        post "/oauth/decision", params: { decision: "deny", state: state }
+      end
+
+      it "on a request for more scopes keeps the access the citizen already gave" do
+        get "/oauth/authorize", params: {
+          partner: partner.slug, redirect_uri: redirect_uri,
+          scope: "openid profile email phone", state: "partner-state-123"
+        }
+        follow_redirect!
+        expect(response.body).to include("New permissions requested", "Signed in as")
+        expect(response.body).to include("Deny the new request?", "keeps what you already shared", "may not work")
+
+        expect { deny! }.not_to have_enqueued_job(ConsentWebhookJob)
+
+        expect(response).to redirect_to(%r{\A#{Regexp.escape(redirect_uri)}.*status=denied})
+        expect(grant.reload).to be_active
+        expect(grant.granted_scopes).to eq(%w[openid profile email])
+        expect(grant.requested_scopes).to eq(%w[openid profile email])
+        expect(token.reload.revoked_at).to be_nil
+        expect(grant.audit_log.values.last["action"]).to eq("upgrade_declined")
+        expect(grant.audit_log.values.last["details"]["scopes"]).to eq(%w[phone])
+      end
+
+      it "on a full re-consent (prompt=consent) still revokes everything" do
+        get "/oauth/authorize", params: {
+          partner: partner.slug, redirect_uri: redirect_uri,
+          scope: "openid profile email", prompt: "consent", state: "partner-state-123"
+        }
+        deny!
+
+        expect(response).to redirect_to(%r{status=denied})
+        expect(grant.reload).to be_revoked
+        expect(token.reload.revoked_at).to be_present
+      end
     end
 
     it "prompt=consent forces the consent screen anyway" do

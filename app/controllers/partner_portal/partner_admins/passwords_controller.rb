@@ -3,7 +3,7 @@
 module PartnerPortal
   module PartnerAdmins
     class PasswordsController < Devise::PasswordsController
-      layout "partner_portal/partner_admins_auth"
+      layout "citizen_auth" # same look as the partner sign-in
       respond_to :html, :turbo_stream
 
       # 🔥 CRITICAL: Force Devise mapping BEFORE ANYTHING runs
@@ -38,13 +38,10 @@ module PartnerPortal
       def create
         self.resource = resource_class.find_by(email: resource_params[:email])
 
-        if resource.nil?
-          flash[:alert] = "No account found with that email."
-          redirect_to new_partner_admin_session_path and return
-        end
-
-        unless resource.has_role?(:partner_admin)
-          flash[:alert] = "Only Partner Admin accounts can reset here."
+        # Same answer whether or not the email has a partner admin account,
+        # so this page can't be used to find out who has one.
+        unless resource&.has_role?(:partner_admin)
+          flash[:notice] = t("partner_portal.signin.link_sent")
           redirect_to new_partner_admin_session_path and return
         end
 
@@ -59,13 +56,13 @@ module PartnerPortal
         self.resource = resource_class.reset_password_by_token(resource_params)
 
         if resource.blank? || resource.id.blank?
-          flash[:alert] = "Invalid or expired reset token. Please request a new one."
+          flash[:alert] = t("partner_portal.signin.token_invalid")
           redirect_to new_partner_admin_password_path and return
         end
 
         fresh_user = User.find_by(id: resource.id)
         unless fresh_user&.has_role?(:partner_admin)
-          flash[:alert] = "Invalid account type for this portal."
+          flash[:alert] = t("partner_portal.signin.token_invalid")
           redirect_to new_partner_admin_session_path and return
         end
 
@@ -73,17 +70,9 @@ module PartnerPortal
           resource.unlock_access! if unlockable?(resource)
 
           respond_to do |format|
-            format.html do
-              flash[:notice] = "Password updated successfully. Please log in."
-              redirect_to new_partner_admin_session_path
-            end
-
-            format.turbo_stream do
-              render turbo_stream: turbo_stream.replace(
-                "flash",
-                partial: "shared/flash",
-                locals: { notice: "Password updated successfully. Please log in." }
-              )
+            format.any(:html, :turbo_stream) do
+              flash[:notice] = t("partner_portal.signin.updated")
+              redirect_to new_partner_admin_session_path(format: :html)
             end
           end
 
@@ -100,7 +89,7 @@ module PartnerPortal
       # ---------------------------------------------------------------------
       def respond_with(resource, _opts = {})
         if request.format.turbo_stream?
-          flash[:notice] = "A reset link has been sent to your email."
+          flash[:notice] = t("partner_portal.signin.link_sent")
           redirect_to new_partner_admin_session_path(format: :html)
         else
           super

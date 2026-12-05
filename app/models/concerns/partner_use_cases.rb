@@ -130,8 +130,44 @@ module PartnerUseCases
     [ "Other", "other" ]
   ].freeze
 
+  # USE_CASES is keyed by use-case group, not by stored sector value
+  # (sectors are commercial_bank, hospital, embassy, ...). Map each sector
+  # group from PartnerSectorConstants::SECTORS to its list; anything not
+  # listed gets the generic "default" list.
+  USE_CASE_GROUP_FOR_SECTOR_GROUP = {
+    "Finance"                => "banking",
+    "Fintech & Mobile Money" => "fintech",
+    "Law Enforcement"        => "pnh",
+    "Diplomacy"              => "embassy_services",
+    "Healthcare"             => "hospital",
+    "Education"              => "education",
+    "Insurance"              => "insurance"
+  }.freeze
+
+  # Per-sector exceptions to the group mapping above
+  USE_CASE_GROUP_OVERRIDES = {
+    "medical_insurance" => "insurance", # listed under Healthcare
+    "retail"            => "retail",    # listed under Professional Services
+    "market_commerce"   => "retail"
+  }.freeze
+
+  def self.group_for_sector(sector)
+    sector = sector.to_s
+    return USE_CASE_GROUP_OVERRIDES[sector] if USE_CASE_GROUP_OVERRIDES.key?(sector)
+
+    sector_group = PartnerSectorConstants::SECTORS.find { |_g, values| values.include?(sector) }&.first
+    USE_CASE_GROUP_FOR_SECTOR_GROUP.fetch(sector_group, "default")
+  end
+
   # Helper method with fallback
   def self.for_sector(sector)
-    USE_CASES[sector] || USE_CASES["default"]
+    USE_CASES.fetch(group_for_sector(sector))
+  end
+
+  # { "commercial_bank" => [...banking...], "pnh" => [...], ..., "default" => [...] }
+  def self.by_sector
+    PartnerSectorConstants::SECTORS.values.flatten.uniq
+      .index_with { |sector| for_sector(sector) }
+      .merge("default" => USE_CASES["default"])
   end
 end

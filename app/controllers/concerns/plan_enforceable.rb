@@ -3,14 +3,18 @@
 # app/controllers/concerns/plan_enforceable.rb
 #
 # Enforces prepaid credit balance on API endpoints.
-# Partners buy credits (1 Credit = $0.01 USD ≈ 1.5 HTG) and each API call
-# deducts credits based on its tier:
+# Partners buy credits (1 Credit = $1.00 USD, see CreditLedgerEntry) and
+# each API call deducts credits based on its tier:
 #
-#   Standard (49 credits / $0.49):            QR scan, status check
-#   Health & Biometric (99 credits / $0.99):  Blood type, allergies, physical profile
-#   Civil & Social (129 credits / $1.29):     Family records, emergency contacts, social trust
-#   Verification (149 credits / $1.49):       Full identity, consent requests (no liveness)
-#   Premium (199 credits / $1.99):            Liveness + face match, crime, crypto KYC
+#   Standard ($0.10):      QR scan, status check
+#   Verification ($0.45):  Identity details read with a consent (no face check)
+#   Premium ($0.85):       Consents needing the face check (identity:verify,
+#                          wire_transfer, crypto_*), crime, incidents
+#   Transaction consents: free to send, charged once on the first read of the
+#   approved data (identity/:bonid?consent_token=…), later reads free.
+#   (Health, physical, civil, social, emergency-contact data: Verification price;
+#    access still gated by sector + citizen consent)
+#   Prices live in CreditLedgerEntry (STANDARD_COST / VERIFICATION_COST / PREMIUM_COST).
 #
 # Returns:
 #   402 Payment Required — partner has no credits (balance = 0)
@@ -72,6 +76,10 @@ module PlanEnforceable
     cost = credit_cost_for_request
     return if cost.zero?
 
+    # One charge per consent: only the request that claims it pays
+    consent = billing_consent
+    return if consent && !consent.claim_billing!
+
     bonid_param = params[:bonid].to_s.strip.presence
 
     @partner.deduct_credits!(
@@ -97,6 +105,11 @@ module PlanEnforceable
   # ============================================================
 
   def credit_cost_for_request
+    # Reading data with a transaction consent: charged once per consent
+    if (consent = billing_consent)
+      return @_credit_cost ||= (consent.billed? ? BigDecimal("0") : CreditLedgerEntry.consent_read_cost(consent))
+    end
+
     # Pull scopes from consent (if present) or from params
     resolved_scopes = if @consent.present? && @consent.respond_to?(:scopes)
                         @consent.scopes
@@ -121,8 +134,21 @@ module PlanEnforceable
     @_endpoint_key ||= "#{self.class.name}##{action_name}"
   end
 
+  # The partner's transaction consent when this request reads data with one
+  # (identity/:bonid?consent_token=…). Looked up from the param, so it is
+  # known in the before_action too (the action sets @consent later).
+  def billing_consent
+    return @_billing_consent if defined?(@_billing_consent)
+
+    token = params[:consent_token].to_s.strip.presence
+    @_billing_consent =
+      if endpoint_key == "Api::V1::IdentityController#show" && token && @partner
+        TransactionConsent.find_by(consent_token: token, partner_id: @partner.id)
+      end
+  end
+
   def deduction_description(cost, bonid)
-    tier = CreditLedgerEntry.tier_for(endpoint_key)
+    tier = CreditLedgerEntry.tier_for_cost(cost)
     bonid.present? ? "#{tier}: #{bonid}" : tier
   end
 

@@ -33,17 +33,10 @@ module Citizens
                                   .includes(partner: { logo_attachment: :blob })
                                   .order(created_at: :asc)
 
-      # Recent completed transactions for "peace of mind" section
-      @recent_completed = @citizen.transaction_consents
-                                  .where.not(status: :pending)
-                                  .includes(partner: { logo_attachment: :blob })
-                                  .order(decided_at: :desc)
-                                  .limit(3)
-
-      # Apply filter before pagination
-      if params[:status].present? && %w[pending approved denied expired].include?(params[:status])
-        base = base.where(status: params[:status])
-      end
+      # Apply filter before pagination. No ?status= means Pending, the chip the
+      # page shows as active (it used to list every status under "Pending").
+      @current_filter = %w[pending approved denied expired].include?(params[:status]) ? params[:status] : "pending"
+      base = base.where(status: @current_filter)
 
       @transaction_consents = base.order(created_at: :desc).page(params[:page]).per(20)
     end
@@ -87,11 +80,11 @@ module Citizens
       respond_to do |format|
         format.turbo_stream do
           flash.now[:notice] = decision == "approve" ?
-            "Transaction approved for #{@consent.partner.name}." :
-            "Transaction denied for #{@consent.partner.name}."
+            t("transaction_consents.approved_message", partner: @consent.partner.name) :
+            t("transaction_consents.denied_message", partner: @consent.partner.name)
         end
         format.html do
-          msg = decision == "approve" ? "Transaction approved." : "Transaction denied."
+          msg = t("transaction_consents.#{decision == "approve" ? "approved" : "denied"}_message", partner: @consent.partner.name)
           redirect_to citizens_transaction_consents_path, notice: msg
         end
       end
@@ -104,6 +97,9 @@ module Citizens
 
     rescue TransactionConsentService::InvalidOtpError => e
       respond_with_error(e.message)
+
+    rescue TransactionConsentService::FaceCheckRequiredError
+      respond_with_error(t("transaction_consents.face_check_required"))
     end
 
     # ================================================================
@@ -244,7 +240,7 @@ module Citizens
 
     # Block unverified citizens from approving/denying transactions
     def ensure_verified_bonid!
-      unless @citizen&.bonid_verified?
+      unless @citizen&.identity_currently_verified?
         respond_to do |format|
           format.turbo_stream do
             render turbo_stream: turbo_stream.update(
@@ -255,7 +251,7 @@ module Citizens
           end
           format.html do
             redirect_to citizens_identity_submissions_path,
-                        alert: "You must verify your BonID before approving or denying transactions."
+                        alert: t("alerts.transactions.verify_first")
           end
         end
       end
@@ -273,7 +269,7 @@ module Citizens
             html: helpers.content_tag(:div, "Transaction request not found.", class: "alert alert-danger border-0 rounded-3 small mb-3")
           )
         end
-        format.html { redirect_to citizens_transaction_consents_path, alert: "Transaction request not found." }
+        format.html { redirect_to citizens_transaction_consents_path, alert: t("alerts.transactions.not_found") }
       end
     end
 

@@ -1,54 +1,31 @@
-<!-- app/views/partner_portal/shared/components/_unified_partner_form.html.erb -->
-<!-- Single unified form that adapts based on sector selection -->
+<%# app/views/partner_portal/shared/components/_unified_partner_form.html.erb %>
+<%# Partner application fields, adapting to the chosen sector. Order: what we
+    need to review the application first (organization, sector, contact),
+    then the optional details. Conditional fields carry their show/hide
+    target on their own wrapper, so every field has the same single gap. %>
+<% pa = ->(key, **opts) { t("partner_application.#{key}", **opts) } %>
+<% optional = " <small class=\"text-muted fw-normal\">#{ERB::Util.h(pa.(:optional))}</small>".html_safe %>
 
-<div data-controller="sector">
+<div data-controller="sector"
+     data-sector-unit-name-prompt-value="<%= pa.(:unit_name_prompt) %>"
+     data-sector-use-case-prompt-value="<%= pa.(:use_case_prompt) %>">
 
+  <%# ── Organization ── %>
   <%= f.input :name,
-      label: "Organization/Unit Name",
+      label: pa.(:name),
       required: true,
-      input_html: {
-        placeholder: "e.g., UDMO Port-au-Prince or Unibank",
-        class: "form-control"
-      },
+      input_html: { placeholder: pa.(:name_placeholder), class: "form-control" },
       wrapper_html: { class: "mb-3" } %>
-
-  <%= f.input :contact_person,
-    label: "Contact Person",
-    required: true,
-    input_html: {
-      placeholder: "e.g., Jean Doe",
-      class: "form-control"
-    },
-    wrapper_html: { class: "mb-3" } %>
-
-  <%= f.input :email,
-    label: "Email Address",
-    required: true,
-    input_html: {
-      placeholder: "e.g., contact@organization.ht",
-      class: "form-control"
-    },
-    wrapper_html: { class: "mb-3" } %>
-
-  <%= f.input :phone_number,
-    label: "Phone Number",
-    required: true,
-    as: :tel,
-    input_html: {
-      placeholder: "+509 3456 7890",
-      class: "form-control"
-    },
-    wrapper_html: { class: "mb-3" } %>
 
   <%= f.input :department_sector,
       as: :grouped_select,
-      collection: Partner.department_sectors,
+      collection: translated_sector_filter_groups,
       group_method: :last,
       group_label_method: :first,
       label_method: :first,
       value_method: :last,
-      prompt: "Select your sector",
-      label: "Sector",
+      prompt: pa.(:sector_prompt),
+      label: pa.(:sector),
       required: true,
       input_html: {
         class: "form-select",
@@ -59,114 +36,107 @@
       },
       wrapper_html: { class: "mb-3" } %>
 
-  <!-- PNH Unit Fields (shown only when sector = pnh) -->
-  <div data-sector-target="unitTypeWrapper" class="d-none mb-3">
-    <%= f.input :unit_type,
-      collection: OfficerConstants::UNIT_OPTIONS.keys,
-      prompt: "Select Unit Type",
-      label: "Unit Type",
-      input_html: {
-        class: "form-select",
-        data: {
-          action: "change->sector#populateUnitNames",
-          sector_target: "unitTypeSelect"
-        }
-      } %>
+  <%# PNH unit (sector = pnh) %>
+  <%= f.input :unit_type,
+    collection: OfficerConstants::UNIT_OPTIONS.keys,
+    prompt: pa.(:unit_type_prompt),
+    label: pa.(:unit_type),
+    required: true,
+    wrapper_html: { class: "d-none", data: { sector_target: "unitTypeWrapper" } },
+    input_html: {
+      class: "form-select",
+      data: { action: "change->sector#populateUnitNames", sector_target: "unitTypeSelect" }
+    } %>
+
+  <%= f.input :unit_name,
+    as: :select,
+    collection: [],
+    prompt: pa.(:unit_name_prompt),
+    label: pa.(:unit_name),
+    required: true,
+    wrapper_html: { class: "d-none", data: { sector_target: "unitNameWrapper" } },
+    input_html: { class: "form-select", data: { sector_target: "unitNameSelect" } } %>
+
+  <%# Country (embassy / consulate / international sectors) %>
+  <%= f.input :country,
+    as: :country,
+    priority_countries: HaitianDiplomaticMissions::PRIORITY_COUNTRY_CODES,
+    label: pa.(:country),
+    required: true,
+    wrapper_html: { class: "d-none", data: { sector_target: "countryWrapper" } },
+    input_html: { class: "form-select", data: { sector_target: "countrySelect" } } %>
+
+  <div data-sector-target="pnhNotice" class="alert alert-info mb-3 d-none">
+    <i class="ri-information-line me-2"></i>
+    <strong><%= pa.(:pnh_notice_title) %></strong><br>
+    <small><%= pa.(:pnh_notice_body) %></small>
   </div>
 
-  <div data-sector-target="unitNameWrapper" class="d-none mb-3">
-    <%= f.input :unit_name,
-      as: :select,
-      collection: [],
-      prompt: "Select Unit Name",
-      label: "Unit Name",
-      input_html: {
-        class: "form-select",
-        data: { sector_target: "unitNameSelect" }
-      } %>
-  </div>
+  <%# ── Contact ── %>
+  <%= f.input :contact_person,
+    label: pa.(:contact_person),
+    required: true,
+    input_html: { placeholder: pa.(:contact_placeholder), class: "form-control" },
+    wrapper_html: { class: "mb-3" } %>
 
-  <!-- Country Field (shown only for embassy/consulate/international sectors) -->
-  <div data-sector-target="countryWrapper" class="d-none mb-3">
-    <%= f.input :country,
-      as: :country,
-      priority_countries: HaitianDiplomaticMissions::PRIORITY_COUNTRY_CODES,
-      label: "Country Represented",
-      required: true,
-      input_html: {
-        class: "form-select",
-        data: { sector_target: "countrySelect" }
-      } %>
-  </div>
+  <%= f.input :email,
+    as: :email,
+    label: pa.(:email),
+    required: true,
+    input_html: { placeholder: pa.(:email_placeholder), class: "form-control" },
+    wrapper_html: { class: "mb-3" } %>
 
-  <!-- Description & Website (hidden for PNH on signup, shown after approval) -->
-  <div data-sector-target="additionalFieldsWrapper" class="mb-3">
+  <%= f.input :phone_number,
+    label: pa.(:phone),
+    required: true,
+    as: :tel,
+    input_html: { placeholder: "+509 3456 7890", class: "form-control" },
+    wrapper_html: { class: "mb-3" } %>
+
+  <%# ── How you'll use BonID (hidden for PNH) ── %>
+  <%= f.input :use_cases,
+    as: :select,
+    collection: [],
+    label: pa.(:use_case),
+    prompt: pa.(:use_case_prompt),
+    hint: pa.(:use_case_hint),
+    wrapper_html: { data: { sector_target: "useCaseWrapper" } },
+    input_html: {
+      class: "form-select",
+      data: { sector_target: "useCaseSelect", action: "change->sector#showOrHideOtherUseCase" }
+    } %>
+
+  <%= f.input :other_use_case,
+    label: pa.(:other_use_case),
+    required: true,
+    wrapper_html: { class: "d-none", data: { sector_target: "otherUseCaseWrapper" } },
+    input_html: {
+      class: "form-control",
+      placeholder: pa.(:other_use_case_placeholder),
+      data: { sector_target: "otherUseCaseInput" }
+    } %>
+
+  <%# ── Optional details (hidden for PNH at signup) ── %>
+  <div data-sector-target="additionalFieldsWrapper">
     <%= f.input :description,
-        label: "Organization Description",
+        label: (ERB::Util.h(pa.(:description)) + optional),
         as: :text,
-        input_html: {
-          rows: 3,
-          class: "form-control",
-          placeholder: "Briefly describe your organization and how you plan to use BonID"
-        },
-        hint: "This helps us understand your mission and why you want to join BonID.",
+        input_html: { rows: 3, class: "form-control", placeholder: pa.(:description_placeholder) },
+        hint: pa.(:description_hint),
         wrapper_html: { class: "mb-3" } %>
 
     <%= f.input :website,
-        label: "Website (Optional)",
-        input_html: {
-          placeholder: "e.g., https://yourorganization.ht",
-          class: "form-control"
-        },
+        label: (ERB::Util.h(pa.(:website)) + optional),
+        input_html: { placeholder: pa.(:website_placeholder), class: "form-control" },
         wrapper_html: { class: "mb-3" } %>
   </div>
 
-  <!-- Use Cases (hidden for PNH) -->
-  <div data-sector-target="useCaseWrapper" class="mb-3">
-    <%= f.input :use_cases,
-      as: :select,
-      collection: [],
-      label: "Primary Use Case",
-      prompt: "Select your primary use case",
-      input_html: {
-        class: "form-select",
-        data: {
-          sector_target: "useCaseSelect",
-          action: "change->sector#showOrHideOtherUseCase"
-        }
-      },
-      hint: "Use cases will update based on your selected sector.",
-      wrapper_html: { class: "mb-3" } %>
-  </div>
-
-  <!-- Other Use Case Input (hidden by default) -->
-  <div data-sector-target="otherUseCaseWrapper" class="d-none mb-3">
-    <%= f.input :other_use_case,
-      label: "Please specify your use case",
-      input_html: {
-        class: "form-control",
-        placeholder: "Describe your specific use case...",
-        data: { sector_target: "otherUseCaseInput" }
-      },
-      wrapper_html: { class: "mb-3" } %>
-  </div>
-
-  <!-- PNH Info Notice -->
-  <div data-sector-target="pnhNotice" class="alert alert-info mb-3 d-none">
-    <i class="ri-information-line me-2"></i>
-    <strong>Quick Registration for PNH</strong><br>
-    <small>
-      Additional details (address, description) can be completed after your account is approved.
-    </small>
-  </div>
-
-  <!-- JSON Data -->
   <%= tag.script id: "unit-options-json", type: "application/json" do %>
     <%= OfficerConstants::UNIT_OPTIONS.to_json.html_safe %>
   <% end %>
 
   <%= tag.script id: "use-cases-json", type: "application/json" do %>
-    <%= PartnerUseCases::USE_CASES.to_json.html_safe %>
+    <%= translated_use_cases.to_json.html_safe %>
   <% end %>
 
   <%= tag.script id: "country-required-sectors-json", type: "application/json" do %>

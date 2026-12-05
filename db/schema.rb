@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_04_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -47,7 +47,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
 
   create_table "addresses", force: :cascade do |t|
     t.string "street_address"
-    t.bigint "communal_section_id", null: false
+    t.bigint "communal_section_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "postal_code"
@@ -62,6 +62,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.bigint "department_id"
     t.bigint "arrondissement_id"
     t.string "plus_code"
+    t.string "street_address_2"
+    t.string "city"
+    t.string "state"
     t.index ["addressable_type", "addressable_id"], name: "index_addresses_on_addressable"
     t.index ["communal_section_id"], name: "index_addresses_on_communal_section_id"
     t.index ["partner_id"], name: "index_addresses_on_partner_id"
@@ -305,8 +308,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.bigint "department_id", null: false
     t.boolean "launched", default: false, null: false
     t.datetime "launched_at"
+    t.string "invite_prefix", limit: 4
     t.index ["arrondissement_id"], name: "index_communes_on_arrondissement_id"
     t.index ["department_id"], name: "index_communes_on_department_id"
+    t.index ["invite_prefix"], name: "index_communes_on_invite_prefix", unique: true
     t.index ["name"], name: "index_communes_on_name"
   end
 
@@ -358,6 +363,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.index ["entry_type"], name: "index_credit_ledger_entries_on_entry_type"
     t.index ["partner_id", "created_at"], name: "idx_ledger_partner_time"
     t.index ["partner_id"], name: "index_credit_ledger_entries_on_partner_id"
+    t.index ["transaction_id"], name: "index_credit_ledger_top_ups_once_per_transaction", unique: true, where: "(((entry_type)::text = 'top_up'::text) AND (transaction_id IS NOT NULL) AND ((transaction_id)::text <> ''::text))"
   end
 
   create_table "crime_categories", force: :cascade do |t|
@@ -915,7 +921,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.string "user_agent"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "partner_id"
+    t.bigint "reported_by_id"
+    t.index ["bonid", "reason", "created_at"], name: "index_failed_bonid_lookups_on_bonid_and_reason_and_created_at"
     t.index ["officer_id"], name: "index_failed_bonid_lookups_on_officer_id"
+    t.index ["partner_id"], name: "index_failed_bonid_lookups_on_partner_id"
+    t.index ["reported_by_id"], name: "index_failed_bonid_lookups_on_reported_by_id"
   end
 
   create_table "family_members", force: :cascade do |t|
@@ -1006,17 +1017,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.integer "reviewer_id"
     t.integer "reviewed_by_admin_id"
     t.string "hmac_signature_value"
-    t.string "ninu", limit: 10
+    t.text "ninu"
     t.string "document_number"
     t.date "document_expiry_date"
     t.date "document_issue_date"
     t.string "country_of_residence", default: "HT"
     t.string "host_country_id_type"
     t.string "diaspora_proof_type"
+    t.string "ninu_digest"
+    t.string "previous_verification_token"
+    t.datetime "previous_verification_token_expires_at"
+    t.index ["bonid", "status"], name: "index_identity_submissions_on_bonid_and_status"
+    t.index ["bonid"], name: "index_identity_submissions_on_bonid_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["created_at"], name: "index_identity_submissions_on_created_at"
     t.index ["document_number"], name: "index_identity_submissions_on_document_number"
-    t.index ["ninu"], name: "index_identity_submissions_on_ninu"
+    t.index ["ninu_digest"], name: "index_identity_submissions_on_ninu_digest"
     t.index ["partner_id"], name: "index_identity_submissions_on_partner_id"
+    t.index ["previous_verification_token"], name: "index_identity_submissions_on_previous_verification_token"
     t.index ["public_token"], name: "index_identity_submissions_on_public_token", unique: true
     t.index ["signature_hash"], name: "index_identity_submissions_on_signature_hash"
     t.index ["signature_verified_at"], name: "index_identity_submissions_on_signature_verified_at"
@@ -1025,6 +1042,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.index ["user_id", "status", "created_at"], name: "idx_submissions_user_status_recent"
     t.index ["user_id", "status"], name: "idx_identity_submissions_user_status"
     t.index ["user_id"], name: "index_identity_submissions_on_user_id"
+    t.index ["verification_token"], name: "index_identity_submissions_on_verification_token"
   end
 
   create_table "incident_links", force: :cascade do |t|
@@ -1123,6 +1141,32 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.index ["user_id"], name: "index_invite_codes_on_user_id"
   end
 
+  create_table "invoices", force: :cascade do |t|
+    t.bigint "partner_id", null: false
+    t.bigint "partner_payment_id", null: false
+    t.integer "sequence", null: false
+    t.string "number", null: false
+    t.datetime "issued_at", null: false
+    t.string "currency", null: false
+    t.decimal "credits", precision: 12, scale: 2, null: false
+    t.decimal "unit_price", precision: 14, scale: 4, null: false
+    t.decimal "subtotal", precision: 14, scale: 2, null: false
+    t.decimal "tca_rate", precision: 5, scale: 2, default: "0.0", null: false
+    t.decimal "tca_amount", precision: 14, scale: 2, default: "0.0", null: false
+    t.decimal "total", precision: 14, scale: 2, null: false
+    t.decimal "exchange_rate", precision: 12, scale: 4
+    t.decimal "htg_equivalent", precision: 14, scale: 2
+    t.string "tca_notice"
+    t.jsonb "seller", default: {}, null: false
+    t.jsonb "buyer", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["number"], name: "index_invoices_on_number", unique: true
+    t.index ["partner_id"], name: "index_invoices_on_partner_id"
+    t.index ["partner_payment_id"], name: "index_invoices_on_partner_payment_id", unique: true
+    t.index ["sequence"], name: "index_invoices_on_sequence", unique: true
+  end
+
   create_table "known_devices", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "token_digest", null: false
@@ -1171,9 +1215,21 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.datetime "reviewed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.date "old_dob"
+    t.date "new_dob"
+    t.datetime "applied_at"
     t.index ["reviewed_by_id"], name: "index_name_change_requests_on_reviewed_by_id"
     t.index ["status"], name: "index_name_change_requests_on_status"
     t.index ["user_id"], name: "index_name_change_requests_on_user_id"
+  end
+
+  create_table "notification_reads", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "key", limit: 100, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "key"], name: "index_notification_reads_on_user_id_and_key", unique: true
+    t.index ["user_id"], name: "index_notification_reads_on_user_id"
   end
 
   create_table "o_auth_access_tokens", force: :cascade do |t|
@@ -1417,6 +1473,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "log_status"
+    t.string "bonid"
+    t.decimal "credits_charged", precision: 10, scale: 2
+    t.index ["partner_id", "requested_at"], name: "index_partner_api_logs_on_partner_id_and_requested_at"
     t.index ["partner_id"], name: "index_partner_api_logs_on_partner_id"
   end
 
@@ -1455,6 +1514,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.datetime "updated_at", null: false
     t.index ["admin_user_id"], name: "index_partner_audit_logs_on_admin_user_id"
     t.index ["created_at"], name: "index_partner_audit_logs_on_created_at"
+    t.index ["partner_id", "event", "created_at"], name: "idx_on_partner_id_event_created_at_ede6b6a775"
     t.index ["partner_id"], name: "index_partner_audit_logs_on_partner_id"
   end
 
@@ -1492,12 +1552,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.integer "reconciliation_attempts", default: 0
     t.string "last_reconciliation_error"
     t.decimal "credits", precision: 10, scale: 2
+    t.string "stripe_session_id"
     t.index ["order_id"], name: "index_partner_payments_on_order_id", unique: true
     t.index ["partner_id", "status"], name: "index_partner_payments_on_partner_id_and_status"
     t.index ["partner_id"], name: "index_partner_payments_on_partner_id"
     t.index ["partner_plan_id"], name: "index_partner_payments_on_partner_plan_id"
     t.index ["payment_type"], name: "index_partner_payments_on_payment_type"
     t.index ["status"], name: "index_partner_payments_on_status"
+    t.index ["stripe_session_id"], name: "index_partner_payments_on_stripe_session_id", unique: true, where: "(stripe_session_id IS NOT NULL)"
     t.index ["transaction_id"], name: "index_partner_payments_on_transaction_id"
   end
 
@@ -1649,6 +1711,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.string "guidelines_version"
     t.bigint "guidelines_accepted_by_id"
     t.bigint "waitlist_signup_id"
+    t.string "billing_legal_name"
+    t.string "nif"
     t.index ["allowed_scopes"], name: "index_partners_on_allowed_scopes", using: :gin
     t.index ["allowed_transaction_types"], name: "index_partners_on_allowed_transaction_types", using: :gin
     t.index ["api_key_digest"], name: "index_partners_on_api_key_digest"
@@ -1895,6 +1959,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.index ["identity_submission_id"], name: "index_qr_scans_on_identity_submission_id"
     t.index ["latitude", "longitude"], name: "index_qr_scans_on_latitude_and_longitude"
     t.index ["officer_id"], name: "index_qr_scans_on_officer_id"
+    t.index ["partner_id", "scanned_at"], name: "index_qr_scans_on_partner_id_and_scanned_at"
     t.index ["partner_id"], name: "index_qr_scans_on_partner_id"
   end
 
@@ -2117,7 +2182,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.string "transaction_type", null: false
     t.integer "status", default: 0, null: false
     t.text "scopes", default: [], array: true
-    t.decimal "amount", precision: 12, scale: 2
+    t.decimal "amount", precision: 20, scale: 8
     t.string "currency", default: "HTG"
     t.text "description"
     t.string "reference_id"
@@ -2224,6 +2289,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.string "notification_channel", default: "email"
     t.boolean "is_diaspora"
     t.integer "session_version", default: 0, null: false
+    t.datetime "signed_out_at"
+    t.integer "staff_session_version", default: 0, null: false
     t.index ["active"], name: "index_users_on_active"
     t.index ["address_id"], name: "index_users_on_address_id"
     t.index ["agent_rank"], name: "index_users_on_agent_rank"
@@ -2379,6 +2446,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.date "entry_date"
     t.date "arrival_date"
     t.index ["bonid"], name: "index_visitor_submissions_on_bonid", unique: true
+    t.index ["bonid"], name: "index_visitor_submissions_on_bonid_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["country_code"], name: "index_visitor_submissions_on_country_code"
     t.index ["email"], name: "index_visitor_submissions_on_email"
     t.index ["email_otp"], name: "index_visitor_submissions_on_email_otp"
@@ -2480,9 +2548,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
     t.string "rank"
     t.string "unit_type"
     t.string "unit_name"
+    t.string "residence_state", limit: 3
+    t.string "residence_city", limit: 80
+    t.string "locale", limit: 5
+    t.string "referred_by_code"
     t.index ["commune_id"], name: "index_waitlist_signups_on_commune_id"
     t.index ["email"], name: "index_waitlist_signups_on_email", unique: true
     t.index ["referral_code"], name: "index_waitlist_signups_on_referral_code", unique: true
+    t.index ["referred_by_code"], name: "index_waitlist_signups_on_referred_by_code"
     t.index ["signup_type"], name: "index_waitlist_signups_on_signup_type"
     t.index ["status"], name: "index_waitlist_signups_on_status"
   end
@@ -2557,6 +2630,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
   add_foreign_key "electoral_offices", "departments"
   add_foreign_key "emergency_contacts", "users"
   add_foreign_key "failed_bonid_lookups", "officers"
+  add_foreign_key "failed_bonid_lookups", "partners"
+  add_foreign_key "failed_bonid_lookups", "users", column: "reported_by_id"
   add_foreign_key "family_members", "communes", column: "birth_commune_id"
   add_foreign_key "family_members", "departments", column: "birth_department_id"
   add_foreign_key "family_members", "users"
@@ -2575,11 +2650,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_08_000100) do
   add_foreign_key "invite_codes", "communes"
   add_foreign_key "invite_codes", "partners"
   add_foreign_key "invite_codes", "users"
+  add_foreign_key "invoices", "partner_payments"
+  add_foreign_key "invoices", "partners"
   add_foreign_key "known_devices", "users"
   add_foreign_key "local_contacts", "users"
   add_foreign_key "local_contacts", "visitor_submissions"
   add_foreign_key "name_change_requests", "admin_users", column: "reviewed_by_id"
   add_foreign_key "name_change_requests", "users"
+  add_foreign_key "notification_reads", "users"
   add_foreign_key "o_auth_access_tokens", "partners"
   add_foreign_key "o_auth_access_tokens", "users", column: "citizen_id"
   add_foreign_key "oauth_applications", "partners"

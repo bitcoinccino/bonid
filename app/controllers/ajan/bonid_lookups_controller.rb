@@ -11,9 +11,10 @@
 # plus BonidLookupService and VoterEligibilityRecord.register_voter!.
 module Ajan
   class BonidLookupsController < Ajan::ApplicationController
+    include PendingLookupGuard
     MAX_FAILED_LOOKUPS = 5
     REDIS_EXPIRY_TIME  = 10.minutes
-    PORTAL_LOOKUP_COST = BigDecimal("0.49")
+    PORTAL_LOOKUP_COST = CreditLedgerEntry::CREDIT_COSTS.fetch(CreditLedgerEntry::PORTAL_LOOKUP_ENDPOINT)
 
     # POST /ajan/bonid_lookups
     def create
@@ -32,24 +33,27 @@ module Ajan
       end
 
       bonid              = (payload[:bonid] || payload["sub"])&.strip
-      token              = payload[:timestamp] || payload[:verification_token]
+      # Signed QR (v2 "sig"), legacy HMAC (:timestamp), or wallet token: a QR scan, not manual
+      token              = payload[:timestamp] || payload[:verification_token] || payload[:wallet_token] || payload["sig"]
       signature          = payload[:signature]
       payload[:partner] ||= current_partner&.slug
       payload["partner"] ||= current_partner&.slug
 
       if agent_blocked?
-        return render_invalid(:too_many_failures, "Twòp echèk. Tanpri eseye pita.", bonid)
+        return render_invalid(:too_many_failures, t("ajan.portal.err_too_many"), bonid)
       end
 
-      unless bonid.present?
+      # A wallet QR carries a token, not a BonID — the lookup service resolves it.
+
+      unless bonid.present? || payload[:wallet_token].present?
         increment_failure_count
-        return render_invalid(:invalid_format, "BonID manke", bonid)
+        return render_invalid(:invalid_format, t("ajan.portal.err_bonid_missing"), bonid)
       end
 
       unless can_afford_lookup?
         return render_invalid(
           :insufficient_credits,
-          "Kredi patnè a pa ase. Kontakte administratè a.",
+          t("ajan.portal.err_no_credits_admin"),
           bonid
         )
       end
@@ -63,7 +67,7 @@ module Ajan
         format.turbo_stream do
           if result.success? && result.visitor && result.status == :visitor_verified
             unless charge_portal_lookup!(bonid)
-              return render_invalid(:insufficient_credits, "Kredi patnè a pa ase.", bonid)
+              return render_invalid(:insufficient_credits, t("ajan.portal.err_no_credits"), bonid)
             end
 
             reset_failure_count
@@ -78,6 +82,8 @@ module Ajan
               # Pass the ajan-scoped confirm URL so the Confirm Identity /
               # Not a Match buttons POST back into the ajan namespace where
               # the agent is authenticated.
+              remember_pending_lookup!(result.submission.id)
+              audit_lookup!("typed_lookup_shown", result.submission, action_taken: "awaiting_visual_confirmation")
               render turbo_stream: turbo_stream.update(
                 "scan_result_frame",
                 partial: "partner_portal/bonid_lookups/scan_result_pending_confirmation",
@@ -89,12 +95,12 @@ module Ajan
               )
             else
               unless charge_portal_lookup!(result.submission.bonid)
-                return render_invalid(:insufficient_credits, "Kredi patnè a pa ase.", bonid)
+                return render_invalid(:insufficient_credits, t("ajan.portal.err_no_credits"), bonid)
               end
 
               reset_failure_count
 
-              result.submission.qr_scans.create!(
+              scan = result.submission.qr_scans.create!(
                 identity_submission: result.submission,
                 partner: current_partner,
                 verified_by: "Ajan",
@@ -105,9 +111,14 @@ module Ajan
                 metadata: {
                   via: token.present? ? "qr" : "manual",
                   partner_id: current_partner&.id,
-                  agent_id: current_agent&.id
+                  agent_id: current_agent&.id,
+                  staff_id: current_agent&.id,
+                  staff_name: current_agent&.full_name,
+                  credits: @lookup_credits
                 }
               )
+              # Tell the citizen (bell + scan alert email)
+              QrScanLogger.log_existing!(scan, source: "partner_scan")
 
               voter_record = auto_check_voter_eligibility(result.user)
 
@@ -124,7 +135,11 @@ module Ajan
             end
           else
             increment_failure_count
-            render_invalid(result.status || :server_error, result.error || "Erè pandan rechèch la.", bonid)
+            # Security log (not a scan): who tried what, nothing charged, no citizen told
+            LookupAttemptLog.record!(partner: current_partner, staff: current_agent, input: bonid,
+                                     via: (token.present? || signature.present?) ? "qr" : "manual",
+                                     status: result.status || :server_error, request: request)
+            render_invalid(result.status || :server_error, result.error || t("ajan.portal.err_lookup"), bonid)
           end
         end
       end
@@ -134,7 +149,7 @@ module Ajan
       render turbo_stream: turbo_stream.update(
         "scan_result_frame",
         partial: "partner_portal/bonid_lookups/scan_result_invalid",
-        locals: { status: :server_error, error: "Erè sèvè.", bonid: nil }
+        locals: { status: :server_error, error: t("ajan.portal.err_server"), bonid: nil }
       ), status: :internal_server_error
     end
 
@@ -145,35 +160,20 @@ module Ajan
 
       respond_to do |format|
         format.turbo_stream do
-          unless submission
-            return render_invalid(:not_found, "Pa jwenn soumisyon an.", nil)
+          # Only a citizen this session's lookup just showed can be confirmed
+          unless submission && pending_lookup?(submission.id)
+            return render_invalid(:not_found, t("ajan.portal.err_submission_not_found"), nil)
           end
+          forget_pending_lookup!(submission.id)
 
           unless confirmed
-            FailedBonidLookup.create!(
-              bonid: submission.bonid,
-              officer_id: nil,
-              reason: "identity_mismatch",
-              ip_address: request.remote_ip,
-              user_agent: request.user_agent
+            # Nobody is notified for one mismatch; 3 on the same BonID within
+            # 24 hours emails the citizen and flags it for admin review.
+            mismatches = IdentityMismatchRecorder.record!(
+              submission: submission, partner: current_partner, staff: current_agent, request: request
             )
-
-            PartnerAuditLog.log!(
-              current_partner,
-              current_agent,
-              "identity_mismatch",
-              {
-                bonid: submission.bonid,
-                citizen_id: submission.user_id,
-                citizen_name: submission.user&.full_name,
-                submission_id: submission.id,
-                agent_id: current_agent&.id,
-                agent_name: current_agent&.full_name,
-                ip_address: request.remote_ip,
-                reported_at: Time.current.iso8601,
-                action_taken: "mismatch_reported"
-              }
-            )
+            audit_lookup!("identity_mismatch", submission, action_taken: "mismatch_reported",
+                                                           mismatches_24h: mismatches)
 
             return render turbo_stream: turbo_stream.update(
               "scan_result_frame",
@@ -183,10 +183,10 @@ module Ajan
           end
 
           unless charge_portal_lookup!(submission.bonid)
-            return render_invalid(:insufficient_credits, "Kredi patnè a pa ase.", submission.bonid)
+            return render_invalid(:insufficient_credits, t("ajan.portal.err_no_credits"), submission.bonid)
           end
 
-          submission.qr_scans.create!(
+          scan = submission.qr_scans.create!(
             identity_submission: submission,
             partner: current_partner,
             verified_by: "Ajan",
@@ -198,9 +198,15 @@ module Ajan
               via: "manual",
               suffix_lookup: true,
               confirmed_at: Time.current.iso8601,
-              agent_id: current_agent&.id
+              agent_id: current_agent&.id,
+              staff_id: current_agent&.id,
+              staff_name: current_agent&.full_name,
+              credits: @lookup_credits
             }
           )
+          # Tell the citizen (bell + scan alert email)
+          QrScanLogger.log_existing!(scan, source: "partner_scan")
+          audit_lookup!("identity_confirmed", submission, action_taken: "identity_confirmed", qr_scan_id: scan.id)
 
           reset_failure_count
           voter_record = auto_check_voter_eligibility(submission.user)
@@ -221,6 +227,22 @@ module Ajan
 
     private
 
+    def audit_lookup!(event, submission, **extra)
+      PartnerAuditLog.log!(current_partner, current_agent, event, {
+        bonid: submission.bonid,
+        citizen_id: submission.user_id,
+        citizen_name: submission.user&.full_name,
+        submission_id: submission.id,
+        staff_id: current_agent&.id,
+        staff_name: current_agent&.full_name,
+        agent_id: current_agent&.id,
+        agent_name: current_agent&.full_name,
+        ip_address: request.remote_ip,
+        reported_at: Time.current.iso8601,
+        **extra
+      })
+    end
+
     def parse_payload
       if request.content_type == "application/json"
         raw = request.body.read.presence
@@ -228,7 +250,7 @@ module Ajan
       elsif params[:bonid_lookup].present?
         params.require(:bonid_lookup)
               .permit(:bonid, :timestamp, :signature, :partner,
-                      :verification_token, :authenticity_token, :qr_payload)
+                      :verification_token, :authenticity_token, :qr_payload, :wallet_token)
               .to_h
               .symbolize_keys
       else
@@ -240,9 +262,13 @@ module Ajan
     # Non-blocking: any error is logged and the result partial renders without
     # voter detail.
     def auto_check_voter_eligibility(user)
+      # Voter status is civic data: only the CEP (election authority) sees
+      # it, and only while an election is active. Banks, hotels, telecoms
+      # etc. get identity only — and their scans never touch voter records.
+      return nil unless current_partner&.election_authority?
       return nil unless user&.bonid.present?
 
-      election = BonvoteElection.where(status: "active").order(created_at: :desc).first
+      election = BonvoteElection.active.order(created_at: :desc).first
       return nil unless election
 
       VoterEligibilityRecord.register_voter!(election: election, user: user)
@@ -260,6 +286,7 @@ module Ajan
     def charge_portal_lookup!(bonid)
       if current_partner.within_free_portal_allowance?
         current_partner.log_free_portal_lookup!(bonid: bonid, ip_address: request.remote_ip)
+        @lookup_credits = 0
         true
       else
         current_partner.deduct_credits!(
@@ -269,6 +296,7 @@ module Ajan
           bonid: bonid,
           ip_address: request.remote_ip
         )
+        @lookup_credits = PORTAL_LOOKUP_COST
         true
       end
     rescue Partner::InsufficientCreditsError

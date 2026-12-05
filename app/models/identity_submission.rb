@@ -101,7 +101,6 @@ class IdentitySubmission < ApplicationRecord
   # === LIFECYCLE HOOKS ======================================================
   before_validation :set_default_submission_type, on: :create
   before_validation :set_default_status,          on: :create
-  before_validation :copy_user_photo_if_missing
   before_create     :generate_verification_token
   before_save       :set_reset_requested_at, if: :reset_request_status_pending?
   before_save       :set_staged_for_badbin,  if: -> { staged_for_badbin? }
@@ -112,8 +111,63 @@ class IdentitySubmission < ApplicationRecord
   after_commit  :ensure_user_bonid_and_qr_if_approved, if: -> { status_approved? }
   after_commit  :regenerate_combined_qr_if_approved,   if: -> { status_approved? }
   after_commit :generate_secure_qr_if_approved, if: -> { saved_change_to_status? && status_approved? }
-  after_commit :copy_selfie_to_user_photo, if: -> { saved_change_to_status? && status_approved? }
+  # Inside the approval's transaction: if the verified selfie can't become
+  # the citizen's photo, the approval rolls back instead of leaving an
+  # old or missing photo for lookups to show.
+  after_save   :copy_selfie_to_user_photo, if: -> { saved_change_to_status? && status_approved? && !submission_type_visitor? }
   after_commit :index_face_in_collection,  if: -> { saved_change_to_status? && status_approved? }
+  # A reviewer-approved name / date-of-birth correction is only written to
+  # the user once their re-verification (reissue) with the new document is
+  # approved. Runs for admin and reviewer approvals alike.
+  # Flag it on save: a later callback saves the record again in the same
+  # transaction, so saved_change_to_status? is already false by after_commit.
+  after_save   :flag_pending_correction
+  after_commit :apply_pending_correction, if: -> { @apply_correction }
+  # "Valid until replaced": the BonID being updated stays approved while the
+  # update is reviewed; it is superseded only when the update is approved.
+  after_commit :supersede_previous_bonid, if: -> { @supersede_previous }
+
+  # A reviewer-approved correction (name / date of birth) is written to the
+  # user once their re-verification (reissue) is approved.
+  def flag_pending_correction
+    @apply_correction ||= saved_change_to_status? && status_approved? && submission_type_reissue?
+    @supersede_previous ||= saved_change_to_status? && status_approved? && submission_type_reissue?
+  end
+
+  # The update is approved: retire the BonID it replaces (not a suspension —
+  # partners are told it was updated) and refresh cached API answers.
+  def supersede_previous_bonid
+    @supersede_previous = false
+    return unless user
+
+    previous = user.identity_submissions.status_approved.where.not(id: id)
+    return unless previous.exists?
+
+    previous.find_each do |old|
+      old.update_columns(
+        status: IdentitySubmission.statuses[:revoked],
+        metadata: (old.metadata || {}).merge(
+          "superseded" => { "by" => id, "at" => Time.current.iso8601, "reason" => reason }
+        )
+      )
+    end
+    Rails.cache.delete("api:identity:#{user.bonid}") if user.bonid.present?
+    user.consent_grants.where(status: :approved).find_each do |grant|
+      ConsentWebhookJob.perform_later(grant.id, "bonid.updated") rescue nil
+    end
+  rescue => e
+    Rails.logger.error "[IdentitySubmission] Superseding previous BonID failed for user ##{user_id}: #{e.message}"
+  end
+
+  def apply_pending_correction
+    @apply_correction = false
+    request = user&.name_change_requests&.awaiting_application&.order(updated_at: :desc)&.first
+    return unless request
+
+    request.apply_name_change!
+  rescue => e
+    Rails.logger.error "[IdentitySubmission] Applying correction ##{request&.id} failed for user ##{user_id}: #{e.message}"
+  end
 
 
   # === VIRTUAL ATTRIBUTES ===================================================
@@ -123,6 +177,34 @@ class IdentitySubmission < ApplicationRecord
   # === DIASPORA HELPER =========================================================
   def diaspora?
     country_of_residence.present? && country_of_residence != "HT"
+  end
+
+  # A host-country ID that prints the holder's home address can also serve
+  # as proof of address, when the citizen confirms that address is current
+  # (officer checks it against the address they entered). Otherwise a
+  # separate proof (bill, lease, bank statement) is required.
+  HOST_IDS_WITH_ADDRESS = %w[drivers_license state_id].freeze
+
+  def host_id_covers_address
+    ActiveModel::Type::Boolean.new.cast((metadata || {})["host_id_covers_address"]) || false
+  end
+
+  def host_id_covers_address=(value)
+    self.metadata = (metadata || {}).merge("host_id_covers_address" => ActiveModel::Type::Boolean.new.cast(value) || false)
+  end
+
+  # Living abroad: how they're Haitian. Either way the primary document is
+  # still the Haitian CIN or passport; this is context for the reviewer.
+  DIASPORA_CONNECTIONS = %w[haitian_abroad dual_citizen].freeze
+
+  def diaspora_connection = (metadata || {})["diaspora_connection"]
+
+  def diaspora_connection=(value)
+    self.metadata = (metadata || {}).merge("diaspora_connection" => value.to_s.presence)
+  end
+
+  def host_id_covers_address?
+    diaspora? && host_country_id_type.in?(HOST_IDS_WITH_ADDRESS) && host_id_covers_address
   end
 
   # === SMART RESUBMISSION: DOCUMENT-ONLY REJECTIONS ==========================
@@ -155,6 +237,8 @@ class IdentitySubmission < ApplicationRecord
   # The selfie blob comes from the liveness check — without it, face matching
   # cannot run and the submission is unverifiable. Block creation entirely.
   validate :selfie_must_be_attached, on: :create, unless: :submission_type_visitor?
+  # The selfie becomes the citizen's only photo at approval, so no approval without one.
+  validate :selfie_required_for_approval, if: -> { will_save_change_to_status? && status_approved? && !submission_type_visitor? }
 
   # ID document attachments — front-end marks these required, but the wizard's
   # JS guard can be bypassed (devtools, edited DOM). The model is the gate
@@ -181,14 +265,31 @@ class IdentitySubmission < ApplicationRecord
 
   # === DIASPORA VALIDATIONS =====================================================
   validates :country_of_residence, presence: true, unless: :submission_type_visitor?
+  # Always the two-letter code (it becomes the BonID's location for diaspora)
+  before_validation -> { self.country_of_residence = CountryCode.normalize(country_of_residence) || country_of_residence }
+  validates :country_of_residence, format: { with: /\A[A-Z]{2}\z/, message: ->(*) { I18n.t("alerts.validation.identity.country_of_residence") } },
+                                   allow_blank: true, unless: :submission_type_visitor?
+  validate :verified_document_unchanged, on: :update
 
   validates :host_country_id_type,
             presence: { message: "Tanpri endike ki kalite dokiman peyi rezidans ou." },
             if: :diaspora?
 
   validate :validate_host_country_id_attached, if: :diaspora?
+  validate :validate_diaspora_proof_of_address, if: -> { diaspora? && !submission_type_visitor? }, on: :create
+  validates :diaspora_connection, inclusion: { in: DIASPORA_CONNECTIONS, message: ->(*) { I18n.t("alerts.validation.identity.diaspora_connection") } },
+                                  if: -> { diaspora? && !submission_type_visitor? }, on: :create
 
   before_validation :normalize_document_number
+  before_validation :normalize_ninu
+  before_validation -> { self.document_issuer ||= DocumentIssuers.for(id_type) }, on: :create
+
+  # NINU: required on a new CIN submission, optional on a passport one
+  # (10 digits when given). One NINU belongs to one person; the same user
+  # may resubmit or renew with the same NINU and a new document. On create
+  # only, so older approved submissions can still be revoked or expired.
+  validate :validate_ninu_present, on: :create, if: :needs_ninu?
+  validate :validate_ninu_uniqueness, if: -> { ninu_digest.present? && will_save_change_to_ninu_digest? }
 
   # === PARTNER HELPERS ======================================================
   def partner_name = partner&.name
@@ -208,6 +309,24 @@ class IdentitySubmission < ApplicationRecord
   end
 
   # === QR HELPERS ===========================================================
+  # How long a rotated-out wallet QR token still verifies.
+  QR_TOKEN_GRACE = 60.seconds
+
+  # 16 base58 chars ≈ 93 bits — plenty for a token that rotates every
+  # 60s, and short enough to keep the QR grid small.
+  def self.new_qr_token = SecureRandom.base58(16)
+
+  # Wallet QR lookup: the current token, or the one it just replaced
+  # while that is still inside its grace period.
+  def self.find_by_qr_token(token)
+    return nil if token.blank?
+
+    find_by(verification_token: token) ||
+      where(previous_verification_token: token)
+        .where("previous_verification_token_expires_at > ?", Time.current)
+        .first
+  end
+
   def qr_for(role = :citizen)
     if role.to_sym.in?([ :officer, :admin ])
       secure_qr_png_base64
@@ -222,15 +341,17 @@ class IdentitySubmission < ApplicationRecord
     url = public_verify_url
     return if url.blank?
 
-    qr = RQRCode::QRCode.new(url)
+    # Short URL + level H keeps the grid small while the photo badge in
+    # the middle stays inside H's 30% recovery budget. No `size:` — it
+    # resamples to a fixed width and makes modules uneven (3px/4px);
+    # module_px_size alone gives exact 8x8 blocks.
+    qr = RQRCode::QRCode.new(url, level: :h)
     png = qr.as_png(
-      bit_depth: 1,
       border_modules: 4,
       color_mode: :rgb,
       color: "#00209F",    # Haitian Blue
       fill: "#FFFFFF",
-      module_px_size: 6,
-      size: 240
+      module_px_size: 8
     )
 
     encoded = Base64.strict_encode64(png.to_s)
@@ -264,8 +385,9 @@ class IdentitySubmission < ApplicationRecord
 
     protocol = (raw_host.start_with?("https://") || is_ngrok) ? "https" : "http"
 
-    helpers.verify_citizens_identity_submissions_url(
-      verification_token: verification_token,
+    # Short path (/q/:token) — every character saved shrinks the QR grid.
+    helpers.short_verify_url(
+      token: verification_token,
       host: host,
       protocol: protocol
     )
@@ -298,7 +420,13 @@ class IdentitySubmission < ApplicationRecord
   # - Does NOT touch expires_at (keeps 1-year validity from approval)
   def rotate_qr_for_citizen!
     transaction do
-      self.verification_token = SecureRandom.hex(20)
+      # The token being replaced keeps working for QR_TOKEN_GRACE, so a
+      # scan taken right as the QR refreshes still resolves.
+      if verification_token.present?
+        self.previous_verification_token = verification_token
+        self.previous_verification_token_expires_at = QR_TOKEN_GRACE.from_now
+      end
+      self.verification_token = self.class.new_qr_token
       generate_public_qr!
       save!(validate: false)
     end
@@ -415,6 +543,7 @@ end
     transaction do
       update!(status: :approved, verified_at: Time.current, expires_at: calculated_expires_at)
       user.update!(bonid: user.generate_bonid!) if user.bonid.blank?
+      user.settle_bonid_location_at_first_approval!
       PersonInvolvement.where(user_id: nil, bonid: user.bonid).update_all(user_id: user.id)
       regenerate_combined_qr!
     end
@@ -426,7 +555,7 @@ end
     @regenerating_qr = true
 
     transaction do
-      self.verification_token ||= SecureRandom.hex(20)
+      self.verification_token ||= self.class.new_qr_token
       # Preserve existing expiry if already set; otherwise calculate from id_type
       self.expires_at = expires_at.presence || calculated_expires_at
       generate_public_qr!
@@ -559,20 +688,42 @@ end
     self.document_number = CinNumberValidator.normalize(document_number) if document_number.present?
   end
 
+  # The ID details an approved BonID was checked against. They change only
+  # through a new submission (renewal or correction), never by editing the
+  # approved one — from a form, a job or the console. Status changes
+  # (revoke, expire) and housekeeping columns (QR, metadata) still save.
+  VERIFIED_DOCUMENT_FIELDS = %w[
+    id_type document_number document_issue_date document_expiry_date
+    document_issuer ninu country_of_residence
+    host_country_id_type diaspora_proof_type
+  ].freeze
+
+  def verified_document_unchanged
+    return unless attribute_in_database(:status) == "approved"
+
+    changed = VERIFIED_DOCUMENT_FIELDS & changed_attribute_names_to_save
+    # Normalizing a legacy CIN on save isn't a real change
+    if changed.include?("document_number") &&
+       CinNumberValidator.normalize(document_number_in_database.to_s) == document_number.to_s
+      changed -= [ "document_number" ]
+    end
+    changed.each { |f| errors.add(f, :locked_after_approval, message: "can't change on an approved BonID") }
+  end
+
   def selfie_must_be_attached
     return if selfie.attached?
     # Allow if biometrics are being carried forward from a previous submission
     return if respond_to?(:skip_single_active_check) && metadata&.dig("liveness", "reused")
-    errors.add(:selfie, "Ou dwe fè verifikasyon figi (liveness) anvan ou soumèt.")
+    errors.add(:selfie, I18n.t("alerts.validation.identity.liveness_required"))
   end
 
   def id_document_must_be_attached
     case id_type.to_s
     when "cin"
-      errors.add(:cin_front, "Ou dwe telechaje DEVAN CIN ou.") unless cin_front.attached?
-      errors.add(:cin_back,  "Ou dwe telechaje DO CIN ou tou.") unless cin_back.attached?
+      errors.add(:cin_front, I18n.t("alerts.validation.identity.cin_front")) unless cin_front.attached?
+      errors.add(:cin_back,  I18n.t("alerts.validation.identity.cin_back")) unless cin_back.attached?
     when "passport"
-      errors.add(:passport, "Ou dwe telechaje paj foto paspò ou.") unless passport.attached?
+      errors.add(:passport, I18n.t("alerts.validation.identity.passport_photo")) unless passport.attached?
     end
   end
 
@@ -582,41 +733,92 @@ end
       when "cin"
         errors.add(:document_number, CinNumberValidator::CIN_ERROR)
       when "passport"
-        errors.add(:document_number, "Nimewo paspò pa valid. Dwe gen 6–9 karaktè.")
+        errors.add(:document_number, I18n.t("alerts.validation.identity.passport_number"))
       end
     end
   end
 
   def validate_document_not_expired
     if document_expiry_date < Date.current
-      errors.add(:document_expiry_date, "Dokiman ekspire. Ou pa ka itilize yon dokiman ki ekspire.")
+      errors.add(:document_expiry_date, I18n.t("alerts.validation.identity.document_expired"))
     end
   end
 
   def validate_document_issue_date
     if document_issue_date > Date.current
-      errors.add(:document_issue_date, "Dat emisyon pa ka nan lavni.")
+      errors.add(:document_issue_date, I18n.t("alerts.validation.identity.issue_date_future"))
     end
+  end
+
+  # Keyed digest of the 10-digit NINU: lets us find the same NINU across
+  # accounts without decrypting, and is useless without the app secret.
+  def self.ninu_digest_for(ninu)
+    digits = CinNumberValidator.normalize(ninu)
+    return nil unless digits.match?(CinNumberValidator::NINU_FORMAT)
+
+    key = Rails.application.key_generator.generate_key("identity_submission/ninu_digest", 32)
+    OpenSSL::HMAC.hexdigest("SHA256", key, digits)
+  end
+
+  def needs_ninu?
+    %w[cin passport].include?(id_type.to_s) && !submission_type_visitor?
+  end
+
+  def normalize_ninu
+    return unless will_save_change_to_ninu?
+
+    self.ninu = CinNumberValidator.normalize(ninu).presence
+    self.ninu_digest = self.class.ninu_digest_for(ninu)
+  end
+
+  def validate_ninu_present
+    if ninu.blank?
+      return unless CinNumberValidator.ninu_required?(id_type)
+
+      errors.add(:ninu, I18n.t("alerts.validation.user.ninu_required"))
+    elsif !CinNumberValidator.valid_ninu?(ninu)
+      errors.add(:ninu, I18n.t("alerts.validation.user.ninu_format"))
+    end
+  end
+
+  def validate_ninu_uniqueness
+    existing = IdentitySubmission
+      .where(ninu_digest: ninu_digest)
+      .where(status: [ :approved, :pending ])
+      .where.not(user_id: user_id)
+    existing = existing.where.not(id: id) if persisted?
+
+    errors.add(:ninu, I18n.t("alerts.validation.identity.ninu_taken")) if existing.exists?
   end
 
   def validate_document_number_uniqueness
     # Check approved AND pending submissions — prevents two concurrent signups
-    # with the same CIN from both getting through the gate.
+    # with the same card or passport from both getting through the gate.
+    # Per document type: a card number and a passport number are different
+    # namespaces.
     existing = IdentitySubmission
-      .where(document_number: document_number)
+      .where(id_type: id_type, document_number: document_number)
       .where(status: [ :approved, :pending ])
       .where.not(user_id: user_id)
     existing = existing.where.not(id: id) if persisted?
 
     if existing.exists?
-      errors.add(:document_number, "Nimewo dokiman sa a deja anrejistre ak yon lòt kont BonID.")
+      errors.add(:document_number, I18n.t("alerts.validation.identity.document_taken"))
     end
   end
 
   def validate_host_country_id_attached
     unless host_country_id.attached?
-      errors.add(:host_country_id, "Tanpri upload dokiman idantite peyi kote ou ap viv la.")
+      errors.add(:host_country_id, I18n.t("alerts.validation.identity.host_country_id"))
     end
+  end
+
+  # Living abroad: a bill/lease/statement, or the license/state ID when the
+  # citizen confirmed its address is current
+  def validate_diaspora_proof_of_address
+    return if diaspora_proof_of_address.attached? || additional_proof.attached? || host_id_covers_address?
+
+    errors.add(:diaspora_proof_of_address, I18n.t("alerts.validation.identity.diaspora_proof_of_address"))
   end
 
   # ── End document validations ──────────────────────────────────────────────
@@ -626,6 +828,7 @@ end
     return if @regenerating_qr # Don't re-enter during QR regeneration
 
     user.generate_bonid! if user.bonid.blank?
+    user.settle_bonid_location_at_first_approval!
     update_column(:bonid, user.bonid) if bonid.blank?
     update_columns(
       verified_at: (verified_at || Time.current),
@@ -636,19 +839,26 @@ end
     Rails.logger.error "❌ ensure_user_bonid_and_qr_if_approved failed: #{e.message}"
   end
 
+  # One BonID at a time. A renewal / name-change update (reissue) may be
+  # filed next to the approved one — "valid until replaced" — but only one
+  # update can be under review at once.
   def single_active_submission
     return unless user
+
+    if submission_type_reissue?
+      if user.identity_submissions.status_pending.submission_type_reissue.where.not(id: id).exists?
+        errors.add(:base, I18n.t("alerts.validation.identity.update_in_progress"))
+      end
+      return
+    end
+
     if user.identity_submissions.status_approved.exists?
-      errors.add(:base, "User already has an active identity submission.")
+      errors.add(:base, I18n.t("alerts.validation.identity.active_exists"))
     end
   end
 
-  def copy_user_photo_if_missing
-    return if photo.attached?
-    return unless user&.photo&.attached?
-    photo.attach(user.photo.blob)
-  rescue => e
-    Rails.logger.warn "⚠️ Failed to copy user photo to submission: #{e.message}"
+  def selfie_required_for_approval
+    errors.add(:selfie, :blank, message: "is required to approve a BonID") unless selfie.attached?
   end
 
   def set_default_submission_type
@@ -660,7 +870,7 @@ end
   end
 
   def generate_verification_token
-    self.verification_token ||= SecureRandom.hex(16)
+    self.verification_token ||= self.class.new_qr_token
   end
 
   def set_reset_requested_at
@@ -672,16 +882,13 @@ end
   end
 
   # === AUTO-POPULATE USER PHOTO FROM APPROVED SELFIE ========================
-  # When a submission is approved, copy the verified selfie to the user's
-  # profile photo. This ensures API consistency since the selfie has been
-  # validated by an admin during the approval process.
+  # At approval the verified selfie becomes the citizen's one photo (the
+  # profile can't set it). No rescue: a failure rolls the approval back.
   def copy_selfie_to_user_photo
-    return unless user.present? && selfie.attached?
+    return unless user.present?
 
     user.photo.attach(selfie.blob)
     Rails.logger.info "📸 Copied approved selfie to user photo for User ##{user.id}"
-  rescue => e
-    Rails.logger.error "❌ Failed to copy selfie to user photo: #{e.message}"
   end
 
   # === INDEX FACE IN REKOGNITION COLLECTION ON APPROVAL =====================

@@ -2,21 +2,30 @@
 
 module PartnerPortal
   class ApiKeysController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
-    before_action :load_api_stats, only: [ :index ]
-    before_action :load_recent_lookups, only: [ :index ]
-    before_action :load_consent_grants, only: [ :index ]
-
+    # Developer console: getting-started checklist, credentials (dates, never
+    # the stored hash), quick start, API health from the COMPLETE request log
+    # (partner_api_logs), and a collapsed test console. Citizen consents live
+    # on Verifications → Consents.
     def index
       @partner = @current_partner
       @oauth_app = OauthApplication.find_by(partner_id: @current_partner.id)
       @new_api_key_token = flash[:new_api_key_token]
       @oauth_secret_url = flash[:oauth_secret_url]
+      @health = ApiHealth.new(@current_partner)
+      @checklist = build_checklist
+      @test_grants = @current_partner.consent_grants.where(status: :approved)
+                                     .where("expires_at > ?", Time.current)
+                                     .includes(citizen: :identity_submissions)
+                                     .order(created_at: :desc).limit(50)
     end
 
     # Regenerate the partner's API key
     def create
       new_key = @current_partner.rotate_api_key!
+      PartnerAuditLog.log!(@current_partner, current_portal_user, "api_key_regenerated", {
+        staff_id: current_portal_user&.id, staff_name: current_portal_user&.full_name,
+        ip_address: request.remote_ip, rotated_at: Time.current.iso8601
+      })
       flash[:new_api_key_token] = new_key
       redirect_to partner_portal_api_keys_path, notice: "API Key regenerated successfully."
     end
@@ -53,7 +62,11 @@ module PartnerPortal
 
     # Generate or refresh a Bearer token for a specific consent grant
     def generate_token
-      grant = @current_partner.consent_grants.find(params[:grant_id])
+      # Only a consent that is approved and not expired (the page only offers
+      # those; this stops a forged request for a revoked or expired one)
+      grant = @current_partner.consent_grants.where(status: :approved)
+                              .where("expires_at > ?", Time.current)
+                              .find(params[:grant_id])
 
       # Find existing active token for this partner + citizen
       token = OauthAccessToken.where(
@@ -78,6 +91,14 @@ module PartnerPortal
         flash[:bearer_grant_id] = grant.id
       end
 
+      # Nobody can mint a bearer token for a citizen without a trail
+      PartnerAuditLog.log!(@current_partner, current_portal_user, "oauth_test_token_generated", {
+        staff_id: current_portal_user&.id, staff_name: current_portal_user&.full_name,
+        citizen_id: grant.citizen_id, consent_grant_id: grant.id,
+        token_id: token.id, expires_at: token.expires_at&.iso8601,
+        ip_address: request.remote_ip, generated_at: Time.current.iso8601
+      })
+
       redirect_to partner_portal_api_keys_path, notice: "Bearer token generated. Copy it — it expires in 1 hour."
     rescue ActiveRecord::RecordNotFound
       redirect_to partner_portal_api_keys_path, alert: "Consent grant not found."
@@ -85,50 +106,14 @@ module PartnerPortal
 
     private
 
-    # Load API usage statistics (single grouped query instead of 3)
-    def load_api_stats
-      counts = @current_partner.api_access_logs.group(:success).count
-      total = counts.values.sum
-      success = counts[true].to_i
-      avg_latency = @current_partner.api_access_logs
-                      .where.not(duration_ms: nil)
-                      .average(:duration_ms)&.round(1) || 0
-
-      @api_stats = {
-        total: total,
-        success: success,
-        failed: counts[false].to_i,
-        success_rate: total > 0 ? ((success.to_f / total) * 100).round(1) : 0,
-        avg_latency: avg_latency
-      }
-    end
-
-    # Load recent BonID lookups from API access logs
-    def load_recent_lookups
-      @recent_lookups = @current_partner.api_access_logs
-                          .includes(:user)
-                          .order(created_at: :desc)
-                          .limit(20)
-    end
-
-    # Load citizens who have granted consent to this partner
-    def load_consent_grants
-      @consent_grants = @current_partner.consent_grants
-                          .includes(citizen: :identity_submissions)
-                          .order(created_at: :desc)
-                          .page(params[:page]).per(20)
-
-      consent_counts = @current_partner.consent_grants.group(:status).count
-      active_count = @current_partner.consent_grants
-                       .where(status: :approved)
-                       .where("expires_at > ?", Time.current).count
-
-      @consent_stats = {
-        total: consent_counts.values.sum,
-        active: active_count,
-        pending: consent_counts["pending"].to_i,
-        revoked: consent_counts["revoked"].to_i
-      }
+    # 4 steps a new integration goes through; each is true once done
+    def build_checklist
+      [
+        { key: :api_key, done: @partner.api_key_digest.present? },
+        { key: :oauth,   done: @oauth_app.present? },
+        { key: :first_call, done: @health.ever_succeeded? },
+        { key: :no_errors,  done: @health.ever_succeeded? && @health.errors_24h.zero? }
+      ]
     end
   end
 end

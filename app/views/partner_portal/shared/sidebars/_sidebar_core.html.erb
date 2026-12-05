@@ -1,0 +1,59 @@
+<%# app/views/partner_portal/shared/sidebars/_sidebar_core.html.erb %>
+<%# The one partner sidebar: core BonID links for everyone, then live
+    sector tools when the partner's sector has any (PartnerSidebarHelper).
+    Labels: partner_portal.sidebar.* %>
+<% s = ->(key) { t("partner_portal.sidebar.#{key}") } %>
+<% group = partner_sidebar_group(@current_partner) %>
+<% sector_items = partner_sidebar_sector_items(@current_partner) %>
+
+<%# Mobile backdrop %>
+<div class="partner-sidebar-backdrop d-lg-none"
+     data-action="click->partner-sidebar#close"
+     id="partnerSidebarBackdrop"
+     style="display:none"></div>
+
+<div class="partner-sidebar" id="partnerSidebar" data-controller="partner-sidebar">
+  <button type="button"
+          class="sidebar-close-btn d-lg-none"
+          data-action="click->partner-sidebar#close"
+          aria-label="<%= s.(:close) %>">
+    <i class="ri-close-line"></i>
+  </button>
+
+  <ul class="nav flex-column sidebar-nav">
+    <%= render partial: "partner_portal/shared/sidebars/sidebar_item", collection: partner_sidebar_core_items(@current_partner), as: :item %>
+
+    <% if sector_items.any? %>
+      <li class="sidebar-section-label"><%= s.(:sector_tools) %></li>
+
+      <%# CEP: current election phase, as before %>
+      <% if group == :cep %>
+        <% cep_election = BonvoteElection.order(created_at: :desc).first %>
+        <% current_phase = cep_election ? ElectoralCalendar.current_phase(cep_election) : nil %>
+        <% if current_phase %>
+          <li class="nav-item px-3 mb-2">
+            <div class="pp-phase-indicator">
+              <div class="pp-phase-label"><%= s.(:current_phase) %></div>
+              <div class="pp-phase-name"><%= current_phase.phase_label %></div>
+              <div class="progress">
+                <div class="progress-bar" role="progressbar" style="width: <%= current_phase.progress_percentage %>%;"></div>
+              </div>
+            </div>
+          </li>
+        <% end %>
+      <% end %>
+
+      <%= render partial: "partner_portal/shared/sidebars/sidebar_item", collection: sector_items, as: :item %>
+    <% end %>
+
+    <li class="sidebar-divider"></li>
+    <%= render partial: "partner_portal/shared/sidebars/sidebar_item", collection: partner_sidebar_money_items(@current_partner), as: :item %>
+  </ul>
+
+  <div class="sidebar-logout">
+    <%= button_to destroy_partner_admin_session_path, method: :delete, class: "logout-btn" do %>
+      <i class="ri-logout-box-r-line"></i>
+      <span><%= s.(:log_out) %></span>
+    <% end %>
+  </div>
+</div>

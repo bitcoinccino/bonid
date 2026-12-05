@@ -19,7 +19,7 @@ import { Controller } from "@hotwired/stimulus"
 //     </div>
 //   </div>
 export default class extends Controller {
-  static targets = ["hidden", "display", "icon"]
+  static targets = ["hidden", "display", "icon", "trigger"]
 
   pick(event) {
     const card  = event.currentTarget
@@ -40,8 +40,15 @@ export default class extends Controller {
 
     if (this.hasIconTarget) {
       this.iconTarget.className = `${icon} me-2`
-      this.iconTarget.style.color = "var(--primary)"
+      this.iconTarget.style.color = "var(--muted, #525D70)" // icons stay grey
     }
+
+    if (this.hasTriggerTarget) this.triggerTarget.classList.add("pp-trigger--selected")
+
+    // Move the radio mark to the new choice (it was drawn only on load)
+    this.element.querySelectorAll('[data-action~="click->proof-picker#pick"]').forEach((row) => {
+      row.setAttribute("aria-checked", row === card ? "true" : "false")
+    })
 
     const modalEl = this.element.querySelector(".modal.show")
     const Modal   = window.bootstrap && window.bootstrap.Modal

@@ -1,7 +1,6 @@
 # app/controllers/partner_portal/access_logs_controller.rb
 module PartnerPortal
   class AccessLogsController < PartnerPortal::BaseController
-    before_action :authenticate_partner_admin!
     before_action :set_partner
 
     def index

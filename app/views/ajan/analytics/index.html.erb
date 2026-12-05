@@ -1,125 +1,246 @@
-<%# app/views/ajan/analytics/index.html.erb %>
-<% content_for(:title, "Pòtay Ajan — Analitik") %>
+<%# app/views/ajan/analytics/index.html.erb
+    Agent Analytics: header, 4 KPI tiles, a 14-day bar chart (every day,
+    quiet ones at 0), and recent scans with QR / manual filter.
+    Colour rule: blue only for tappable things; icons grey/ink on #F4F6F9.
+    BonIDs are always masked (mask_bonid: initials + last 6). %>
+<% content_for(:title, t("ajan.portal.stats_title")) %>
+<% a = ->(key, **o) { t("ajan.portal.#{key}", **o) } %>
+<% max_day = @scans_by_day.map(&:last).max.to_i %>
 
-<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
-  <div>
-    <h1 class="h3 fw-bold mb-1">Analitik</h1>
-    <p class="text-muted mb-0"><%= current_partner.name %></p>
-  </div>
-</div>
+<div class="an-page">
+  <header class="an-head">
+    <h1 class="an-title"><%= a.(:nav_analytics) %></h1>
+    <p class="an-sub"><%= current_partner.name %> · <%= a.(:analytics_sub) %></p>
+  </header>
 
-<%# ── Scan Stats ─────────────────────────────────────── %>
-<div class="row g-3 mb-4">
-  <div class="col-sm-6 col-lg-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small text-uppercase fw-semibold">Eskanaj Total</div>
-        <div class="fs-3 fw-bold"><%= number_with_delimiter(@stats[:total_scans]) %></div>
+  <%# ── KPI tiles ── %>
+  <div class="an-kpis">
+    <% [ [ :scans_total, "ri-search-line", @stats[:total_scans] ],
+         [ :scans_today, "ri-calendar-line", @stats[:scans_today] ],
+         [ :scans_mine,  "ri-user-line", @stats[:scans_mine] ],
+         [ :mismatches,  "ri-error-warning-line", @stats[:mismatches] ] ].each do |key, icon, value| %>
+      <div class="an-kpi">
+        <span class="an-kpi-icon"><i class="<%= icon %>" aria-hidden="true"></i></span>
+        <span class="an-kpi-label"><%= a.(key) %></span>
+        <%# Mismatches turn red only when there are some %>
+        <span class="an-kpi-num <%= 'an-kpi-num--alert' if key == :mismatches && value.to_i.positive? %>"><%= number_with_delimiter(value) %></span>
       </div>
-    </div>
-  </div>
-  <div class="col-sm-6 col-lg-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small text-uppercase fw-semibold">Eskanaj Jodi a</div>
-        <div class="fs-3 fw-bold"><%= number_with_delimiter(@stats[:scans_today]) %></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6 col-lg-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small text-uppercase fw-semibold">Eskanaj Mwen</div>
-        <div class="fs-3 fw-bold"><%= number_with_delimiter(@stats[:scans_mine]) %></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6 col-lg-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body">
-        <div class="text-muted small text-uppercase fw-semibold">Idantite Pa Matche</div>
-        <div class="fs-3 fw-bold text-danger"><%= number_with_delimiter(@stats[:mismatches]) %></div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<%# ── CEP-only Voter Stats ──────────────────────────────── %>
-<% if @voter_stats.present? %>
-  <div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-      <h5 class="fw-bold mb-3">
-        <i class="ri-user-voice-line me-2 text-primary"></i>Enskripsyon Votè
-      </h5>
-      <div class="text-muted small mb-3"><%= @voter_stats[:election_title] %></div>
-      <div class="row g-3">
-        <div class="col-sm-6">
-          <div class="text-muted small text-uppercase fw-semibold">Votè Enskri (Total Patnè)</div>
-          <div class="fs-4 fw-bold"><%= number_with_delimiter(@voter_stats[:partner_enrolled]) %></div>
-        </div>
-        <div class="col-sm-6">
-          <div class="text-muted small text-uppercase fw-semibold">Enskri Jodi a</div>
-          <div class="fs-4 fw-bold"><%= number_with_delimiter(@voter_stats[:today_enrolled]) %></div>
-        </div>
-      </div>
-    </div>
-  </div>
-<% end %>
-
-<%# ── Daily Scan Trend ────────────────────────────────── %>
-<% if @scans_by_day.any? %>
-  <div class="card border-0 shadow-sm mb-4">
-    <div class="card-body">
-      <h5 class="fw-bold mb-3">Eskanaj 14 Dènye Jou</h5>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead class="text-muted small text-uppercase">
-            <tr><th>Jou</th><th class="text-end">Eskanaj</th></tr>
-          </thead>
-          <tbody>
-            <% @scans_by_day.each do |day, count| %>
-              <tr>
-                <td><%= day.to_date.strftime("%d %b") %></td>
-                <td class="text-end fw-semibold"><%= number_with_delimiter(count) %></td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-<% end %>
-
-<%# ── Recent Scans ────────────────────────────────────── %>
-<div class="card border-0 shadow-sm">
-  <div class="card-body">
-    <h5 class="fw-bold mb-3">Dènye Eskanaj</h5>
-    <% if @recent_scans.any? %>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead class="text-muted small text-uppercase">
-            <tr>
-              <th>Lè</th>
-              <th>BonID</th>
-              <th>Sitwayen</th>
-              <th>Mòd</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% @recent_scans.each do |scan| %>
-              <% sub = scan.identity_submission %>
-              <tr>
-                <td><%= scan.created_at.strftime("%d %b %H:%M") %></td>
-                <td class="font-monospace small"><%= sub&.bonid %></td>
-                <td><%= sub&.user&.full_name %></td>
-                <td class="small text-muted"><%= scan.manual? ? "Manyèl" : "QR" %></td>
-              </tr>
-            <% end %>
-          </tbody>
-        </table>
-      </div>
-    <% else %>
-      <p class="text-muted mb-0">Poko gen eskanaj.</p>
     <% end %>
   </div>
+
+  <%# ── CEP-only voter registration ── %>
+  <% if @voter_stats.present? %>
+    <section class="an-card">
+      <div class="an-card-head">
+        <h2 class="an-card-title"><%= a.(:voter_registration) %></h2>
+        <span class="an-card-note"><%= @voter_stats[:election_title] %></span>
+      </div>
+      <div class="an-kpis an-kpis--2">
+        <div class="an-kpi an-kpi--flat">
+          <span class="an-kpi-label"><%= a.(:voters_partner_total) %></span>
+          <span class="an-kpi-num"><%= number_with_delimiter(@voter_stats[:partner_enrolled]) %></span>
+        </div>
+        <div class="an-kpi an-kpi--flat">
+          <span class="an-kpi-label"><%= a.(:registered_today) %></span>
+          <span class="an-kpi-num"><%= number_with_delimiter(@voter_stats[:today_enrolled]) %></span>
+        </div>
+      </div>
+    </section>
+  <% end %>
+
+  <%# ── 14-day bar chart: one series, so the title names it (no legend).
+       Each whole column is the hover/tap target; the tooltip gives the exact
+       count. The table underneath is the same data for screen readers. ── %>
+  <section class="an-card" aria-labelledby="an-chart-title">
+    <div class="an-card-head">
+      <h2 id="an-chart-title" class="an-card-title"><%= a.(:scans_14_days) %></h2>
+    </div>
+    <div class="an-chart" aria-hidden="true">
+      <div class="an-chart-axis">
+        <span><%= max_day %></span>
+        <span><%= max_day.positive? && max_day.even? ? max_day / 2 : "" %></span>
+        <span>0</span>
+      </div>
+      <div class="an-chart-cols">
+        <span class="an-chart-line" style="top: 0;"></span>
+        <span class="an-chart-line" style="top: 80px;"></span>
+        <span class="an-chart-line an-chart-line--base" style="top: 160px;"></span>
+        <% @scans_by_day.each_with_index do |(day, count), i| %>
+          <% label = "#{l(day, format: '%d %b')} · #{a.(:chart_scans, count: count)}" %>
+          <div class="an-col" tabindex="0" title="<%= label %>">
+            <span class="an-tip"><%= label %></span>
+            <div class="an-col-plot">
+              <% if count.positive? %>
+                <div class="an-bar" style="height: <%= max_day.positive? ? (count * 100.0 / max_day).round(1) : 0 %>%;"></div>
+              <% end %>
+            </div>
+            <%# A date under every bar ("28 nov."; just "28" on phones) %>
+            <span class="an-col-date"><span class="an-col-date-full"><%= l(day, format: "%d %b") %></span><span class="an-col-date-day"><%= day.day %></span></span>
+          </div>
+        <% end %>
+      </div>
+    </div>
+    <table class="visually-hidden">
+      <caption><%= a.(:scans_14_days) %></caption>
+      <thead><tr><th><%= a.(:day) %></th><th><%= a.(:scans) %></th></tr></thead>
+      <tbody>
+        <% @scans_by_day.each do |day, count| %>
+          <tr><td><%= l(day, format: "%d %b") %></td><td><%= count %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  </section>
+
+  <%# ── Recent scans ── %>
+  <section class="an-card" aria-labelledby="an-recent-title">
+    <div class="an-card-head an-card-head--row">
+      <h2 id="an-recent-title" class="an-card-title"><%= a.(:recent_scans) %></h2>
+      <nav class="an-filters" aria-label="<%= a.(:mode) %>">
+        <% [ [ "all", a.(:filter_all) ], [ "mine", a.(:filter_mine) ], [ "qr", "QR" ], [ "manual", a.(:manual) ] ].each do |value, text| %>
+          <%= link_to text, ajan_analytics_path(mode: (value == "all" ? nil : value)),
+                class: "an-filter #{'is-active' if @mode == value}",
+                aria: { current: (@mode == value ? "true" : nil) } %>
+        <% end %>
+      </nav>
+    </div>
+
+    <% if @recent_scans.any? %>
+      <div class="an-table">
+        <div class="an-tr an-tr--head" role="row">
+          <span role="columnheader"><%= a.(:time) %></span>
+          <span role="columnheader">BonID</span>
+          <span role="columnheader"><%= a.(:citizen) %></span>
+          <span role="columnheader"><%= a.(:agent) %></span>
+          <span role="columnheader"><%= a.(:mode) %></span>
+        </div>
+        <%# Rows are scans, failed attempts and mismatches (AnalyticsController
+            #recent_activity). Who: staff_id / staff_name on every row. %>
+        <% @recent_scans.each do |row| %>
+          <% mine = row.staff_id.present? && row.staff_id == current_agent.id.to_s %>
+          <% by = mine ? a.(:you) : row.staff_name.presence %>
+          <div class="an-tr<%= ' an-tr--attempt' unless row.kind == :scan %>" role="row">
+            <span class="an-td-time"><%= l(row.at, format: "%d %b %H:%M") %></span>
+            <span class="an-td-bonid">
+              <% if row.kind == :failed %>
+                <%= row.attempted.present? ? "•••••• #{row.attempted}" : "—" %>
+              <% else %>
+                <%= mask_bonid(row.bonid) %>
+              <% end %>
+            </span>
+            <span class="an-td-name">
+              <% if row.kind == :failed %>
+                <span class="an-muted"><%= a.(:code_not_found) %></span>
+              <% else %>
+                <%= row.citizen.presence || "—" %>
+              <% end %>
+            </span>
+            <span class="an-td-agent <%= 'is-mine' if mine %>"><i class="ri-user-line" aria-hidden="true"></i><%= by || "—" %></span>
+            <span class="an-td-mode">
+              <% case row.kind %>
+              <% when :mismatch %>
+                <span class="an-pill an-pill--fail"><i class="ri-user-unfollow-line" aria-hidden="true"></i><%= a.(:pill_mismatch) %></span>
+              <% when :failed %>
+                <span class="an-pill an-pill--fail"><i class="ri-close-circle-line" aria-hidden="true"></i><%= row.status == "not_found" ? a.(:pill_not_found) : a.(:pill_failed) %></span>
+              <% else %>
+                <% if row.manual %>
+                  <%# Typed lookups are the weakest channel: say when the agent
+                      confirmed the face on the photo screen %>
+                  <span class="an-pill an-pill--manual"><i class="ri-keyboard-line" aria-hidden="true"></i><%= a.(:manual) %><% if row.photo_confirmed %><span class="an-pill-sub"> · <i class="ri-check-line" aria-hidden="true"></i><%= a.(:photo_ok) %></span><% end %></span>
+                <% else %>
+                  <span class="an-pill"><i class="ri-qr-code-line" aria-hidden="true"></i>QR</span>
+                <% end %>
+              <% end %>
+            </span>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="an-empty"><%= @mode == "all" ? a.(:no_scans) : a.(:no_scans_filter) %></p>
+    <% end %>
+  </section>
 </div>
+
+<style>
+  .an-page { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .an-head { margin: 0; }
+  .an-title { font-family: var(--font-heading); font-size: 1.25rem; font-weight: 700; color: #000C1F; letter-spacing: -0.01em; margin: 0; }
+  .an-sub { font-size: 0.85rem; color: #525D70; margin: 4px 0 0; }
+
+  .an-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .an-kpis--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 18px 18px; }
+  .an-kpi { background: #FFF; border: 1px solid #E5E7E9; border-radius: 1rem; padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .an-kpi--flat { border: 0; padding: 0; }
+  .an-kpi-icon { width: 36px; height: 36px; border-radius: 50%; background: #F4F6F9; color: #000C1F; display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem; margin-bottom: 4px; }
+  .an-kpi-label { font-size: 0.8rem; color: #525D70; }
+  .an-kpi-num { font-family: var(--font-heading); font-size: 1.6rem; font-weight: 700; color: #000C1F; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .an-kpi-num--alert { color: #D90416; }
+
+  .an-card { background: #FFF; border: 1px solid #E5E7E9; border-radius: 1rem; overflow: hidden; }
+  .an-card-head { padding: 16px 18px 12px; }
+  .an-card-head--row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .an-card-title { font-size: 0.95rem; font-weight: 700; color: #000C1F; margin: 0; }
+  .an-card-note { display: block; font-size: 0.8rem; color: #525D70; margin-top: 2px; }
+
+  /* Chart: thin bars, 4px rounded tops on the baseline, recessive grid */
+  .an-chart { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px; padding: 8px 18px 16px; }
+  .an-chart-axis { height: 160px; display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 0.7rem; color: #525D70; font-variant-numeric: tabular-nums; }
+  .an-chart-axis span { line-height: 1; transform: translateY(-50%); min-height: 1px; }
+  .an-chart-axis span:last-child { transform: translateY(50%); }
+  .an-chart-cols { position: relative; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; }
+  .an-chart-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid #EEF0F2; pointer-events: none; }
+  .an-chart-line--base { border-top-color: #C9CED6; }
+  .an-col { position: relative; display: flex; flex-direction: column; align-items: center; outline: none; cursor: default; border-radius: 6px; }
+  .an-col-plot { height: 160px; width: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 6px; }
+  .an-col:hover .an-col-plot, .an-col:focus-visible .an-col-plot { background: #F4F6F9; }
+  .an-bar { width: 24px; max-width: 70%; min-height: 3px; background: #000C1F; border-radius: 4px 4px 0 0; }
+  .an-col-plot { position: relative; z-index: 1; }
+  .an-col-date { font-size: 0.68rem; color: #525D70; margin-top: 6px; white-space: nowrap; }
+  .an-col-date-day { display: none; }
+  .an-tip { position: absolute; bottom: calc(100% - 150px); left: 50%; transform: translate(-50%, -8px); background: #000C1F; color: #FFF; font-size: 0.75rem; padding: 4px 8px; border-radius: 6px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 2; }
+  .an-col:hover .an-tip, .an-col:focus-visible .an-tip { opacity: 1; }
+  .an-col:first-child .an-tip { left: 0; transform: translate(0, -8px); }
+  .an-col:last-child .an-tip { left: auto; right: 0; transform: translate(0, -8px); }
+
+  /* Filters: tappable, so the active one is blue */
+  .an-filters { display: inline-flex; gap: 4px; background: #F4F6F9; border-radius: 9999px; padding: 3px; }
+  .an-filter { font-size: 0.8rem; font-weight: 600; color: #525D70; text-decoration: none; padding: 5px 12px; border-radius: 9999px; }
+  .an-filter:hover { color: #000C1F; }
+  .an-filter.is-active { background: #FFF; color: #00209F; box-shadow: 0 1px 2px rgba(0,12,31,0.08); }
+
+  /* Recent scans: table on desktop, two-line rows on phones */
+  .an-table { border-top: 1px solid #E5E7E9; }
+  .an-tr { display: grid; grid-template-columns: 120px 190px minmax(0, 1fr) minmax(0, 0.8fr) 170px; gap: 12px; align-items: center; padding: 10px 18px; border-bottom: 1px solid #F1F3F5; font-size: 0.85rem; color: #000C1F; }
+  .an-tr:last-child { border-bottom: 0; }
+  .an-tr--head { font-size: 0.72rem; font-weight: 600; color: #525D70; text-transform: uppercase; letter-spacing: 0.04em; background: #F9FAFB; }
+  .an-td-time { color: #525D70; font-variant-numeric: tabular-nums; }
+  .an-td-bonid { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 0.75rem; color: #525D70; }
+  .an-td-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .an-td-agent { color: #525D70; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .an-td-agent i { font-size: 0.9rem; }
+  .an-td-agent.is-mine { color: #000C1F; font-weight: 600; }
+  .an-tr--head .an-td-agent i { display: none; }
+  .an-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 9999px; background: #F4F6F9; color: #000C1F; border: 1px solid #E5E7E9; }
+  .an-pill--manual { background: #FEF3C7; color: #92400E; border-color: #FDE68A; }
+  .an-pill-sub { font-weight: 600; }
+  .an-pill-sub i { font-size: 0.8rem; }
+  /* Failed attempt / mismatch: muted civic red */
+  .an-pill--fail { background: #FDECEE; color: #D90416; border-color: #F8C9CE; }
+  .an-muted { color: #525D70; font-weight: 500; }
+  .an-empty { color: #525D70; font-size: 0.875rem; padding: 0 18px 18px; margin: 0; }
+
+  @media (max-width: 991.98px) {
+    .an-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 639.98px) {
+    .an-col-date-full { display: none; }
+    .an-col-date-day { display: inline; }
+    .an-bar { width: 12px; }
+    .an-tr--head { display: none; }
+    .an-tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name mode" "time bonid" "agent agent"; row-gap: 2px; }
+    .an-td-name { grid-area: name; }
+    .an-td-mode { grid-area: mode; }
+    .an-td-time { grid-area: time; font-size: 0.78rem; }
+    .an-td-bonid { grid-area: bonid; justify-self: end; }
+    .an-td-agent { grid-area: agent; font-size: 0.78rem; }
+  }
+</style>

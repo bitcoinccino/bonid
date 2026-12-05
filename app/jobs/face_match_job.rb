@@ -14,10 +14,23 @@ require "aws-sdk-rekognition"
 # This prevents junk/fraudulent submissions from sitting as "pending" for admin review.
 #
 class FaceMatchJob < ApplicationJob
-  queue_as :default
+  # Own queue so a registration surge is visible (and tunable) apart from
+  # email and webhooks.
+  queue_as :biometrics
 
-  # Retry once on transient AWS errors, then give up gracefully
-  retry_on Aws::Rekognition::Errors::ServiceError, wait: 30.seconds, attempts: 2
+  # At most this many face checks call Rekognition at once (Solid Queue
+  # holds the rest), so a surge stays inside the AWS TPS quota. Keep it below
+  # the worker's thread count (config/queue.yml) so email and webhooks always
+  # have a free thread; raise both together after an AWS quota increase.
+  limits_concurrency to: ENV.fetch("REKOGNITION_CONCURRENCY", 2).to_i,
+                     key: "rekognition", duration: 5.minutes
+
+  # Throttled by Rekognition: wait longer each time (~3 hours over 8
+  # attempts) instead of recording a failed check. Other AWS errors are
+  # recorded by the services and left for the officer.
+  retry_on(*RekognitionErrors::THROTTLED, wait: :polynomially_longer, attempts: 8) do |job, error|
+    job.send(:record_throttled_failure!, job.arguments.first, error)
+  end
   discard_on ActiveJob::DeserializationError
 
   def perform(submission_id)
@@ -48,8 +61,14 @@ class FaceMatchJob < ApplicationJob
     end
 
     # Skip if AWS Rekognition credentials not configured
+    # Never silently: the officer must see that no face check ran, rather
+    # than a "Pending" that never resolves.
     unless Rails.application.credentials.dig(:aws, :rekognition, :access_key_id).present?
-      Rails.logger.info "[FaceMatchJob] AWS Rekognition not configured, skipping face match."
+      log = Rails.env.production? ? :error : :info
+      Rails.logger.public_send(log, "[FaceMatchJob] AWS Rekognition not configured — face checks NOT run for submission ##{submission_id}.")
+      submission.update_column(:metadata, (submission.metadata || {}).merge(
+        "face_dedup" => { "skipped" => true, "reason" => "not_configured", "checked_at" => Time.current.iso8601 }
+      ))
       return
     end
 
@@ -80,6 +99,8 @@ class FaceMatchJob < ApplicationJob
     # from sitting as "pending" and wasting admin review time.
     enforce_face_match!(submission, result)
   rescue StandardError => e
+    raise if RekognitionErrors.throttled?(e) # retry_on waits and tries again
+
     Rails.logger.error "[FaceMatchJob] Error processing submission ##{submission_id}: #{e.class} - #{e.message}"
     # Store error in metadata so admin can see something failed
     # Do NOT auto-reject on errors — could be transient AWS issues
@@ -185,11 +206,32 @@ class FaceMatchJob < ApplicationJob
 
   def store_dedup_result!(submission, dedup_result)
     current_metadata = submission.metadata || {}
-    current_metadata["face_dedup"] = {
-      "status" => dedup_result[:same_user] ? "same_user" : "clear",
-      "checked_at" => Time.current.iso8601
-    }
+    current_metadata["face_dedup"] =
+      if dedup_result[:error]
+        # The search failed: say so (the officer sees "Not run"). It used to
+        # be saved as "clear", hiding that duplicates were never searched.
+        { "skipped" => true, "reason" => "error",
+          "error_message" => dedup_result[:error].to_s.truncate(200),
+          "checked_at" => Time.current.iso8601 }
+      else
+        { "status" => dedup_result[:same_user] ? "same_user" : "clear",
+          "checked_at" => Time.current.iso8601 }
+      end
     submission.update_column(:metadata, current_metadata)
+  end
+
+  # Still throttled after every retry: record that the checks didn't run so
+  # the officer sees it, instead of a submission stuck on "pending".
+  def record_throttled_failure!(submission_id, error)
+    submission = IdentitySubmission.find_by(id: submission_id)
+    return unless submission
+
+    Rails.logger.error "[FaceMatchJob] Rekognition still throttled for submission ##{submission_id} after retries: #{error.class}"
+    metadata = submission.metadata || {}
+    metadata["face_dedup"] ||= { "skipped" => true, "reason" => "throttled", "checked_at" => Time.current.iso8601 }
+    metadata["face_match"] = { "status" => "error", "error_message" => "Rekognition busy (throttled); face check not run",
+                               "matched_at" => Time.current.iso8601 }
+    submission.update_column(:metadata, metadata)
   end
 
   def auto_reject!(submission, reason:, note:)

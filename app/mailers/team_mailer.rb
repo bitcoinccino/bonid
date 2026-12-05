@@ -6,7 +6,7 @@
 # One template, dynamic content based on role + sector.
 
 class TeamMailer < ApplicationMailer
-  default from: "noreply@bonid.ht"
+  default from: "noreply@verifyem.ht" # Verifyem sender, like the other partner emails
   layout "mailer"
 
   # Invitation email — sent when a partner admin invites a team member
@@ -22,15 +22,18 @@ class TeamMailer < ApplicationMailer
     @token   = token
 
     sector = partner.department_sector || partner.sector
-    @role_label = GovernmentRoleConstants.role_label(sector, role)
     @sector_label = PartnerSectorConstants.human_sector_label(sector)
 
-    @accept_url = accept_team_invitation_url(invitation_token: token)
+    # In the invitee's saved language; the link opens the page in it too
+    I18n.with_locale(user.portal_locale) do
+      @role_label = GovernmentRoleConstants.translated_label(sector, role)
+      @accept_url = accept_team_invitation_url(invitation_token: token, lang: I18n.locale)
 
-    mail(
-      to:      user.email,
-      subject: "BonID: Envitasyon Ekip — #{partner.name} (#{@role_label})"
-    )
+      mail(
+        to:      user.email,
+        subject: t("partner_portal.invitation.mail_subject", partner: partner.name, role: @role_label)
+      )
+    end
   end
 
   # Revocation notice — sent when a team member is removed
@@ -38,12 +41,11 @@ class TeamMailer < ApplicationMailer
     @user    = user
     @partner = partner
     sector = partner.department_sector || partner.sector
-    @role_label = GovernmentRoleConstants.role_label(sector, role)
 
-    mail(
-      to:      user.email,
-      subject: "BonID: Aksè Retire — #{partner.name}"
-    )
+    I18n.with_locale(user.portal_locale) do
+      @role_label = GovernmentRoleConstants.translated_label(sector, role)
+      mail(to: user.email, subject: t("partner_portal.team_mail.revoked_subject", partner: partner.name))
+    end
   end
 
   # Suspension notice — sent when a team member is suspended
@@ -52,10 +54,9 @@ class TeamMailer < ApplicationMailer
     @partner = partner
     @reason  = reason
 
-    mail(
-      to:      user.email,
-      subject: "BonID: Kont Sispann — #{partner.name}"
-    )
+    I18n.with_locale(user.portal_locale) do
+      mail(to: user.email, subject: t("partner_portal.team_mail.suspended_subject", partner: partner.name))
+    end
   end
 
   # Reactivation notice — sent when a suspended member is reactivated
@@ -63,10 +64,9 @@ class TeamMailer < ApplicationMailer
     @user    = user
     @partner = partner
 
-    mail(
-      to:      user.email,
-      subject: "BonID: Kont Reaktive — #{partner.name}"
-    )
+    I18n.with_locale(user.portal_locale) do
+      mail(to: user.email, subject: t("partner_portal.team_mail.reactivated_subject", partner: partner.name))
+    end
   end
 
   # Role granted notification — for internal staff (reviewers, etc.)

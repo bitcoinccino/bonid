@@ -11,6 +11,10 @@ Rails.application.routes.draw do
   # No auth required — public cryptographic verification.
   get "/v/:token", to: "bongouv/verification#show", as: :bongouv_verify
 
+  # BonID wallet QR — short so the code stays small and scans easily.
+  # (/v/:token is taken by BonGouv receipts above.)
+  get "/q/:token", to: "citizens/identity_submissions#verify", as: :short_verify
+
   # config/routes.rb
 
 
@@ -27,6 +31,7 @@ Rails.application.routes.draw do
   get  "/enskri/confirmation", to: "landing#confirmation", as: :enskri_confirmation
   get  "/enskri/arrondissements", to: "landing#arrondissements"
   get  "/enskri/communes",        to: "landing#communes"
+  get  "/enskri/us_cities",       to: "landing#us_cities"
 
   # One-time secret portal (OAuth credentials)
   get "/secrets/:token", to: "one_time_secrets#show", as: :one_time_secret
@@ -46,6 +51,7 @@ Rails.application.routes.draw do
   get "/privacy.pdf", to: "pdfs#privacy", as: :privacy_pdf
   get "/terms",       to: "main#terms",   as: :terms
   get "/privacy",     to: "main#privacy", as: :privacy
+  get "/cookies",     to: "main#cookie_policy", as: :cookie_policy
 
   # ===========================================================================
   # PUBLIC API DOCS & VERSION
@@ -83,6 +89,10 @@ Rails.application.routes.draw do
   # ===========================================================================
   # MONCASH PAYMENT CALLBACKS
   # ===========================================================================
+  # Stripe → card top-ups (checkout.session.*). Signature-verified in the
+  # controller; set this URL + STRIPE_WEBHOOK_SECRET in the Stripe dashboard.
+  post "/stripe/webhooks", to: "stripe/webhooks#create", as: :stripe_webhooks
+
   namespace :moncash do
     get "success", to: "callbacks#success", as: :success
     get "error",   to: "callbacks#error",   as: :error
@@ -281,7 +291,7 @@ end
       member { post :confirm }
     end
 
-    # QR camera scan page — mirrors partner_portal/scans#index, scoped to ajan.
+    # QR camera scan page for agents (partners scan on their dashboard card).
     resources :scans, only: [ :index ]
 
     # Analytics scoped to the agent's partner
@@ -301,6 +311,7 @@ end
     resources :dashboards, only: [] do
       collection do
         get :charts
+        get :demographics, defaults: { format: :csv }
       end
     end
 
@@ -368,7 +379,6 @@ end
         post :regenerate_qr
         post :resend_verification_email
         post :resend_invitation
-        get  :geocode_address
       end
       collection { get :invite_options }
     end
@@ -509,6 +519,8 @@ end
     root to: "dashboard#index"
     get  "dashboard", to: "dashboard#index"
 
+    # Reviewers decide pending submissions only; regenerate QR, verify
+    # signature and bulk decisions stay admin-only (no reviewer route)
     resources :identity_submissions, only: [ :index, :show, :update ] do
       member do
         patch :approve
@@ -517,16 +529,10 @@ end
         patch :reject_bin
         patch :approve_reset
         patch :reject_reset
-        post  :regenerate_qr
-        post  :verify_signature
-      end
-      collection do
-        post :bulk_update
-        post :fallback_lookup
       end
     end
 
-    resources :analytics,     only: [ :show ]
+    resources :analytics,     only: [ :index ]
     resources :audit_logs,    only: [ :index ]
     resources :notifications, only: [ :index ]
   end
@@ -556,6 +562,9 @@ end
     # Sign out every other device (keeps the current one).
     delete "paramet/sesyon", to: "settings#sign_out_other_devices",
            as: :sign_out_other_devices
+    # Forget one device (and sign out the others: sessions aren't per device).
+    delete "paramet/aparey/:id", to: "settings#remove_device",
+           as: :remove_known_device
 
     # "This wasn't me" link from the new-device email — public, token is auth.
     get  "sesyon/revoke", to: "session_revocations#show",   as: :session_revocation
@@ -571,11 +580,16 @@ end
     # ✅ Unified Activity Feed (Aktivite) — consolidates scans, consents,
     # transaction consents, and service applications into one timeline.
     get "activity", to: "activity#index", as: :activity
+    # Bell: "Mark all as read", and open one notification (marks it read).
+    post "notifications/seen", to: "activity#mark_seen", as: :notifications_seen
+    post "notifications/open", to: "activity#open_notification", as: :notification_open
 
     resource  :profile, only: [ :new, :create, :show, :edit, :update ]
     resources :verification_records
     resources :addresses, only: [ :create ]
-    resources :consents,  only: [ :index, :destroy ]
+    resources :consents,  only: [ :index, :destroy ] do
+      member { patch :approve }   # pending request → Allow (signed-in owner, CSRF)
+    end
     resources :transaction_consents, only: [ :index ], param: :consent_token do
       member do
         post :decide
@@ -600,7 +614,9 @@ end
       end
     end
 
-    resources :name_change_requests, only: [ :new, :create ]
+    resources :name_change_requests, only: [ :new, :create ] do
+      post :withdraw, on: :member
+    end
 
     # Officer Complaints (Plaintes contre un policier — IGPNH)
     # URLs use :uuid (SecureRandom.uuid, 2^122) instead of the short tracking_number
@@ -802,15 +818,20 @@ end
 
     resources :access_logs, only: [ :index ]
     resources :partner_audit_logs, only: [ :index, :show ]
-    resources :settings, only: [ :index, :update ]
+    resources :settings, only: [ :index, :update ] do
+      post :regenerate_webhook_secret, on: :collection
+    end
     resources :metrics,     only: [ :show ]
 
     # Default partner features
-    resources :scans, only: [ :index, :show ], controller: "scans"
     resources :bonid_lookups, only: [ :create ] do
       member { post :confirm }
     end
-    resources :verifications, only: [ :index, :show ]
+    resources :verifications, only: [ :index ]
+    # Verifications → Consents: a Partner Admin disconnects a citizen
+    resources :consents, only: [] do
+      member { patch :revoke }
+    end
 
     # ── DGI Forms (Cashier Flow) ──────────────────────────
     # Fiscal receipts (general)
@@ -890,6 +911,8 @@ end
         patch :suspend
         patch :reactivate
         patch :update_role
+        post :resend_invite
+        delete :cancel_invite
       end
     end
 
@@ -1000,6 +1023,14 @@ end
       get :history, on: :member
     end
 
+    # Factures for completed top-ups (Credits & Billing → Payments)
+    resources :invoices, only: [ :show ]
+
+    # My profile (the signed-in person; the organization is partner_admin/profile)
+    resource :account, only: [ :show, :update ], controller: "account" do
+      patch :password, on: :member
+    end
+
     # Credit Wallet (prepaid top-up)
     resource :credits, only: [ :show ], controller: "credits" do
       post :top_up, on: :member
@@ -1095,8 +1126,10 @@ end
   # ===========================================================================
   namespace :api do
     namespace :v1 do
-      match "citizen/approve_consent", to: "citizen/consent_grants#approve_consent",
-                                      via: [ :get, :post ]
+      # POST only, signed-in citizen who owns the grant (no GET links:
+      # partners hold grant_token and link scanners prefetch GETs).
+      post "citizen/approve_consent", to: "citizen/consent_grants#approve_consent",
+                                      as: :citizen_approve_consent
 
       post "verify_identity", to: "verifications#verify_identity"
       post "request_consent", to: "consents#create"
@@ -1400,14 +1433,6 @@ end
 #     get  "dashboards/index", to: "dashboards#index", as: :dashboard
 
 #     # Dashboard Exports
-#     get "dashboards/export_users_csv",          to: "dashboards#export_users_csv"
-#     get "dashboards/export_users_pdf",          to: "dashboards#export_users_pdf"
-#     get "dashboards/export_officers_csv",       to: "dashboards#export_officers_csv"
-#     get "dashboards/export_officers_pdf",       to: "dashboards#export_officers_pdf"
-#     get "dashboards/export_partners_csv",       to: "dashboards#export_partners_csv"
-#     get "dashboards/export_partners_pdf",       to: "dashboards#export_partners_pdf"
-#     get "dashboards/export_verifications_csv",  to: "dashboards#export_verifications_csv"
-#     get "dashboards/export_verifications_pdf",  to: "dashboards#export_verifications_pdf"
 
 #     resources :partners do
 #       member do
@@ -1511,7 +1536,7 @@ end
 #       end
 #     end
 
-#     resources :analytics,     only: [ :show ]
+#     resources :analytics,     only: [ :index ]
 #     resources :audit_logs,    only: [ :index ]
 #     resources :notifications, only: [ :index ]
 #   end
@@ -1941,17 +1966,9 @@ end
 #         get "dashboards/index", to: "dashboards#index", as: :dashboard
 
 #         # === Dashboard Export Routes ===
-#         get "dashboards/export_users_csv",          to: "dashboards#export_users_csv"
-#         get "dashboards/export_users_pdf",          to: "dashboards#export_users_pdf"
 
-#         get "dashboards/export_officers_csv",       to: "dashboards#export_officers_csv"
-#         get "dashboards/export_officers_pdf",       to: "dashboards#export_officers_pdf"
 
-#         get "dashboards/export_partners_csv",       to: "dashboards#export_partners_csv"
-#         get "dashboards/export_partners_pdf",       to: "dashboards#export_partners_pdf"
 
-#         get "dashboards/export_verifications_csv",  to: "dashboards#export_verifications_csv"
-#         get "dashboards/export_verifications_pdf",  to: "dashboards#export_verifications_pdf"
 #       end
 
 

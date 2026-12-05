@@ -2,54 +2,43 @@
 module System
   class OauthNotifier < VerifyemMailer
     default from: "noreply@verifyem.ht",
-            reply_to: "support@bonid.ht"
+            reply_to: "support@verifyem.ht"
 
-    # 🚀 Sent to citizen when a partner requests consent
-    def consent_requested(consent_grant)
-      @grant = consent_grant
-      return unless @grant&.citizen&.email && @grant&.partner&.name
+    helper ConsentScopeLabelsHelper
 
-      mail(
-        to: @grant.citizen.email,
-        subject: "BonID Consent Request from #{@grant.partner.name}"
-      )
-    end
-
-    # ✅ Sent to partner after citizen approves consent
+    # ✅ Sent to the partner when a citizen gives (or restores) its access.
+    # Same rule as consent_revoked: masked BonID only, never the name.
     def consent_approved(consent_grant)
-      @grant = consent_grant
-      return unless @grant&.partner&.email
+      @grant   = consent_grant
+      @partner = @grant&.partner
+      return unless @partner&.email.present?
+
+      @approved_at  = @grant.granted_at || Time.current
+      @masked_bonid = ApplicationController.helpers.mask_bonid(@grant.citizen&.bonid)
+      @email_badge  = "Access granted"
 
       mail(
-        to: @grant.partner.email,
-        subject: "Consent Approved by #{@grant.citizen.full_name}"
+        to: @partner.email,
+        subject: "Access granted: BonID #{@masked_bonid}"
       )
     end
 
-    # ❌ Sent to partner after citizen revokes consent
+    # ❌ Sent to the partner when a citizen removes its access.
+    # Names the citizen only by masked BonID: the partner may never have
+    # been granted the "profile" scope, so the email must not reveal a name.
     def consent_revoked(consent_grant)
-      @grant = consent_grant
-      return unless @grant&.partner&.email
+      @grant      = consent_grant
+      @partner    = @grant&.partner
+      return unless @partner&.email.present?
+
+      @revoked_at   = @grant.revoked_at || Time.current
+      @deadline     = @revoked_at + 30.days
+      @masked_bonid = ApplicationController.helpers.mask_bonid(@grant.citizen&.bonid)
+      @email_badge  = "Access removed"
 
       mail(
-        to: @grant.partner.email,
-        subject: "Consent Revoked by #{@grant.citizen.full_name}"
-      )
-    end
-
-    # 🚨 SECURITY ALERT: Sent to citizen when consent is revoked
-    def consent_revoked_to_citizen(consent_grant)
-      @grant = consent_grant
-      @citizen = @grant.citizen
-      @partner = @grant.partner
-      @revoked_at = @grant.revoked_at || Time.current
-
-      return unless @citizen&.email
-
-      mail(
-        to: @citizen.email,
-        subject: "Security Alert: Data Access Revoked for #{@partner.name}",
-        template_name: "consent_revoked_to_citizen"
+        to: @partner.email,
+        subject: "Access removed: BonID #{@masked_bonid}"
       )
     end
   end

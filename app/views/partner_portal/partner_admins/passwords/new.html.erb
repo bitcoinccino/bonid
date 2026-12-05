@@ -1,44 +1,33 @@
-<%# app/views/partner_portal/partner_admin/passwords/new.html.erb %>
-<%= render "shared/flash" %>
+<%# app/views/partner_portal/partner_admins/passwords/new.html.erb
+    Forgot password, in the same citizen_auth look as the partner sign-in. %>
+<% s = ->(key) { t("partner_portal.signin.#{key}") } %>
+<% content_for :title, s.(:reset_page_title) %>
+<% content_for :auth_left do %>
+  <%= render "partner_portal/partner_admins/shared/signin_left" %>
+<% end %>
 
-<section class="container py-5" style="max-width: 480px;">
-  <div class="card shadow-sm border-0 rounded-4">
-    <div class="card-body p-4">
-      <h2 class="h4 fw-semibold text-haitian-blue mb-2 text-center">Reset your password</h2>
-      <p class="text-muted small text-center mb-4">
-        Enter your email address and we’ll send you a reset link.
-      </p>
-
-      <%= simple_form_for(resource,
-            as: resource_name,
-            url: password_path(resource_name),
-            html: { method: :post, class: "needs-validation" }) do |f| %>
-        <div class="mb-3">
-          <%= f.input :email,
-              label: "Email Address",
-              required: true,
-              autofocus: true,
-              input_html: { class: "form-control form-control-lg", placeholder: "you@example.com" } %>
-        </div>
-
-        <div class="d-grid mb-3">
-          <%= f.button :submit, "Send Reset Link",
-              class: "btn btn-primary btn-lg fw-semibold rounded-pill" %>
-        </div>
-      <% end %>
-
-      <div class="text-center mt-3">
-        <%= link_to "Back to Login", new_partner_admin_session_path, class: "text-decoration-none text-muted small" %>
-      </div>
-    </div>
+<div class="login-card">
+  <div class="auth-brand text-center mb-4">
+    <h1 class="auth-brand-title"><%= s.(:reset_title) %></h1>
+    <p class="auth-brand-sub"><%= s.(:reset_sub) %></p>
   </div>
-</section>
 
-<style>
-  :root {
-    --haitian-blue: #00209F;
-  }
-  .text-haitian-blue {
-    color: var(--haitian-blue) !important;
-  }
-</style>
+  <%= form_for(resource, as: resource_name, url: password_path(resource_name), html: { method: :post, data: { turbo: false } }) do |f| %>
+    <div class="form-floating mb-3">
+      <%= f.email_field :email, autofocus: true, required: true, inputmode: "email", autocomplete: "email",
+                        placeholder: s.(:email_ph), class: "form-control" %>
+      <%= f.label :email, s.(:email) %>
+    </div>
+    <%= f.submit s.(:reset_submit), class: "btn btn-haitian-primary w-100 mt-2" %>
+  <% end %>
+
+  <p class="pp-signin-agent mt-4">
+    <%= link_to new_partner_admin_session_path do %><i class="ri-arrow-left-line me-1" aria-hidden="true"></i><%= s.(:back) %><% end %>
+  </p>
+
+  <div class="auth-help-link">
+    <a href="mailto:support@verifyem.ht"><%= s.(:help) %></a>
+  </div>
+</div>
+
+<%= render "partner_portal/partner_admins/shared/signin_styles" %>

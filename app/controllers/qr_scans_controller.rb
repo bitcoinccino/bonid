@@ -99,7 +99,7 @@ class QrScansController < ApplicationController
     end
 
     bonid = payload["sub"]
-    submission = IdentitySubmission.find_by(bonid: bonid, status: :approved)
+    submission = approved_submission_for(bonid)
     return render_error("BonID not found", :not_found) unless submission
     return render_error("BonID expired", :unauthorized) if submission.expires_at&.past?
 
@@ -119,7 +119,8 @@ class QrScansController < ApplicationController
         status: "valid",
         verified_at: submission.verified_at,
         expires_at: submission.expires_at,
-        message: "Valid BonID — Ed25519 verified"
+        message: "Valid BonID — Ed25519 verified",
+        **alias_info_for(bonid, submission)
       }, status: :ok
     end
 
@@ -217,7 +218,8 @@ class QrScansController < ApplicationController
       return render_error("Invalid QR signature", :unauthorized)
     end
 
-    submission = IdentitySubmission.find_by(bonid: bonid)
+    submission = approved_submission_for(bonid) ||
+                 IdentitySubmission.where(bonid: bonid).order(created_at: :desc).first
     return render_error("BonID not found", :not_found) unless submission
     return render_error("BonID not verified", :not_found) unless submission.verified?
 
@@ -232,8 +234,26 @@ class QrScansController < ApplicationController
       bonid: submission.bonid,
       verified_at: submission.verified_at,
       expires_at: submission.expires_at,
-      partner: partner.name
+      partner: partner.name,
+      **alias_info_for(bonid, submission)
     }, status: :ok
+  end
+
+  # ============================================================
+  # NAME-CHANGE ALIASES
+  # ============================================================
+  # A QR (or stored code) from before a name change resolves to the
+  # current, approved credential instead of "not found".
+  def approved_submission_for(code)
+    IdentitySubmission.find_by(bonid: code, status: :approved) ||
+      BonidAlias.resolve(code)&.then { |current| IdentitySubmission.find_by(bonid: current, status: :approved) }
+  end
+
+  # Tells the partner the code they hold was replaced, and by which one.
+  def alias_info_for(queried, submission)
+    return {} if queried.blank? || submission.bonid == queried
+
+    { alias_info: { queried_bonid: queried, current_bonid: submission.bonid, bonid_changed: true } }
   end
 
   # ============================================================

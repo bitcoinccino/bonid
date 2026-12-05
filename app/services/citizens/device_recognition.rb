@@ -22,6 +22,8 @@ module Citizens
     end
 
     def call
+      @user.known_devices.stale.delete_all
+
       token  = @cookies.encrypted[COOKIE].presence
       device = token && @user.known_devices.find_by(token_digest: KnownDevice.digest(token))
 

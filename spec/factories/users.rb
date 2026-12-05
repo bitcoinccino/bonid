@@ -27,11 +27,20 @@ FactoryBot.define do
     trait :citizen do
     end
 
+    # Citizen whose identity is approved, verified and unexpired right now
+    # (User#identity_currently_verified? is true).
+    trait :identity_verified do
+      after(:create) do |user|
+        create(:identity_submission, :approved, user: user)
+      end
+    end
+
     # ===== Complete profile (gate for identity submission) =====
     trait :profile_complete do
       with_address
       id_type { :cin }
-      sequence(:id_number) { |n| format("%010d", 2_000_000_000 + n) }
+      sequence(:id_number) { |n| format("D%08d", n) }
+      sequence(:ninu) { |n| format("%010d", 2_000_000_000 + n) }
       after(:create) do |user|
         png = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
         user.photo.attach(io: StringIO.new(png), filename: "photo.png", content_type: "image/png")

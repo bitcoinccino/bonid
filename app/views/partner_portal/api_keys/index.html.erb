@@ -6,32 +6,10 @@
   <div class="api-header">
     <div>
       <h4 class="api-page-title"><i class="ri-terminal-box-line me-2"></i>Developer &amp; API</h4>
-      <p class="api-page-subtitle">Credentials, consent grants, and request logs</p>
+      <p class="api-page-subtitle">Credentials, a quick start, and the health of your integration</p>
     </div>
   </div>
 
-  <%# ── Summary Stats Bar ── %>
-  <div class="api-summary-bar">
-    <div class="summary-stat">
-      <span class="summary-stat-value"><%= @api_stats[:total] %></span>
-      <span class="summary-stat-label">Total Requests</span>
-    </div>
-    <div class="summary-divider"></div>
-    <div class="summary-stat">
-      <span class="summary-stat-value summary-stat-value--green"><%= @api_stats[:success_rate] %>%</span>
-      <span class="summary-stat-label">Success Rate</span>
-    </div>
-    <div class="summary-divider"></div>
-    <div class="summary-stat">
-      <span class="summary-stat-value"><%= @consent_stats[:active] %></span>
-      <span class="summary-stat-label">Active Tokens</span>
-    </div>
-    <div class="summary-divider"></div>
-    <div class="summary-stat">
-      <span class="summary-stat-value <%= @api_stats[:avg_latency].to_f > 500 ? 'summary-stat-value--orange' : 'summary-stat-value--green' %>"><%= @api_stats[:avg_latency] %>ms</span>
-      <span class="summary-stat-label">Avg. Latency</span>
-    </div>
-  </div>
 
   <%# ── Flash: New API Key ── %>
   <% if @new_api_key_token.present? %>
@@ -74,71 +52,94 @@
     </div>
   <% end %>
 
+
+  <%# ── Getting started: where this integration stands ── %>
+  <% labels = {
+       api_key:    ["Create an API key", "Regenerate below; copy it once."],
+       oauth:      ["Set up OAuth", "Needed to read citizen data with consent. Ask BonID support if missing."],
+       first_call: ["Make a first successful call", "Try the quick start below."],
+       no_errors:  ["No errors in the last 24 hours", "See recent errors below."]
+     } %>
+  <div class="api-card">
+    <div class="api-card-header">
+      <h6 class="api-card-title"><i class="ri-checkbox-multiple-line me-2"></i>Getting Started</h6>
+      <span class="api-stat-pill <%= @checklist.all? { |c| c[:done] } ? 'api-stat-pill--green' : 'api-stat-pill--amber' %>">
+        <%= @checklist.count { |c| c[:done] } %> / <%= @checklist.size %> done
+      </span>
+    </div>
+    <div class="api-card-body">
+      <ol class="dev-checklist">
+        <% @checklist.each do |step| %>
+          <% title, hint = labels[step[:key]] %>
+          <li class="dev-check <%= 'is-done' if step[:done] %>">
+            <i class="<%= step[:done] ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line' %>" aria-hidden="true"></i>
+            <div>
+              <span class="dev-check-title"><%= title %></span>
+              <% unless step[:done] %><span class="dev-check-hint"><%= hint %></span><% end %>
+            </div>
+            <span class="visually-hidden"><%= step[:done] ? "Done" : "To do" %></span>
+          </li>
+        <% end %>
+      </ol>
+    </div>
+  </div>
+
+
   <%# ══════════════════════════════════════════════════════════ %>
-  <%# ── 1. CREDENTIALS SECTION (Collapsible) ── %>
+  <%# ── 1. CREDENTIALS ── never the stored hash: the key is shown %>
+  <%#    once, when created; afterwards only its dates.            %>
   <%# ══════════════════════════════════════════════════════════ %>
   <div class="api-card">
     <div class="api-card-header api-card-header--collapsible"
          data-action="click->api-keys#toggleSection"
          data-api-keys-section-param="credentials">
       <h6 class="api-card-title">
-        <i class="ri-key-2-line me-2"></i>Credentials
+        <i class="ri-key-2-line me-2"></i>API Key
       </h6>
-      <div class="d-flex align-items-center gap-3">
-        <% if @partner.api_key_rotated_at.present? %>
-          <span class="api-meta-badge">
-            <i class="ri-time-line me-1"></i>Rotated <%= time_ago_in_words(@partner.api_key_rotated_at) %> ago
-          </span>
-        <% end %>
-        <i class="ri-arrow-down-s-line api-collapse-icon" data-api-keys-target="collapseIcon" data-section="credentials"></i>
-      </div>
+      <i class="ri-arrow-down-s-line api-collapse-icon" data-api-keys-target="collapseIcon" data-section="credentials"></i>
     </div>
     <div class="api-card-body" data-api-keys-target="section" data-section="credentials">
-
-      <%# API Key Row %>
       <div class="credential-row">
         <div class="credential-info">
-          <span class="credential-label">API Key</span>
-          <div class="credential-value-row">
-            <% if @partner.api_key_digest.present? %>
-              <code class="credential-digest"><%= @partner.api_key_digest.first(10) %>••••••••</code>
-              <button type="button" class="api-copy-inline" onclick="copyToClipboard('apiDigest', this)" title="Copy digest">
-                <i class="ri-file-copy-line"></i>
-              </button>
-              <span id="apiDigest" class="d-none"><%= @partner.api_key_digest.first(10) %></span>
-            <% else %>
-              <span class="credential-empty"><i class="ri-error-warning-line me-1"></i>No API key generated yet</span>
-            <% end %>
-          </div>
+          <span class="credential-label">Status</span>
+          <% if @partner.api_key_digest.present? %>
+            <div class="key-facts">
+              <span class="key-fact"><i class="ri-shield-check-line me-1 key-ok" aria-hidden="true"></i>Active · starts with <code>bonid_live_</code></span>
+              <span class="key-fact">Created or last rotated:
+                <strong><%= @partner.api_key_rotated_at ? l(@partner.api_key_rotated_at.in_time_zone, format: "%d %b %Y · %H:%M") : "—" %></strong></span>
+              <span class="key-fact">Last API call:
+                <strong><%= @health.last_call_at ? "#{time_ago_in_words(@health.last_call_at)} ago" : "never" %></strong></span>
+            </div>
+            <span class="credential-hint">BonID only keeps a fingerprint of your key, so it can't be shown again. Lost it? Regenerate.</span>
+          <% else %>
+            <span class="credential-empty"><i class="ri-error-warning-line me-1"></i>No API key yet</span>
+          <% end %>
         </div>
         <div class="credential-actions">
           <%= button_to partner_portal_api_keys_path,
                 method: :post,
                 class: "api-btn api-btn--danger-outline",
                 form: { data: { turbo_confirm: "Regenerate your API key? The current key will stop working immediately." } } do %>
-            <i class="ri-refresh-line me-1"></i>Regenerate
+            <i class="ri-refresh-line me-1"></i><%= @partner.api_key_digest.present? ? "Regenerate" : "Create API key" %>
           <% end %>
         </div>
       </div>
-
       <div class="credential-divider"></div>
-
-      <%# Endpoint + Auth Header %>
       <div class="credential-grid">
         <div class="credential-block">
-          <span class="credential-label">API Endpoint</span>
+          <span class="credential-label">Identity endpoint</span>
           <div class="credential-code-row">
-            <code id="apiEndpoint" class="credential-code">POST <%= request.base_url %>/api/v1/verify_identity</code>
-            <button type="button" class="api-copy-inline" onclick="copyToClipboard('apiEndpoint', this)">
+            <code id="apiEndpoint" class="credential-code">GET <%= request.base_url %>/api/v1/identity/:bonid</code>
+            <button type="button" class="api-copy-inline" onclick="copyToClipboard('apiEndpoint', this)" aria-label="Copy endpoint">
               <i class="ri-file-copy-line"></i>
             </button>
           </div>
         </div>
         <div class="credential-block">
-          <span class="credential-label">Auth Header</span>
+          <span class="credential-label">Auth header</span>
           <div class="credential-code-row">
             <code id="authHeader" class="credential-code">X-Partner-Api-Key: YOUR_API_KEY</code>
-            <button type="button" class="api-copy-inline" onclick="copyToClipboard('authHeader', this)">
+            <button type="button" class="api-copy-inline" onclick="copyToClipboard('authHeader', this)" aria-label="Copy header">
               <i class="ri-file-copy-line"></i>
             </button>
           </div>
@@ -203,7 +204,6 @@
           <span class="credential-label">Client Secret</span>
           <div class="credential-value-row">
             <code class="credential-digest">••••••••••••••••••••••••••••••••</code>
-            <span style="color: #6b7280; font-size: 12px; margin-left: 8px;">Hidden — rotate to get a new one</span>
           </div>
         </div>
         <div class="credential-actions">
@@ -260,6 +260,96 @@
     </div>
   </div>
   <% end %>
+
+  <%# ══════════════════════════════════════════════════════════ %>
+  <%# ── 1c. SIGN IN WITH BONID BUTTON ── the official button, with  %>
+  <%#    this partner's client ID and redirect URI already filled in. %>
+  <%#    Same design and rules as /api-docs#signin-button.             %>
+  <%# ══════════════════════════════════════════════════════════ %>
+  <%
+    bonid_btn_css = <<~CSS
+      .bonid-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+        height: 48px; min-width: 220px; padding: 0 24px; box-sizing: border-box;
+        border-radius: 999px; font: 500 15px/1 "Montserrat", system-ui, sans-serif;
+        text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s;
+      }
+      .bonid-btn__label { display: inline-flex; align-items: center; gap: 8px; }
+      .bonid-btn__brand { font-weight: 700; }
+      .bonid-btn--block { display: flex; width: 100%; }
+      .bonid-btn__mark {
+        width: 24px; height: 24px; border-radius: 50%; flex: none;
+        display: inline-flex; align-items: center; justify-content: center;
+      }
+      .bonid-btn__mark svg { width: 16px; height: 16px; display: block; }
+      .bonid-btn--blue { background: #00209F; color: #FFFFFF; border: 1.5px solid #00209F; }
+      .bonid-btn--blue:hover { background: #032B77; border-color: #032B77; color: #FFFFFF; }
+      .bonid-btn--blue .bonid-btn__mark { background: #FFFFFF; color: #00209F; }
+      .bonid-btn--light { background: #FFFFFF; color: #000C1F; border: 1.5px solid #E5E7E9; }
+      .bonid-btn--light:hover { background: #F4F6F9; border-color: #CBD5E1; color: #000C1F; }
+      .bonid-btn--light .bonid-btn__mark { background: #00209F; color: #FFFFFF; }
+      .bonid-btn:focus-visible { outline: 3px solid rgba(0, 32, 159, .35); outline-offset: 2px; }
+    CSS
+    btn_client_id    = @oauth_app&.uid.presence || "YOUR_CLIENT_ID"
+    btn_redirect_uri = @oauth_app&.redirect_uri.to_s.split(/\s+/).first.presence || "YOUR_REDIRECT_URI"
+    btn_href = "#{request.base_url}/oauth/authorize?client_id=#{ERB::Util.url_encode(btn_client_id)}" \
+               "&redirect_uri=#{ERB::Util.url_encode(btn_redirect_uri)}&response_type=code&scope=openid&state=RANDOM_STATE"
+    btn_snippet = <<~HTML
+      <a class="bonid-btn bonid-btn--blue" href="#{btn_href}">
+        <span class="bonid-btn__label">Sign in with <span class="bonid-btn__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M17.0003 13V14C17.0003 16.7696 16.3364 19.445 15.0853 21.8455L14.8585 22.2663L13.1116 21.2924C14.2716 19.2115 14.9211 16.8817 14.9935 14.4559L15.0003 14V13H17.0003ZM11.0003 10H13.0003V14L12.9948 14.3787C12.9153 17.1495 11.9645 19.7731 10.3038 21.928L10.073 22.2189L8.52406 20.9536C10.0408 19.0969 10.9145 16.8017 10.9943 14.3663L11.0003 14V10ZM12.0003 6C14.7617 6 17.0003 8.23858 17.0003 11H15.0003C15.0003 9.34315 13.6571 8 12.0003 8C10.3434 8 9.00025 9.34315 9.00025 11V14C9.00025 16.2354 8.1806 18.3444 6.72928 19.9768L6.51767 20.2067L5.06955 18.8273C6.23328 17.6056 6.92099 16.0118 6.99381 14.3027L7.00025 14V11C7.00025 8.23858 9.23883 6 12.0003 6ZM12.0003 2C16.9708 2 21.0003 6.02944 21.0003 11V14C21.0003 15.6979 20.7985 17.3699 20.4035 18.9903L20.2647 19.5285L18.3349 19.0032C18.726 17.5662 18.9475 16.0808 18.9919 14.5684L19.0003 14V11C19.0003 7.13401 15.8662 4 12.0003 4C10.4279 4 8.97663 4.51841 7.80805 5.39364L6.38308 3.96769C7.92267 2.73631 9.87547 2 12.0003 2ZM4.96794 5.38282L6.39389 6.8078C5.5635 7.91652 5.0543 9.27971 5.00431 10.7593L4.99961 10.999L5.00378 13C5.00378 14.1195 4.73991 15.2026 4.24263 16.1772L4.08648 16.4663L2.34961 15.4747C2.72889 14.8103 2.95077 14.0681 2.99539 13.2924L3.00378 13L3.00361 11C3.00025 8.87522 3.73656 6.92242 4.96794 5.38282Z"/></svg></span><span class="bonid-btn__brand">BonID</span></span>
+      </a>
+      <!-- Light variant: class="bonid-btn bonid-btn--light" · Full width: add "bonid-btn--block" -->
+      <!-- Replace RANDOM_STATE with a fresh random value per sign-in, and check it on return. -->
+
+      <style>
+      #{bonid_btn_css.strip}
+      </style>
+    HTML
+  %>
+  <style><%= bonid_btn_css.html_safe %></style>
+  <div class="api-card">
+    <div class="api-card-header api-card-header--collapsible"
+         data-action="click->api-keys#toggleSection"
+         data-api-keys-section-param="signin_button">
+      <h6 class="api-card-title">
+        <i class="ri-login-box-line me-2"></i>Sign in with BonID button
+      </h6>
+      <div class="d-flex align-items-center gap-3">
+        <span class="api-meta-badge"><i class="ri-coins-line me-1"></i>Free, never uses credits</span>
+        <i class="ri-arrow-down-s-line api-collapse-icon" data-api-keys-target="collapseIcon" data-section="signin_button"></i>
+      </div>
+    </div>
+    <div class="api-card-body" data-api-keys-target="section" data-section="signin_button">
+      <p class="signin-btn-lead">Put the official button on your login page. It starts the OAuth sign-in with your client ID. Use it as given so citizens recognise BonID at a glance.</p>
+
+      <div class="signin-btn-preview">
+        <div class="signin-btn-stage">
+          <a class="bonid-btn bonid-btn--blue" href="<%= btn_href %>" tabindex="-1" onclick="return false;"><span class="bonid-btn__label">Sign in with <span class="bonid-btn__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M17.0003 13V14C17.0003 16.7696 16.3364 19.445 15.0853 21.8455L14.8585 22.2663L13.1116 21.2924C14.2716 19.2115 14.9211 16.8817 14.9935 14.4559L15.0003 14V13H17.0003ZM11.0003 10H13.0003V14L12.9948 14.3787C12.9153 17.1495 11.9645 19.7731 10.3038 21.928L10.073 22.2189L8.52406 20.9536C10.0408 19.0969 10.9145 16.8017 10.9943 14.3663L11.0003 14V10ZM12.0003 6C14.7617 6 17.0003 8.23858 17.0003 11H15.0003C15.0003 9.34315 13.6571 8 12.0003 8C10.3434 8 9.00025 9.34315 9.00025 11V14C9.00025 16.2354 8.1806 18.3444 6.72928 19.9768L6.51767 20.2067L5.06955 18.8273C6.23328 17.6056 6.92099 16.0118 6.99381 14.3027L7.00025 14V11C7.00025 8.23858 9.23883 6 12.0003 6ZM12.0003 2C16.9708 2 21.0003 6.02944 21.0003 11V14C21.0003 15.6979 20.7985 17.3699 20.4035 18.9903L20.2647 19.5285L18.3349 19.0032C18.726 17.5662 18.9475 16.0808 18.9919 14.5684L19.0003 14V11C19.0003 7.13401 15.8662 4 12.0003 4C10.4279 4 8.97663 4.51841 7.80805 5.39364L6.38308 3.96769C7.92267 2.73631 9.87547 2 12.0003 2ZM4.96794 5.38282L6.39389 6.8078C5.5635 7.91652 5.0543 9.27971 5.00431 10.7593L4.99961 10.999L5.00378 13C5.00378 14.1195 4.73991 15.2026 4.24263 16.1772L4.08648 16.4663L2.34961 15.4747C2.72889 14.8103 2.95077 14.0681 2.99539 13.2924L3.00378 13L3.00361 11C3.00025 8.87522 3.73656 6.92242 4.96794 5.38282Z"/></svg></span><span class="bonid-btn__brand">BonID</span></span></a>
+          <span class="signin-btn-label">Brand blue (default)</span>
+        </div>
+        <div class="signin-btn-stage signin-btn-stage--tinted">
+          <a class="bonid-btn bonid-btn--light" href="<%= btn_href %>" tabindex="-1" onclick="return false;"><span class="bonid-btn__label">Sign in with <span class="bonid-btn__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" aria-hidden="true"><path d="M17.0003 13V14C17.0003 16.7696 16.3364 19.445 15.0853 21.8455L14.8585 22.2663L13.1116 21.2924C14.2716 19.2115 14.9211 16.8817 14.9935 14.4559L15.0003 14V13H17.0003ZM11.0003 10H13.0003V14L12.9948 14.3787C12.9153 17.1495 11.9645 19.7731 10.3038 21.928L10.073 22.2189L8.52406 20.9536C10.0408 19.0969 10.9145 16.8017 10.9943 14.3663L11.0003 14V10ZM12.0003 6C14.7617 6 17.0003 8.23858 17.0003 11H15.0003C15.0003 9.34315 13.6571 8 12.0003 8C10.3434 8 9.00025 9.34315 9.00025 11V14C9.00025 16.2354 8.1806 18.3444 6.72928 19.9768L6.51767 20.2067L5.06955 18.8273C6.23328 17.6056 6.92099 16.0118 6.99381 14.3027L7.00025 14V11C7.00025 8.23858 9.23883 6 12.0003 6ZM12.0003 2C16.9708 2 21.0003 6.02944 21.0003 11V14C21.0003 15.6979 20.7985 17.3699 20.4035 18.9903L20.2647 19.5285L18.3349 19.0032C18.726 17.5662 18.9475 16.0808 18.9919 14.5684L19.0003 14V11C19.0003 7.13401 15.8662 4 12.0003 4C10.4279 4 8.97663 4.51841 7.80805 5.39364L6.38308 3.96769C7.92267 2.73631 9.87547 2 12.0003 2ZM4.96794 5.38282L6.39389 6.8078C5.5635 7.91652 5.0543 9.27971 5.00431 10.7593L4.99961 10.999L5.00378 13C5.00378 14.1195 4.73991 15.2026 4.24263 16.1772L4.08648 16.4663L2.34961 15.4747C2.72889 14.8103 2.95077 14.0681 2.99539 13.2924L3.00378 13L3.00361 11C3.00025 8.87522 3.73656 6.92242 4.96794 5.38282Z"/></svg></span><span class="bonid-btn__brand">BonID</span></span></a>
+          <span class="signin-btn-label">Light, for blue or busy pages</span>
+        </div>
+      </div>
+
+      <div class="signin-btn-code-head">
+        <span class="credential-label">HTML and CSS<% if @oauth_app %>, with your client ID and redirect URI<% end %></span>
+        <button type="button" class="api-copy-btn" onclick="copyToClipboard('bonidButtonSnippet', this)">
+          <i class="ri-file-copy-line me-1"></i>Copy
+        </button>
+      </div>
+      <pre class="signin-btn-code"><code id="bonidButtonSnippet"><%= btn_snippet.strip %></code></pre>
+
+      <ul class="signin-btn-rules">
+        <li><i class="ri-text"></i><span><strong>Wording:</strong> "Sign in with BonID" or "Continue with BonID". French: Connecter / Continuer avec BonID. Kreyòl: Konekte / Kontinye ak BonID. Never "Login via BonID" or "Verify ID".</span></li>
+        <li><i class="ri-ruler-line"></i><span><strong>Size:</strong> 48px tall (44px at the least on compact forms), at least 220px wide, or full width inside a login card.</span></li>
+        <li><i class="ri-layout-row-line"></i><span><strong>Space:</strong> at least 12px above and below, between the button and other buttons or an "or" divider.</span></li>
+        <li><i class="ri-palette-line"></i><span><strong>Look:</strong> keep the colours, the pill shape and the round fingerprint mark. Don't recolour, stretch or add shadows.</span></li>
+      </ul>
+      <p class="signin-btn-more">All the rules, and the optional trust line for sign-up screens: <a href="/api-docs/index.html#signin-button" target="_blank" rel="noopener">API docs <i class="ri-external-link-line"></i></a></p>
+    </div>
+  </div>
 
   <%# ══════════════════════════════════════════════════════════ %>
   <%# ── 2. QUICK EXAMPLE (Collapsible + Tabbed) ── %>
@@ -323,271 +413,126 @@ console.log(data);</code></pre>
     </div>
   </div>
 
+
   <%# ══════════════════════════════════════════════════════════ %>
-  <%# ── 3. CITIZENS WHO GRANTED ACCESS ── %>
+  <%# ── 3. API HEALTH ── every request (partner_api_logs)        %>
   <%# ══════════════════════════════════════════════════════════ %>
   <div class="api-card">
     <div class="api-card-header">
-      <h6 class="api-card-title">
-        <i class="ri-shield-user-line me-2"></i>Citizens Who Granted Access
-      </h6>
-      <div class="d-flex align-items-center gap-2">
-        <span class="api-stat-pill api-stat-pill--green"><%= @consent_stats[:active] %> Active</span>
-        <span class="api-stat-pill api-stat-pill--amber"><%= @consent_stats[:pending] %> Pending</span>
-        <span class="api-stat-pill api-stat-pill--gray"><%= @consent_stats[:total] %> Total</span>
+      <h6 class="api-card-title"><i class="ri-pulse-line me-2"></i>API Health</h6>
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <%= link_to "Trends in Analytics", partner_portal_analytics_path, class: "api-history-link" %>
+        <%= link_to partner_portal_verifications_path(channel: "api"), class: "api-history-link" do %>
+          Every API check <i class="ri-arrow-right-line" aria-hidden="true"></i>
+        <% end %>
       </div>
     </div>
-    <div class="api-card-body api-card-body--table">
-      <% if @consent_grants&.any? %>
-        <div class="api-table-wrap">
+    <div class="api-card-body">
+      <div class="health-kpis">
+        <div class="health-kpi"><span class="health-kpi-value"><%= number_with_delimiter(@health.calls_24h) %></span><span class="health-kpi-label">Calls, 24 h</span></div>
+        <div class="health-kpi"><span class="health-kpi-value"><%= number_with_delimiter(@health.calls_7d) %></span><span class="health-kpi-label">Calls, 7 days</span></div>
+        <div class="health-kpi">
+          <span class="health-kpi-value <%= 'is-bad' if @health.error_rate_7d.to_f >= 5 %>"><%= @health.error_rate_7d ? "#{@health.error_rate_7d}%" : "—" %></span>
+          <span class="health-kpi-label">Error rate, 7 days</span>
+        </div>
+        <div class="health-kpi"><span class="health-kpi-value"><%= @health.p50_ms ? "#{@health.p50_ms} ms" : "—" %></span><span class="health-kpi-label">Typical response</span></div>
+        <div class="health-kpi"><span class="health-kpi-value"><%= @health.p95_ms ? "#{@health.p95_ms} ms" : "—" %></span><span class="health-kpi-label">Slowest 5%</span></div>
+      </div>
+
+      <h6 class="health-subtitle">Errors, last 7 days</h6>
+      <% errors = @health.recent_errors %>
+      <% if errors.empty? %>
+        <p class="health-empty"><i class="ri-checkbox-circle-line me-1 key-ok" aria-hidden="true"></i>No errors in the last 7 days.</p>
+      <% else %>
+        <div class="table-responsive">
           <table class="api-table">
-            <thead>
-              <tr>
-                <th>Citizen</th>
-                <th>BonID</th>
-                <th>Scopes</th>
-                <th>Status</th>
-                <th>Granted</th>
-                <th>Expires</th>
-                <th>Token</th>
-              </tr>
-            </thead>
+            <thead><tr><th>When</th><th>Status</th><th>Request</th></tr></thead>
             <tbody>
-              <% @consent_grants.each do |grant| %>
-                <% citizen = grant.citizen %>
+              <% errors.each do |e| %>
                 <tr>
-                  <%# Citizen avatar + name %>
-                  <td>
-                    <% if citizen.present? %>
-                      <div class="citizen-cell">
-                        <div class="citizen-avatar">
-                          <% if citizen.identity_submissions.approved.last&.photo&.attached? %>
-                            <%= image_tag citizen.identity_submissions.approved.last.photo.variant(resize_to_limit: [32, 32]),
-                                          class: "citizen-avatar-img" %>
-                          <% else %>
-                            <span class="citizen-avatar-initials">
-                              <%= citizen.full_name&.split&.map(&:first)&.first(2)&.join&.upcase || "?" %>
-                            </span>
-                          <% end %>
-                        </div>
-                        <div class="citizen-info">
-                          <span class="citizen-name"><%= citizen.full_name %></span>
-                          <span class="citizen-email"><%= mask_email(citizen.email) %></span>
-                        </div>
-                      </div>
-                    <% else %>
-                      <span class="table-muted">Unknown</span>
-                    <% end %>
-                  </td>
-
-                  <%# BonID (truncated) %>
-                  <td>
-                    <% submission = citizen&.identity_submissions&.approved&.last %>
-                    <% if submission&.bonid.present? %>
-                      <code class="bonid-code" title="<%= submission.bonid %>"><%= mask_bonid(submission.bonid) %></code>
-                    <% else %>
-                      <span class="table-badge table-badge--amber">Not Verified</span>
-                    <% end %>
-                  </td>
-
-                  <%# Scopes as tags %>
-                  <td>
-                    <div class="scope-tags">
-                      <% Array(grant.granted_scopes).each do |scope| %>
-                        <span class="scope-tag scope-tag--<%= scope.to_s.downcase %>"><%= scope %></span>
-                      <% end %>
-                    </div>
-                  </td>
-
-                  <%# Status pill %>
-                  <td>
-                    <% case grant.status
-                       when "approved" %>
-                      <% if grant.expires_at && grant.expires_at > Time.current %>
-                        <span class="table-badge table-badge--green">Active</span>
-                      <% else %>
-                        <span class="table-badge table-badge--gray">Expired</span>
-                      <% end %>
-                    <% when "pending" %>
-                      <span class="table-badge table-badge--amber">Pending</span>
-                    <% when "revoked" %>
-                      <span class="table-badge table-badge--red">Revoked</span>
-                    <% else %>
-                      <span class="table-badge table-badge--gray"><%= grant.status %></span>
-                    <% end %>
-                  </td>
-
-                  <%# Granted %>
-                  <td class="table-muted">
-                    <%= grant.granted_at&.strftime("%b %d, %Y") || grant.created_at.strftime("%b %d, %Y") %>
-                  </td>
-
-                  <%# Expires %>
-                  <td>
-                    <% if grant.expires_at.present? %>
-                      <% if grant.expires_at > Time.current %>
-                        <span class="table-muted"><%= grant.expires_at.strftime("%b %d, %Y") %></span>
-                      <% else %>
-                        <span class="table-muted table-muted--red">Expired</span>
-                      <% end %>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
-
-                  <%# Token action %>
-                  <td>
-                    <% grant_active = grant.status == "approved" && grant.expires_at.present? && grant.expires_at > Time.current %>
-                    <% if grant_active %>
-                      <%= button_to generate_token_partner_portal_api_keys_path(grant_id: grant.id),
-                            method: :post,
-                            class: "api-btn api-btn--sm" do %>
-                        <i class="ri-key-line me-1"></i>Token
-                      <% end %>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
+                  <td class="text-nowrap"><%= l(e[:at].in_time_zone, format: "%d %b %Y · %H:%M") %></td>
+                  <td><span class="table-badge table-badge--red"><%= e[:status] %></span></td>
+                  <td><code class="health-path"><%= e[:method] %> <%= e[:path] %></code></td>
                 </tr>
               <% end %>
             </tbody>
           </table>
         </div>
-        <% if @consent_grants.total_pages > 1 %>
-          <div class="api-table-footer">
-            <span class="table-muted">Page <%= @consent_grants.current_page %> of <%= @consent_grants.total_pages %></span>
-          </div>
+      <% end %>
+    </div>
+  </div>
+
+  <%# ══════════════════════════════════════════════════════════ %>
+  <%# ── 4. TEST CONSOLE ── collapsed; every token is audited     %>
+  <%#    (oauth_test_token_generated). Consents themselves are on %>
+  <%#    Verifications → Consents.                                 %>
+  <%# ══════════════════════════════════════════════════════════ %>
+  <details class="api-card test-console">
+    <summary class="api-card-header">
+      <h6 class="api-card-title"><i class="ri-flask-line me-2"></i>Test Console</h6>
+      <span class="table-muted">Mint a 1-hour bearer token for one citizen's consent</span>
+    </summary>
+    <div class="api-card-body">
+      <p class="test-console-note">
+        <i class="ri-shield-keyhole-line me-1" aria-hidden="true"></i>
+        A token reads that citizen's consented data for 1 hour. Every token is recorded in your audit log
+        with your name and IP address. For production, your server should request its own tokens.
+      </p>
+      <% if @test_grants.any? %>
+        <%= form_with url: generate_token_partner_portal_api_keys_path, method: :post, class: "test-console-form", data: { turbo: false } do %>
+          <label for="test-grant" class="credential-label">Active consent</label>
+          <select id="test-grant" name="grant_id" class="test-console-select" required>
+            <% @test_grants.each do |grant| %>
+              <% sub = grant.citizen&.identity_submissions&.select(&:status_approved?)&.last %>
+              <option value="<%= grant.id %>">
+                <%= grant.citizen&.full_name || "Citizen" %><%= " · #{mask_bonid(sub.bonid)}" if sub&.bonid.present? %> · expires <%= l(grant.expires_at.to_date, format: "%d %b %Y") %>
+              </option>
+            <% end %>
+          </select>
+          <button type="submit" class="api-btn"><i class="ri-key-line me-1"></i>Generate test token</button>
         <% end %>
       <% else %>
-        <div class="api-empty">
-          <i class="ri-shield-user-line"></i>
-          <p class="api-empty-title">No citizens have granted access yet</p>
-          <p class="api-empty-desc">When citizens approve your access request, they will appear here.</p>
-        </div>
+        <p class="health-empty">No active consents yet. They appear here once a citizen approves your request.</p>
+      <% end %>
+      <%= link_to partner_portal_verifications_path(tab: "consents"), class: "api-history-link" do %>
+        All consents <i class="ri-arrow-right-line" aria-hidden="true"></i>
       <% end %>
     </div>
-  </div>
-
-  <%# ══════════════════════════════════════════════════════════ %>
-  <%# ── 4. RECENT API REQUESTS ── %>
-  <%# ══════════════════════════════════════════════════════════ %>
-  <div class="api-card">
-    <div class="api-card-header">
-      <h6 class="api-card-title">
-        <i class="ri-search-eye-line me-2"></i>Recent API Requests
-      </h6>
-      <span class="api-stat-pill api-stat-pill--gray"><%= @recent_lookups&.count || 0 %> recent</span>
-    </div>
-    <div class="api-card-body api-card-body--table">
-      <% if @recent_lookups&.any? %>
-        <div class="api-table-wrap">
-          <table class="api-table">
-            <thead>
-              <tr>
-                <th>Endpoint</th>
-                <th>Citizen</th>
-                <th>IP Address</th>
-                <th>Status</th>
-                <th>Latency</th>
-                <th>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% @recent_lookups.each do |lookup| %>
-                <tr>
-                  <%# Endpoint — humanized %>
-                  <td>
-                    <code class="endpoint-code"><%= humanize_api_endpoint(lookup.endpoint) %></code>
-                  </td>
-
-                  <%# Citizen %>
-                  <td>
-                    <% if lookup.user.present? %>
-                      <div class="citizen-cell">
-                        <div class="citizen-avatar citizen-avatar--sm">
-                          <% if lookup.user.identity_submissions.approved.last&.photo&.attached? %>
-                            <%= image_tag lookup.user.identity_submissions.approved.last.photo.variant(resize_to_limit: [28, 28]),
-                                          class: "citizen-avatar-img" %>
-                          <% else %>
-                            <span class="citizen-avatar-initials citizen-avatar-initials--sm">
-                              <%= lookup.user.full_name&.split&.map(&:first)&.first(2)&.join&.upcase || "?" %>
-                            </span>
-                          <% end %>
-                        </div>
-                        <div class="citizen-info">
-                          <span class="citizen-name"><%= lookup.user.full_name %></span>
-                          <% if lookup.user.identity_submissions.approved.last&.bonid.present? %>
-                            <code class="bonid-code bonid-code--sm"><%= mask_bonid(lookup.user.identity_submissions.approved.last.bonid) %></code>
-                          <% end %>
-                        </div>
-                      </div>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
-
-                  <%# IP Address (truncated for IPv6) %>
-                  <td>
-                    <% ip = lookup.ip_address.to_s %>
-                    <% if ip.length > 20 %>
-                      <span class="ip-truncated" title="<%= ip %>"><%= ip.first(18) %>…</span>
-                    <% else %>
-                      <span class="ip-display"><%= ip %></span>
-                    <% end %>
-                  </td>
-
-                  <%# Status %>
-                  <td>
-                    <% if lookup.success %>
-                      <span class="table-badge table-badge--green">Success</span>
-                    <% else %>
-                      <span class="table-badge table-badge--red">Failed</span>
-                    <% end %>
-                  </td>
-
-                  <%# Latency with color indicator %>
-                  <td>
-                    <% if lookup.duration_ms.present? %>
-                      <% latency_class = if lookup.duration_ms < 200
-                                           "latency--fast"
-                                         elsif lookup.duration_ms < 1000
-                                           "latency--normal"
-                                         else
-                                           "latency--slow"
-                                         end %>
-                      <span class="latency-value <%= latency_class %>">
-                        <span class="latency-dot"></span><%= lookup.duration_ms.round(1) %>ms
-                      </span>
-                    <% else %>
-                      <span class="table-muted">—</span>
-                    <% end %>
-                  </td>
-
-                  <%# Date %>
-                  <td class="table-muted">
-                    <%= lookup.created_at.strftime("%b %d, %H:%M") %>
-                  </td>
-                </tr>
-              <% end %>
-            </tbody>
-          </table>
-        </div>
-      <% else %>
-        <div class="api-empty">
-          <i class="ri-search-eye-line"></i>
-          <p class="api-empty-title">No API requests yet</p>
-          <p class="api-empty-desc">Use your API key to verify citizen identities — each request will appear here.</p>
-        </div>
-      <% end %>
-    </div>
-  </div>
+  </details>
 </div>
 
 <%# ══════════════════════════════════════════════════════════ %>
 <%# ── STYLES ── %>
 <%# ══════════════════════════════════════════════════════════ %>
 <style>
-  .api-dash { max-width: 100%; }
+
+  .dev-checklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .dev-check { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid #E2E8F0; border-radius: 12px; }
+  .dev-check > i { font-size: 1.2rem; color: #94A3B8; line-height: 1.2; }
+  .dev-check.is-done > i { color: #059669; }
+  .dev-check-title { display: block; font-size: 0.85rem; font-weight: 600; color: #0F172A; }
+  .dev-check-hint { display: block; font-size: 0.75rem; color: #64748B; margin-top: 2px; }
+  .key-facts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; font-size: 0.85rem; color: #334155; }
+  .key-ok { color: #059669; }
+  .credential-hint { font-size: 0.75rem; color: #64748B; }
+  .health-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .health-kpi { border: 1px solid #E2E8F0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .health-kpi-value { font-size: 1.3rem; font-weight: 800; color: #0F172A; font-variant-numeric: tabular-nums; }
+  .health-kpi-value.is-bad { color: #B91C1C; }
+  .health-kpi-label { font-size: 0.7rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.04em; }
+  .health-subtitle { font-size: 0.8rem; font-weight: 700; color: #334155; margin: 0 0 8px; }
+  .health-empty { font-size: 0.85rem; color: #64748B; margin: 0 0 8px; }
+  .health-path { font-size: 0.78rem; word-break: break-all; }
+  .test-console > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .test-console > summary::-webkit-details-marker { display: none; }
+  .test-console-note { font-size: 0.8rem; color: #92400E; background: #FFFBEB; border-radius: 10px; padding: 10px 12px; }
+  .test-console-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
+  .test-console-form .credential-label { width: 100%; }
+  .test-console-select { flex: 1 1 260px; min-width: 0; padding: 8px 12px; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 0.85rem; }
+  @media (max-width: 991.98px) { .health-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* Centred, capped width like Analytics and the account pages */
+  .api-dash { width: 100%; max-width: 1200px; margin: 0 auto; }
 
   /* ── Header ── */
   .api-header {
@@ -681,6 +626,21 @@ console.log(data);</code></pre>
   .api-alert-close:hover { color: #475569; }
 
   /* ── Generic Card ── */
+  /* Sign in with BonID button card */
+  .signin-btn-lead { font-size: 0.85rem; color: #64748B; margin: 0 0 16px; }
+  .signin-btn-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .signin-btn-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 16px 12px; border: 1px solid #E2E8F0; border-radius: 12px; background: #FFFFFF; }
+  .signin-btn-stage--tinted { background: #00209F; border-color: #00209F; }
+  .signin-btn-label { font-size: 0.75rem; color: #64748B; }
+  .signin-btn-stage--tinted .signin-btn-label { color: rgba(255,255,255,.8); }
+  .signin-btn-code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .signin-btn-code { background: #0F172A; color: #E2E8F0; border-radius: 12px; padding: 14px 16px; font-size: 0.75rem; line-height: 1.55; max-height: 280px; overflow: auto; white-space: pre; margin: 0 0 16px; }
+  .signin-btn-rules { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+  .signin-btn-rules li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.82rem; color: #334155; line-height: 1.45; }
+  .signin-btn-rules i { color: #64748B; font-size: 1rem; line-height: 1.3; flex: none; }
+  .signin-btn-more { font-size: 0.8rem; color: #64748B; margin: 0; }
+  .signin-btn-more a { color: #00209F; font-weight: 600; text-decoration: none; }
+
   .api-card {
     background: #FFF;
     border: 1px solid #E2E8F0;
@@ -1041,6 +1001,8 @@ console.log(data);</code></pre>
     .api-table thead th { padding: 8px 10px; }
     .api-table tbody td { padding: 10px; }
   }
+  .api-history-link { font-size: 0.8rem; font-weight: 600; color: #00209F; text-decoration: none; white-space: nowrap; }
+  .api-history-link:hover { text-decoration: underline; }
 </style>
 
 <%# ══════════════════════════════════════════════════════════ %>

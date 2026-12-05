@@ -1,15 +1,13 @@
 <%# app/views/partners/_form_right.html.erb %>
-<%# Right column: White form card %>
+<%# Right column: white form card %>
+<% pa = ->(key, **opts) { t("partner_application.#{key}", **opts) } %>
 
 <div class="partner-form-column">
-  <h2 class="form-section-title">Partner Application</h2>
-  <p class="small text-muted mb-3">
-    Already a partner? <%= link_to "Log in", partners_login_path, class: "fw-semibold" %>
-  </p>
+  <h2 class="form-section-title"><%= pa.(:form_title) %></h2>
 
   <% if @partner.errors.any? %>
-    <div class="alert alert-danger mb-3">
-      <strong><%= pluralize(@partner.errors.count, "error") %> prevented your application from being submitted:</strong>
+    <div class="alert alert-danger">
+      <strong><%= pa.(:errors_heading, count: @partner.errors.count) %></strong>
       <ul class="mb-0 mt-2">
         <% @partner.errors.full_messages.each do |msg| %>
           <li><%= msg %></li>
@@ -18,30 +16,28 @@
     </div>
   <% end %>
 
-  <!-- Unified Partner Form Fields -->
+  <%# Required fields first, optional ones last %>
   <%= render "partner_portal/shared/components/unified_partner_form", f: f %>
 
-  <!-- Logo Upload -->
-  <div class="form-group mt-4">
-    <label class="form-label">Organization Logo <small class="text-muted">(Optional)</small></label>
-    <%= f.file_field :logo,
-        accept: "image/png,image/jpeg,image/jpg,image/webp",
-        class: "form-control" %>
-    <small class="form-text">PNG or JPG, max 2MB</small>
+  <div class="mb-3">
+    <label class="form-label" for="partner_logo">
+      <%= pa.(:logo) %> <small class="text-muted fw-normal"><%= pa.(:optional) %></small>
+    </label>
+    <%= f.file_field :logo, accept: "image/png,image/jpeg,image/jpg,image/webp", class: "form-control" %>
+    <small class="form-text"><%= pa.(:logo_hint) %></small>
   </div>
 
-  <!-- Terms and Submit -->
-  <div class="mt-4">
-    <div class="form-check mb-3">
+  <div class="mb-4">
+    <div class="form-check">
       <%= f.check_box :terms_accepted, class: "form-check-input", id: "terms_accepted" %>
       <label class="form-check-label small" for="terms_accepted">
-        I agree to the BonID <a href="#" target="_blank" class="text-decoration-underline">Terms of Service</a>
-        and <a href="#" target="_blank" class="text-decoration-underline">Privacy Policy</a>
+        <%= pa.(:terms_html,
+                terms: link_to(t("main.footer.terms"), terms_path, target: "_blank", rel: "noopener", class: "text-decoration-underline"),
+                privacy: link_to(t("main.footer.privacy"), privacy_path, target: "_blank", rel: "noopener", class: "text-decoration-underline")) %>
         <span class="text-danger">*</span>
       </label>
     </div>
-    <div class="text-end">
-      <%= f.submit "Submit Application", class: "btn-partner-submit" %>
-    </div>
   </div>
+
+  <%= f.submit pa.(:submit), class: "btn-partner-submit" %>
 </div>

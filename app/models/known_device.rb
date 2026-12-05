@@ -6,6 +6,15 @@ class KnownDevice < ApplicationRecord
 
   validates :token_digest, presence: true, uniqueness: { scope: :user_id }
 
+  # Devices unused this long are forgotten: the list stays short, and a
+  # forgotten browser that comes back gets a new-device alert again.
+  FORGET_AFTER = 90.days
+
+  scope :stale, -> { where(last_seen_at: ...FORGET_AFTER.ago) }
+
+  # Refresh the citizen's bell in their other open tabs (Citizens::AlertCounter).
+  after_create_commit -> { Citizens::AlertBroadcastJob.perform_later(user_id) }
+
   def self.digest(token) = Digest::SHA256.hexdigest(token.to_s)
 
   # Friendly "Chrome on Android" label for the alert email. Intentionally rough.

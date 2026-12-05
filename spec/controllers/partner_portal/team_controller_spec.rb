@@ -5,6 +5,9 @@ require "rails_helper"
 RSpec.describe PartnerPortal::TeamController, type: :controller do
   include Devise::Test::ControllerHelpers
 
+  # Messages are translated; these examples check the Kreyòl wording.
+  before { session[:lang] = "ht" }
+
   # ============================================================
   # SETUP
   # ============================================================
@@ -241,12 +244,18 @@ RSpec.describe PartnerPortal::TeamController, type: :controller do
   # UPDATE ROLE (admin only)
   # ============================================================
   describe "PATCH #update_role" do
-    it "allows admin to change an agent to supervisor" do
-      patch :update_role, params: { id: agent_user.id, role: "partner_supervisor" }
+    it "allows admin to change an agent to admin" do
+      patch :update_role, params: { id: agent_user.id, role: "partner_admin" }
       expect(response).to redirect_to(partner_portal_team_index_path)
-      expect(agent_user.reload.has_role?(:partner_supervisor)).to be true
+      expect(agent_user.reload.has_role?(:partner_admin)).to be true
       expect(agent_user.has_role?(:partner_agent)).to be false
-      expect(flash[:success]).to include("Sipèvizè")
+    end
+
+    # Same list as the Invite modal: supervisors have no portal in v1
+    it "doesn't offer supervisor (hidden in v1)" do
+      patch :update_role, params: { id: agent_user.id, role: "partner_supervisor" }
+      expect(agent_user.reload.has_role?(:partner_supervisor)).to be false
+      expect(flash[:error]).to include("pa valid")
     end
 
     it "rejects invalid role for sector" do
@@ -267,12 +276,12 @@ RSpec.describe PartnerPortal::TeamController, type: :controller do
 
     it "creates an audit log" do
       expect {
-        patch :update_role, params: { id: agent_user.id, role: "partner_supervisor" }
+        patch :update_role, params: { id: agent_user.id, role: "partner_admin" }
       }.to change(PartnerAuditLog, :count).by(1)
 
       log = PartnerAuditLog.last
       expect(log.event).to eq("team_member_role_changed")
-      expect(log.details).to include("partner_supervisor")
+      expect(log.details).to include("partner_admin")
     end
 
     context "with banking sector" do
@@ -291,9 +300,9 @@ RSpec.describe PartnerPortal::TeamController, type: :controller do
         expect(bank_teller_user.has_role?(:bank_teller)).to be false
       end
 
-      it "allows changing teller to bank_supervisor" do
+      it "doesn't offer bank_supervisor (hidden in v1)" do
         patch :update_role, params: { id: bank_teller_user.id, role: "bank_supervisor" }
-        expect(bank_teller_user.reload.has_role?(:bank_supervisor)).to be true
+        expect(bank_teller_user.reload.has_role?(:bank_supervisor)).to be false
       end
     end
 

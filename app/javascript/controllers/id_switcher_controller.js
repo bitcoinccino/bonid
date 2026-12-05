@@ -13,7 +13,16 @@ export default class extends Controller {
     "passportField",
     "countrySelect",
     "diasporaFields",
-    "diasporaProofFields"
+    "diasporaProofFields",
+    "idNumber",
+    "idNumberHint",
+    "ninu",
+    "ninuInput",
+    "ninuStar",
+    "ninuHint",
+    "issuer",
+    "idNumberLabel",
+    "idNumberField"
   ]
 
   connect() {
@@ -21,6 +30,91 @@ export default class extends Controller {
     this.toggleCinField()
     this.toggle()  // <-- IMPORTANT: ensures ID selection works on load
     this.toggleDiaspora() // Handle diaspora fields on load
+    this.toggleFields()   // Profile ID step: NINU, number label + example
+  }
+
+  // -----------------------------
+  // PROFILE ID STEP
+  // NINU for CIN and passport, and the number example/placeholder
+  // for the selected type only.
+  // -----------------------------
+  toggleFields(event) {
+    if (!this.hasIdTypeTarget) return
+    const type = this.idTypeTarget.value
+
+    // "Numéro de CIN" / "Numéro du passeport" so it's never confused with NINU.
+    if (this.hasIdNumberLabelTarget) {
+      const d = this.idNumberLabelTarget.dataset
+      const text = type === "cin" ? d.labelCin : type === "passport" ? d.labelPassport : d.labelNone
+      // Keep simple_form's required marker (<abbr>) if present.
+      const abbr = this.idNumberLabelTarget.querySelector("abbr")
+      this.idNumberLabelTarget.textContent = text + " "
+      if (abbr) this.idNumberLabelTarget.appendChild(abbr)
+    }
+
+    // When the citizen switches type, drop a number that can't belong to the
+    // new document (e.g. a 10-digit CIN number left in place for a passport).
+    // Only on a real change, never on page load, so saved data is untouched.
+    if (event && this.hasIdNumberTarget) {
+      const v = this.idNumberTarget.value.replace(/[^A-Za-z0-9]/g, "")
+      const fits = type === "cin" ? /^[A-Za-z0-9]{9}$/.test(v)
+                 : type === "passport" ? /^[A-Za-z0-9]{6,9}$/.test(v) : true
+      if (v && !fits) this.idNumberTarget.value = ""
+    }
+
+    // The document's own number (this card / this passport) is required for
+    // both. The NINU (the person, for life) is shown for both but required
+    // for a CIN only. Never leave a hidden field required (the browser
+    // would block the submit).
+    const needsNinu = type === "cin" || type === "passport"
+    const ninuRequired = type === "cin"
+
+    // Issuer follows the type: CIN → ONI, passport → DIE (read-only)
+    if (this.hasIssuerTarget) {
+      const d = this.issuerTarget.dataset
+      this.issuerTarget.value = type === "cin" ? d.issuerCin : type === "passport" ? d.issuerPassport : ""
+    }
+    if (this.hasNinuTarget)
+      this.ninuTarget.style.display = needsNinu ? "" : "none"
+    if (this.hasNinuInputTarget)
+      this.ninuInputTarget.required = ninuRequired
+    if (this.hasNinuStarTarget)
+      this.ninuStarTarget.style.display = ninuRequired ? "" : "none"
+    if (this.hasNinuHintTarget) {
+      const d = this.ninuHintTarget.dataset
+      // Translated strings from our own locale files (may contain <strong>).
+      this.ninuHintTarget.innerHTML = type === "passport" ? d.hintOptional : d.hintRequired
+    }
+    if (this.hasIdNumberTarget)
+      this.idNumberTarget.required = needsNinu
+
+    if (this.hasIdNumberTarget) {
+      const ph = type === "cin" ? this.idNumberTarget.dataset.placeholderCin
+               : type === "passport" ? this.idNumberTarget.dataset.placeholderPassport : ""
+      this.idNumberTarget.placeholder = ph || ""
+    }
+
+    if (this.hasIdNumberHintTarget) {
+      const d = this.idNumberHintTarget.dataset
+      // Translated strings from our own locale files (may contain <strong>).
+      this.idNumberHintTarget.innerHTML =
+        type === "cin" ? d.hintCin : type === "passport" ? d.hintPassport : d.hintNone
+    }
+  }
+
+  // Uppercase letters and digits only (CIN card: T1K2N8697, passport: R10772334)
+  formatIdNumber() {
+    if (!this.hasIdNumberTarget) return
+    const el = this.idNumberTarget
+    const cleaned = el.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase()
+    if (cleaned !== el.value) el.value = cleaned
+  }
+
+  // NINU: digits only, 10 max
+  formatNinu(event) {
+    const el = event.target
+    const cleaned = el.value.replace(/\D/g, "").slice(0, 10)
+    if (cleaned !== el.value) el.value = cleaned
   }
 
   // -----------------------------

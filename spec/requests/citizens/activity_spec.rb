@@ -134,15 +134,14 @@ RSpec.describe "Citizens::Activity", type: :request do
 
     it "sessions tab renders session rows and no consent rows" do
       get citizens_activity_path, params: { tab: "sessions" }
-      expect(activity_body).to include("Ou konekte sou BonID ou")
-                          .or  include("Nouvo aparèy konekte sou BonID ou")
-      expect(activity_body).not_to include("Ou bay") # consent-approved phrasing
+      expect(activity_body).to include("konekte")
+      expect(activity_body).not_to include("gen aksè a enfòmasyon ou") # consent phrasing
     end
 
     it "consents tab renders consent rows and no session rows" do
       get citizens_activity_path, params: { tab: "consents" }
-      expect(activity_body).to include("Ou bay")
-      expect(activity_body).not_to include("konekte sou BonID")
+      expect(activity_body).to include("gen aksè a enfòmasyon ou")
+      expect(activity_body).not_to include("</strong> konekte")
     end
 
     it "sessions tab renders empty state + period hint when the filter masks all sessions" do

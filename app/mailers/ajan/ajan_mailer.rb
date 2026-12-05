@@ -9,17 +9,17 @@
 module Ajan
   class AjanMailer < VerifyemMailer
     default from: "ajan@verifyem.ht"
-    layout "verifyem_mailer"
+    layout "mailer" # shared Haitian-blue email style (layouts/mailer)
 
     def otp_login
       @user = params[:user]
       @otp  = params[:otp]
       @email_product = "bonid"
 
-      mail(
-        to: @user.email,
-        subject: "Pòtay Ajan: Kòd Koneksyon Ou"
-      )
+      # In the agent's saved language (same preferred_locale as the portal)
+      I18n.with_locale(@user.portal_locale) do
+        mail(to: @user.email, subject: t("ajan.portal.mail_subject"))
+      end
     end
   end
 end

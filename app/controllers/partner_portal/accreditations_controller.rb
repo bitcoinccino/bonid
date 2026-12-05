@@ -59,7 +59,7 @@ module PartnerPortal
 
       # Link to a verified BonID user when the supplied BonID resolves.
       if @accreditation.bonid.present? && @accreditation.user.blank?
-        matched = User.find_by(bonid: @accreditation.bonid.to_s.strip.upcase)
+        matched = User.find_by_bonid_code(@accreditation.bonid)
         if matched&.bonid_verified?
           @accreditation.user = matched
           @accreditation.full_name  ||= matched.full_name

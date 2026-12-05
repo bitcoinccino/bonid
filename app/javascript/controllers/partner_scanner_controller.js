@@ -1,6 +1,8 @@
 import { Controller } from "@hotwired/stimulus";
 import { Html5Qrcode } from "html5-qrcode";
 import * as Turbo from "@hotwired/turbo";
+import { parseBonidQr } from "../lib/bonid_qr_payload";
+import { scanMessages, scanOutcome, isVoterEligible } from "../lib/scan_status";
 
 /**
  * Partner BonID Scanner Controller
@@ -227,7 +229,9 @@ export default class extends Controller {
       modalName.textContent = personName;
 
       if (status && statusEl && statusContainer) {
-        statusEl.textContent = status;
+        // data-status stays English (picks the colour); data-status-label is
+        // the translated word shown
+        statusEl.textContent = photo.dataset.statusLabel || status;
         let statusBadgeClass = 'bg-secondary';
         let statusIconClass = 'text-secondary';
         const statusLower = status.toLowerCase();
@@ -275,7 +279,7 @@ export default class extends Controller {
   // ── Camera ──────────────────────────────────────────────────
 
   async initCameraOptions() {
-    this.setOutput("Requesting camera…", "info");
+    this.setOutput(this.msg.camera_requesting, "info");
     this.showSpinner();
 
     try {
@@ -288,7 +292,7 @@ export default class extends Controller {
       cameraSelect.innerHTML = [
         `<option value="" disabled selected>Select a camera</option>`,
         ...this.cameras.map(
-          (cam, i) => `<option value="${cam.id}">${cam.label || `Camera ${i + 1}`}</option>`
+          (cam, i) => `<option value="${cam.id}">${cam.label || this.msg.camera_label.replace("%{n}", i + 1)}</option>`
         )
       ].join("");
 
@@ -303,18 +307,18 @@ export default class extends Controller {
     } catch (err) {
       console.error("Camera init error:", err);
       if (err.name === "NotAllowedError" || err.message.toLowerCase().includes("permission")) {
-        this.setOutput("Camera permission denied. Switching to manual lookup mode.", "warning");
+        this.setOutput(this.msg.camera_denied, "warning");
         this.showManualSection();
         this.bonidInputTarget?.focus();
         return;
       }
       if (err.message.toLowerCase().includes("no cameras") || err.name === "NotFoundError") {
-        this.setOutput("No camera detected. Please use manual lookup instead.", "warning");
+        this.setOutput(this.msg.camera_none, "warning");
         this.showManualSection();
         this.bonidInputTarget?.focus();
         return;
       }
-      this.setOutput(`Camera unavailable. Using manual lookup.`, "warning");
+      this.setOutput(this.msg.camera_unavailable, "warning");
       this.showManualSection();
     } finally {
       this.hideSpinner();
@@ -341,11 +345,11 @@ export default class extends Controller {
         (decodedText) => this.handleScan(decodedText),
         (errorMsg) => this.handleError(errorMsg)
       );
-      this.setOutput("Ready to scan QR code.", "info");
+      this.setOutput(this.msg.camera_ready, "info");
       this.wasScanned = false;
       this.scanErrorCount = 0;
       this.hideScanToast();
-      this.setGuidance("Position QR code within the frame");
+      this.setGuidance(this.msg.position_qr);
 
       // Remove library's built-in overlay — we use our own .scan-overlay
       const shadedRegion = document.getElementById("qr-shaded-region");
@@ -365,7 +369,7 @@ export default class extends Controller {
       }
     } catch (err) {
       console.error("Camera start error:", err);
-      this.setOutput("Camera failed to start. Using manual lookup.", "warning");
+      this.setOutput(this.msg.camera_failed, "warning");
       this.showManualSection();
     }
   }
@@ -389,7 +393,7 @@ export default class extends Controller {
     const track = tracks?.[0];
 
     if (!track) {
-      this.setOutput("No active camera found.", "warning");
+      this.setOutput(this.msg.camera_no_active, "warning");
       event.target.checked = false;
       return;
     }
@@ -397,14 +401,14 @@ export default class extends Controller {
     if (track.getCapabilities().torch) {
       try {
         await track.applyConstraints({ advanced: [{ torch: isOn }] });
-        this.setOutput(`Flashlight ${isOn ? "enabled" : "disabled"}.`, "info");
+        this.setOutput(isOn ? this.msg.flash_on : this.msg.flash_off, "info");
       } catch (err) {
-        this.setOutput("Failed to toggle flashlight.", "warning");
+        this.setOutput(this.msg.flash_failed, "warning");
         event.target.checked = false;
         event.target.disabled = true;
       }
     } else {
-      this.setOutput("Flashlight not available on this camera.", "warning");
+      this.setOutput(this.msg.flash_unavailable, "warning");
       event.target.checked = false;
       event.target.disabled = true;
     }
@@ -415,19 +419,19 @@ export default class extends Controller {
   async scanImage(event) {
     const file = event.target.files[0];
     if (!file) {
-      this.setOutput("No image selected.", "danger");
+      this.setOutput(this.msg.no_image, "danger");
       this.playSound("beep-sound-error");
       return;
     }
 
     const allowedTypes = ["image/png", "image/jpeg", "image/jpg"];
     if (!allowedTypes.includes(file.type)) {
-      this.setOutput("Please upload a PNG or JPEG image.", "danger");
+      this.setOutput(this.msg.image_type, "danger");
       this.playSound("beep-sound-error");
       return;
     }
 
-    this.setOutput("Processing image...", "info");
+    this.setOutput(this.msg.reading, "info");
     this.showSpinner();
     this.imageInputTarget.disabled = true;
 
@@ -439,13 +443,13 @@ export default class extends Controller {
       if (result) {
         await this.handleScan(result);
       } else {
-        this.setOutput("No QR code found in the image.", "danger");
+        this.setOutput(this.msg.not_bonid_qr, "danger");
         this.playSound("beep-sound-error");
         this.showResult();
       }
     } catch (err) {
       console.error("Image scan error:", err);
-      this.setOutput(`Image processing failed: ${err.message}`, "danger");
+      this.setOutput(this.msg.not_bonid_qr, "danger");
       this.playSound("beep-sound-error");
       this.showResult();
     } finally {
@@ -462,64 +466,22 @@ export default class extends Controller {
     this.wasScanned = true;
     this.scanErrorCount = 0;
     this.hideScanToast();
-    this.setGuidance("QR code detected!");
-    this.setOutput("Verifying ID…", "info");
+    this.setGuidance(this.msg.reading);
+    this.setOutput(this.msg.verifying, "info");
     this.showSpinner();
 
     try {
       let payload;
-
-      // Try to parse as JSON first (BonID QR format)
       try {
-        const parsed = JSON.parse(decodedText);
-
-        if (parsed.v === 2 && parsed.sub && parsed.sig) {
-          // Ed25519 v2 QR payload: { v, iss, typ, sub, ts, exp, sig }
-          // Send the full raw JSON so the server can verify the Ed25519 signature
-          payload = { bonid: parsed.sub, qr_payload: decodedText };
-        } else if (parsed.bonid && parsed.timestamp && parsed.signature) {
-          // Legacy HMAC QR payload: { bonid, timestamp, signature }
-          payload = parsed;
-        } else if (parsed.sub) {
-          // Minimal payload with subject
-          payload = { bonid: parsed.sub, timestamp: "", signature: "" };
-        } else {
-          throw new Error("Unrecognized JSON QR format.");
-        }
-      } catch (jsonErr) {
-        // Check if it's a BonTouris verification URL
-        const bonTourisUrlRegex = /[?&]payload=([A-Za-z0-9_-]+)/;
-        const urlMatch = decodedText.match(bonTourisUrlRegex);
-
-        if (urlMatch) {
-          try {
-            const payloadStr = atob(urlMatch[1].replace(/-/g, '+').replace(/_/g, '/'));
-            const payloadData = JSON.parse(payloadStr);
-            if (payloadData.sub) {
-              payload = { bonid: payloadData.sub, timestamp: "", signature: "" };
-            } else {
-              throw new Error("Missing 'sub' in BonTouris payload");
-            }
-          } catch (decodeErr) {
-            throw new Error("Invalid BonTouris QR code format.");
-          }
-        } else {
-          // Check if it's a raw BonID or BonTouris ID string
-          // Citizen BonID: DV-1989-M-SE-P8697XDS
-          const bonidRegex = /^[A-Z]{2}-\d{4}-[A-Z]-[A-Z]+-[A-Z]\d{4}[A-Z0-9]{3}$/i;
-          const bonTourisRegex = /^T-[A-Z]{2,3}-\d{4}-[A-Z]-[A-Z]{2,3}-P-\d{6}$/i;
-
-          if (bonidRegex.test(decodedText) || bonTourisRegex.test(decodedText)) {
-            payload = { bonid: decodedText, timestamp: "", signature: "" };
-          } else {
-            throw new Error("Invalid QR code format.");
-          }
-        }
+        payload = parseBonidQr(decodedText);
+      } catch (_) {
+        throw Object.assign(new Error("Not a BonID QR"), { scanKey: "not_bonid_qr" });
       }
 
       const formData = new FormData();
       formData.append("bonid_lookup[bonid]", payload.bonid);
       if (payload.qr_payload) formData.append("bonid_lookup[qr_payload]", payload.qr_payload);
+      if (payload.wallet_token) formData.append("bonid_lookup[wallet_token]", payload.wallet_token);
       if (payload.timestamp) formData.append("bonid_lookup[timestamp]", payload.timestamp);
       if (payload.signature) formData.append("bonid_lookup[signature]", payload.signature);
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -540,11 +502,9 @@ export default class extends Controller {
       const html = await response.text();
       if (html.includes("turbo-stream")) {
         Turbo.renderStreamMessage(html);
-        const isBonTouris = html.includes("visitor_valid") || html.includes("BonTouris");
-        this.setOutput(isBonTouris ? "BonTouris verified." : "BonID verified.", "success");
-        this.playSound("beep-sound-success");
+        this.showOutcome(html);
       } else {
-        this.setOutput("Unexpected server response. Please try again.", "danger");
+        this.setOutput(this.msg.error, "danger");
         this.playSound("beep-sound-error");
       }
 
@@ -552,7 +512,7 @@ export default class extends Controller {
       await this.stopCamera();
     } catch (err) {
       console.error("Scan verification error:", err);
-      this.setOutput(`Verification failed: ${err.message}`, "danger");
+      this.setOutput(this.msg[err.scanKey || "error"], "danger");
       this.playSound("beep-sound-error");
       this.showResult();
     } finally {
@@ -654,7 +614,7 @@ export default class extends Controller {
                     fullBonTourisRegex.test(bonid);
 
     if (bonid && !isValid) {
-      this.setOutput("Enter last 6 characters (e.g. 697XDS)", "warning");
+      this.setOutput(this.msg.wrong_format, "warning");
     } else {
       this.clearOutput();
     }
@@ -669,7 +629,7 @@ export default class extends Controller {
     const fullBonTourisRegex = /^T-[A-Z]{2,3}-\d{4}-[A-Z]-[A-Z]{2,3}-P-\d{6}$/i;
 
     if (!bonid) {
-      this.setOutput("Please enter the last 6 characters of the BonID.", "danger");
+      this.setOutput(this.msg.wrong_format, "danger");
       this.playSound("beep-sound-error");
       return;
     }
@@ -680,16 +640,12 @@ export default class extends Controller {
                     fullBonTourisRegex.test(bonid);
 
     if (!isValid) {
-      this.setOutput("Enter last 6 characters of the BonID", "danger");
+      this.setOutput(this.msg.wrong_format, "danger");
       this.playSound("beep-sound-error");
       return;
     }
 
-    if (visitorSuffixRegex.test(bonid)) {
-      this.setOutput("Searching tourist...", "info");
-    } else {
-      this.setOutput("Searching BonID...", "info");
-    }
+    this.setOutput(this.msg.verifying, "info");
 
     this.showSpinner();
     this.submitButtonTarget.disabled = true;
@@ -701,7 +657,8 @@ export default class extends Controller {
     if (csrfToken) {
       formData.append("bonid_lookup[authenticity_token]", csrfToken);
     } else {
-      this.setOutput("Submission failed: CSRF token missing.", "danger");
+      console.error("CSRF token missing");
+      this.setOutput(this.msg.error, "danger");
       this.hideSpinner();
       this.submitButtonTarget.disabled = false;
       this.showSubmitSpinner(false);
@@ -724,12 +681,10 @@ export default class extends Controller {
       .then(html => {
         if (html.includes("turbo-stream")) {
           // Progressive status: found → (eligible if voter card present) → reveal
-          this.setOutput("BonID found and verified ✓", "success");
-          this.playSound("beep-sound-success");
-          // If the response contains a voter eligibility card, surface that
-          // as the next intermediate step before injecting the result.
-          const showsVoterEligibility =
-            /voter[-_]?eligible|voter-eligibility|eligibility-card|Eligibility|Eligib/i.test(html);
+          this.showOutcome(html);
+          // An "eligible" voter sub-card shows as the next step before the
+          // result is injected.
+          const showsVoterEligibility = isVoterEligible(html);
           const finalize = () => {
             Turbo.renderStreamMessage(html);
             this.clearOutput();
@@ -737,7 +692,7 @@ export default class extends Controller {
           };
           if (showsVoterEligibility) {
             setTimeout(() => {
-              this.setOutput("BonID is eligible to vote ✓", "success");
+              this.setOutput(this.msg.eligible, "success");
               setTimeout(finalize, 600);
             }, 500);
           } else {
@@ -749,7 +704,7 @@ export default class extends Controller {
       })
       .catch(err => {
         console.error("Submit error:", err);
-        this.setOutput(`Submit failed: ${err.message}`, "danger");
+        this.setOutput(this.msg.error, "danger");
         this.playSound("beep-sound-error");
         this.showResult();
       })
@@ -769,7 +724,7 @@ export default class extends Controller {
     const confirmed = button.dataset.confirmed;
 
     if (!url) {
-      this.setOutput("Confirmation failed: missing URL", "danger");
+      this.setOutput(this.msg.confirm_failed, "danger");
       return;
     }
 
@@ -795,10 +750,10 @@ export default class extends Controller {
         if (html.includes("turbo-stream")) {
           Turbo.renderStreamMessage(html);
           if (confirmed === "true") {
-            this.setOutput("Identity confirmed.", "success");
+            this.setOutput(this.msg.identity_confirmed, "success");
             this.playSound("beep-sound-success");
           } else {
-            this.setOutput("Identity mismatch reported.", "warning");
+            this.setOutput(this.msg.mismatch_reported, "warning");
           }
         } else {
           throw new Error("Unexpected server response.");
@@ -806,7 +761,8 @@ export default class extends Controller {
       })
       .catch(err => {
         console.error("Confirmation error:", err);
-        this.setOutput(`Confirmation failed: ${err.message}`, "danger");
+        console.error("[partner-scanner] confirm failed:", err);
+        this.setOutput(this.msg.confirm_failed, "danger");
         this.playSound("beep-sound-error");
         button.disabled = false;
         button.innerHTML = originalHtml;
@@ -913,6 +869,21 @@ export default class extends Controller {
     }
   }
 
+  // ── Shared status messages (lib/scan_status.js) ─────────────
+
+  get msg() {
+    if (!this._msg) this._msg = scanMessages(this.element);
+    return this._msg;
+  }
+
+  // Status line + beep from the result card the server sent back.
+  showOutcome(html) {
+    const outcome = scanOutcome(html);
+    this.setOutput(this.msg[outcome.key], outcome.tone);
+    this.playSound(outcome.ok ? "beep-sound-success" : "beep-sound-error");
+    return outcome;
+  }
+
   setOutput(message, status = "info") {
     if (!this.hasOutputTarget) return;
     this.outputTarget.textContent = message;
@@ -957,12 +928,12 @@ export default class extends Controller {
       if (msg.includes("no qr code") || msg.includes("no multi-format")) {
         this.scanErrorCount++;
         if (this.scanErrorCount > 20) {
-          this.setGuidance("Move closer to the QR code");
+          this.setGuidance(this.msg.move_closer);
         } else if (this.scanErrorCount > 10) {
-          this.setGuidance("Hold steady \u2014 scanning...");
+          this.setGuidance(this.msg.hold_steady);
         }
       } else if (msg.includes("dimensions") || msg.includes("too small")) {
-        this.setGuidance("Move closer to the QR code");
+        this.setGuidance(this.msg.move_closer);
       }
     }
 

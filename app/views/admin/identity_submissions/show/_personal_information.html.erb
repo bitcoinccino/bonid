@@ -70,6 +70,12 @@
           <span class="badge bg-info text-white ms-1" style="font-size: 0.7rem;">Diaspora</span>
           <% if @identity_submission&.host_country_id_type.present? %>
             <br><small class="text-muted">Host ID: <%= @identity_submission.host_country_id_type %></small>
+            <% if @identity_submission.diaspora_connection.present? %>
+              <br><small class="text-muted">Connection: <%= { "haitian_abroad" => "Haitian citizen living abroad", "dual_citizen" => "Dual citizen / naturalized abroad" }[@identity_submission.diaspora_connection] %></small>
+            <% end %>
+            <% if @identity_submission.host_id_covers_address? %>
+              <br><small class="text-info"><i class="ri-home-4-line me-1"></i>Also used as proof of address: check the street on the license</small>
+            <% end %>
           <% end %>
         <% end %>
         <% geo = @identity_submission&.metadata&.dig("geo") %>
@@ -148,10 +154,18 @@
       <div class="col-12">
         <strong>Address:</strong><br>
         <% if user.address %>
+          <% addr = user.address %>
+          <%# Escaped line by line (the street is typed by the citizen) %>
+          <% lines = if addr.abroad?
+               [ addr.street_address, addr.street_address_2,
+                 [ addr.city, [ addr.state, addr.postal_code ].compact_blank.join(" ") ].compact_blank.join(", "),
+                 addr.country&.upcase ]
+             else
+               [ addr.communal_section&.name, addr.street_address,
+                 [ addr.postal_code, addr.commune&.name&.upcase ].compact_blank.join(", "), addr.country&.upcase ]
+             end %>
           <div class="ps-3 border-start border-3 border-primary mt-1">
-            <%= [user.address.communal_section&.name, user.address.street_address].compact.join("<br>").html_safe %><br>
-            <%= [user.address.postal_code, user.address.commune&.name&.upcase].compact.join(", ") %><br>
-            <%= user.address.country&.upcase %>
+            <%= safe_join(lines.compact_blank, tag.br) %>
           </div>
           <small class="text-muted d-block mt-2">
             Verified geographic residence of the citizen

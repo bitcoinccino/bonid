@@ -3,40 +3,48 @@
     and partner_portal/guidelines_acceptance so the review-and-acknowledge
     UX is identical across every BonID surface that gates access behind a
     signed oath. %>
-<% content_for(:title) { "Sèman Ajan — BonID" } %>
+<% content_for(:title) { t("ajan.portal.oath_page_title") } %>
 
 <div class="ajan-oath-page">
   <nav class="ajan-oath-topbar">
     <div class="ajan-oath-topbar-inner">
+      <%# The partner's logo (its initial when it has none), like the
+          agent navbar after signing %>
       <div class="ajan-oath-brand">
-        <div class="ajan-oath-monogram">B</div>
+        <% topbar_logo = nil %>
+        <% if @partner&.logo&.attached? %>
+          <% topbar_logo = (url_for(@partner.logo.variant(resize_to_limit: [ 80, 80 ])) rescue url_for(@partner.logo)) %>
+        <% end %>
+        <% if topbar_logo %>
+          <%= image_tag topbar_logo, class: "ajan-oath-partner-mark", alt: @partner.name %>
+        <% else %>
+          <div class="ajan-oath-monogram"><%= (@partner&.name.presence || "B").to_s.strip.first.upcase %></div>
+        <% end %>
         <span class="ajan-oath-brand-sep"></span>
-        <span class="ajan-oath-brand-text">Pòtay Ajan</span>
+        <span class="ajan-oath-brand-text"><%= t("ajan.portal.portal_name") %></span>
       </div>
       <div class="ajan-oath-user">
+        <%= render "partner_portal/shared/navbars/language_switch" %>
         <% has_photo = @agent&.photo&.attached? rescue false %>
-        <% if has_photo %>
-          <%= image_tag url_for(@agent.photo), class: "ajan-oath-user-avatar" %>
-        <% else %>
-          <div class="ajan-oath-user-avatar ajan-oath-user-avatar--initial">
-            <%= (@agent&.first_name || @agent&.full_name || "A").to_s.first.upcase %>
-          </div>
-        <% end %>
-        <span class="ajan-oath-user-name d-none d-md-inline">
-          <%= @agent&.full_name || @agent&.email %>
-        </span>
+        <%# Initial underneath; the photo covers it, or hides itself if it can't load %>
+        <div class="ajan-oath-user-avatar ajan-oath-user-avatar--initial">
+          <%= (@agent&.first_name || @agent&.full_name || "A").to_s.first.upcase %>
+          <% if has_photo %>
+            <%= image_tag url_for(@agent.photo), class: "ajan-oath-user-photo", alt: "", onerror: "this.remove()" %>
+          <% end %>
+        </div>
       </div>
     </div>
   </nav>
 
-  <div class="ballot-wrap ajan-oath-content px-0" style="padding-bottom: 0;">
+  <div class="ballot-wrap ajan-oath-content">
 
     <div class="ballot-head text-center">
       <h1 class="ballot-title">
-        <i class="ri-quill-pen-line me-2"></i>Sèman Ajan BonID
+        <i class="ri-quill-pen-line me-2"></i><%= t("ajan.portal.oath_title") %>
       </h1>
       <p class="ballot-subtitle mb-0">
-        Anvan w ka itilize Pòtay Ajan an, li atansyon e siyen.
+        <%= t("ajan.portal.oath_sub") %>
       </p>
     </div>
 
@@ -71,7 +79,7 @@
               <div>
                 <strong class="ajan-oath-partner-name"><%= @partner.name %></strong>
                 <span class="ajan-oath-partner-meta">
-                  Sektè <%= (@partner.department_sector || @partner.sector).to_s.upcase.presence || "N/A" %>
+                  <%= t("ajan.portal.sector", sector: (@partner.department_sector || @partner.sector).to_s.upcase.presence || "N/A") %>
                   &middot;
                   <%= @agent&.full_name || @agent&.email %>
                 </span>
@@ -117,7 +125,7 @@
                 </div>
               </div>
               <div class="oath-gl-read-indicator d-none" id="oath-gl-read-<%= key %>">
-                <i class="ri-check-line"></i> Li
+                <i class="ri-check-line"></i> <%= t("ajan.portal.oath_read") %>
               </div>
             </div>
           <% end %>
@@ -127,7 +135,7 @@
         <div class="text-center mt-3 mb-4">
           <button type="button" class="btn btn-sm btn-link text-muted text-decoration-none" id="oathGlExpandAll">
             <i class="ri-expand-up-down-line me-1"></i>
-            Louvri tout seksyon
+            <%= t("ajan.portal.oath_expand_all") %>
           </button>
         </div>
 
@@ -137,28 +145,24 @@
             full name, masked BonID, and QR. Source badge makes clear
             the signature was pulled from BonID, not drawn here
             (matches the signature-sourcing guideline). %>
-        <%= form_with url: ajan_oath_accept_path, method: :post, local: true do |f| %>
+        <%= form_with url: ajan_oath_accept_path, method: :post, local: true, id: "ajan_oath_form" do |f| %>
           <div class="oath-signature">
 
             <label class="form-check-label oath-signature__label" for="oath_accepted">
-              Mwen, <strong><%= @agent&.full_name || @agent&.email %></strong>, deklare
-              solanèlman ke mwen li epi mwen aksepte sèman Ajan BonID la.
-              Mwen angaje m pou m respekte li nan tout travay mwen kòm ajan
-              <strong><%= @partner&.name %></strong>.
-              <strong>Mwen siyen sèman sa a ak siyati BonID mwen an.</strong>
+              <%= t("ajan.portal.oath_declaration_html", name: @agent&.full_name || @agent&.email, partner: @partner&.name) %>
             </label>
 
             <div class="oath-bonid-card mt-3">
               <div class="oath-bonid-card__source">
                 <i class="ri-verified-badge-fill"></i>
-                Siyati sa a soti nan <strong>BonID</strong> ou
+                <%= t("ajan.portal.oath_sig_source_html") %>
               </div>
               <div class="d-flex align-items-end gap-3 flex-wrap">
                 <div class="oath-bonid-card__signature">
                   <% if @bonid_submission&.signature&.attached? %>
                     <%= image_tag @bonid_submission.signature.variant(resize_to_limit: [ 420, 160 ]),
                                   class: "oath-bonid-card__signature-img",
-                                  alt: "Siyati #{@agent&.full_name}" %>
+                                  alt: t("ajan.portal.oath_sig_alt", name: @agent&.full_name) %>
                   <% else %>
                     <div class="oath-bonid-card__script"><%= @agent&.full_name %></div>
                   <% end %>
@@ -175,9 +179,9 @@
                   <div class="text-center">
                     <img src="data:image/png;base64,<%= @bonid_submission.secure_qr_png_base64 %>"
                          style="width: 72px; height: 72px;"
-                         alt="QR Verifikasyon">
+                         alt="<%= t("ajan.portal.oath_qr_alt") %>">
                     <br>
-                    <small class="oath-bonid-card__qr-label">Verifye</small>
+                    <small class="oath-bonid-card__qr-label"><%= t("ajan.portal.oath_verify") %></small>
                   </div>
                 <% end %>
               </div>
@@ -188,26 +192,25 @@
                      class="form-check-input" required
                      onchange="document.getElementById('oath_submit').disabled = !this.checked;">
               <label class="form-check-label oath-signature__confirm-label" for="oath_accepted">
-                Mwen konfime siyati BonID mwen an anwo a e mwen aksepte sèman an
+                <%= t("ajan.portal.oath_confirm") %>
                 <span class="text-danger">*</span>
               </label>
             </div>
           </div>
 
-          <%# Only the submit lives inside this form — the logout button is
-              rendered as a sibling form below to avoid nested <form> elements,
-              which browsers silently unwrap and would break this submit. %>
-          <div class="ajan-oath-actions ajan-oath-actions--submit">
-            <button type="submit" id="oath_submit" class="ajan-oath-btn ajan-oath-btn--primary" disabled>
-              <i class="ri-quill-pen-line me-1"></i> Siyen ak kontinye
-            </button>
-          </div>
         <% end %>
 
-        <div class="ajan-oath-actions ajan-oath-actions--logout">
-          <%= button_to destroy_agent_session_path, method: :delete, class: "ajan-oath-btn ajan-oath-btn--secondary", form: { style: "display:inline;" } do %>
-            <i class="ri-logout-box-r-line me-1"></i> Refize ak dekonekte
+        <%# One row: Refuse, then Sign. Sign submits the oath form through
+            form="ajan_oath_form" (a form can't sit inside another, and Refuse
+            is its own sign-out form). Phones: stacked, Sign on top. %>
+        <div class="ajan-oath-actions">
+          <%= button_to destroy_agent_session_path, method: :delete, class: "ajan-oath-btn ajan-oath-btn--secondary",
+                                                    form: { class: "ajan-oath-actions-form" } do %>
+            <i class="ri-logout-box-r-line" aria-hidden="true"></i><%= t("ajan.portal.oath_refuse") %>
           <% end %>
+          <button type="submit" form="ajan_oath_form" id="oath_submit" class="ajan-oath-btn ajan-oath-btn--primary" disabled>
+            <i class="ri-quill-pen-line" aria-hidden="true"></i><%= t("ajan.portal.oath_sign") %>
+          </button>
         </div>
 
       </div>
@@ -235,9 +238,10 @@
     display: flex; align-items: center; justify-content: space-between;
   }
   .ajan-oath-brand { display: flex; align-items: center; gap: 12px; }
+  .ajan-oath-partner-mark { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #fff; flex: none; }
   .ajan-oath-monogram {
-    width: 34px; height: 34px; border-radius: 8px;
-    background: #FFD700; color: #0d132d;
+    width: 34px; height: 34px; border-radius: 8px; flex: none;
+    background: rgba(255,255,255,0.15); color: #fff; border: 2px solid rgba(255,255,255,0.2);
     display: flex; align-items: center; justify-content: center;
     font-weight: 800; font-size: 1rem;
   }
@@ -245,17 +249,21 @@
   .ajan-oath-brand-text { font-weight: 600; font-size: 0.95rem; letter-spacing: 0.01em; }
   .ajan-oath-user { display: flex; align-items: center; gap: 10px; }
   .ajan-oath-user-avatar {
-    width: 32px; height: 32px; border-radius: 50%;
-    object-fit: cover;
+    width: 32px; height: 32px; border-radius: 50%; flex: none;
+    position: relative; overflow: hidden;
   }
   .ajan-oath-user-avatar--initial {
     background: rgba(255,255,255,0.15); color: #fff;
     display: flex; align-items: center; justify-content: center;
     font-weight: 700; font-size: 0.85rem;
   }
-  .ajan-oath-user-name { font-size: 0.85rem; color: rgba(255,255,255,0.9); }
+  .ajan-oath-user-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-  .ajan-oath-content { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+  .ajan-oath-content { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  .ajan-oath-content > .row { margin-left: 0; margin-right: 0; }
+  .ajan-oath-content > .row > [class*="col-"] { padding-left: 0; padding-right: 0; }
+  .ajan-oath-topbar-inner { gap: 12px; }
+  .ajan-oath-brand, .ajan-oath-user { min-width: 0; }
 
   /* Ballot header (reuses the same look voter oath uses). */
   .ballot-head { margin-bottom: 20px; }
@@ -271,7 +279,7 @@
   /* Partner context card — small strip above the oath cards. */
   .ajan-oath-context-card {
     background: #fff;
-    border: 1px solid rgba(0,32,159,0.12);
+    border: 1px solid #E5E7E9;
     border-radius: 14px;
     padding: 14px 18px;
     display: flex; align-items: center; justify-content: space-between;
@@ -281,18 +289,18 @@
   .ajan-oath-context-left { display: flex; align-items: center; gap: 12px; }
   .ajan-oath-partner-logo, .ajan-oath-partner-logo-placeholder {
     width: 44px; height: 44px; border-radius: 10px; object-fit: cover;
-    background: #fff; border: 1px solid rgba(0,32,159,0.15);
+    background: #fff; border: 1px solid #E5E7E9;
   }
   .ajan-oath-partner-logo-placeholder {
     display: flex; align-items: center; justify-content: center;
-    color: #00209F; font-weight: 800; font-size: 0.95rem;
+    background: #F4F6F9; color: #000C1F; font-weight: 800; font-size: 0.95rem;
   }
   .ajan-oath-partner-name { display: block; font-weight: 700; color: #0d132d; font-size: 0.95rem; line-height: 1.2; }
   .ajan-oath-partner-meta { display: block; font-size: 0.78rem; color: #6C757D; margin-top: 2px; }
   .ajan-oath-version-tag {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 0.72rem; color: #00209F; font-weight: 700;
-    background: rgba(0,32,159,0.08);
+    font-size: 0.72rem; color: #525D70; font-weight: 700;
+    background: #F4F6F9;
     padding: 4px 8px; border-radius: 6px;
   }
 
@@ -501,13 +509,13 @@
      below, rendered left-aligned so the two buttons stack cleanly even
      though they live in different <form> elements. */
   .ajan-oath-actions {
-    display: flex; gap: 10px; flex-wrap: wrap;
+    display: flex; gap: 10px; justify-content: flex-end; align-items: center;
     margin-top: 18px;
   }
-  .ajan-oath-actions--submit { justify-content: flex-end; }
-  .ajan-oath-actions--logout { justify-content: flex-start; margin-top: 10px; }
+  .ajan-oath-actions-form { margin: 0; display: flex; }
   .ajan-oath-btn {
-    border: 0; border-radius: 10px;
+    gap: 6px; justify-content: center;
+    border: 0; border-radius: 0.75rem;
     font-family: 'Inter', 'Montserrat', sans-serif;
     font-weight: 600; font-size: 0.9rem;
     padding: 11px 18px; cursor: pointer;
@@ -527,7 +535,7 @@
   @media (max-width: 575.98px) {
     .ballot-title { font-size: 1.4rem; }
     .ajan-oath-actions { flex-direction: column-reverse; align-items: stretch; }
-    .ajan-oath-btn { justify-content: center; }
+    .ajan-oath-actions-form, .ajan-oath-actions-form .ajan-oath-btn, .ajan-oath-btn { width: 100%; }
   }
 </style>
 
@@ -565,8 +573,8 @@
             if (allOpen) { bsCollapse.hide(); } else { bsCollapse.show(); }
           });
           this.innerHTML = allOpen
-            ? '<i class="ri-expand-up-down-line me-1"></i> Louvri tout seksyon'
-            : '<i class="ri-contract-up-down-line me-1"></i> Fèmen tout seksyon';
+            ? '<i class="ri-expand-up-down-line me-1"></i> ' + <%= raw t("ajan.portal.oath_expand_all").to_json %>
+            : '<i class="ri-contract-up-down-line me-1"></i> ' + <%= raw t("ajan.portal.oath_collapse_all").to_json %>;
         });
       }
     }

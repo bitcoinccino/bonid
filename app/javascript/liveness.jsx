@@ -8,38 +8,39 @@ import { FaceLivenessDetector } from "@aws-amplify/ui-react-liveness"
 import { ThemeProvider } from "@aws-amplify/ui-react"
 import { Amplify } from "aws-amplify"
 import "@aws-amplify/ui-react/styles.css"
+import { lt, livenessAwsText } from "./liveness_i18n"
 
 // ── Human-Friendly Error Messages ──
 // Converts raw AWS / technical errors to user-friendly messages
 function friendlyError(raw) {
-  if (!raw || typeof raw !== "string") return "Gen yon pwoblèm. Tanpri eseye ankò."
+  if (!raw || typeof raw !== "string") return lt("err_generic")
 
   const lower = raw.toLowerCase()
 
   if (lower.includes("deserialization") || lower.includes("$response"))
-    return "Nou pa t kapab trete verifikasyon an. Tanpri eseye ankò ak pi bon limyè."
+    return lt("err_deserialize")
   if (lower.includes("session not found") || lower.includes("expired"))
-    return "Sesyon ou an ekspire. Tanpri kòmanse yon nouvo verifikasyon."
+    return lt("err_session_expired")
   if (lower.includes("timeout") || lower.includes("timed out"))
-    return "Verifikasyon an pran twòp tan. Tanpri eseye ankò epi pa bouje."
+    return lt("err_timeout")
   if (lower.includes("camera") || lower.includes("permission") || lower.includes("notallowederror"))
-    return "Aksè kamera obligatwa. Tanpri pèmèt aksè kamera epi eseye ankò."
+    return lt("err_camera")
   if (lower.includes("network") || lower.includes("fetch") || lower.includes("failed to fetch"))
-    return "Pwoblèm koneksyon. Tcheke entènèt ou epi eseye ankò."
+    return lt("err_network")
   if (lower.includes("face") && lower.includes("detect"))
-    return "Nou pa t kapab detekte figi ou. Asire ou figi ou nan mitan epi gen bon limyè."
+    return lt("err_face_detect")
   if (lower.includes("too many"))
-    return "Twòp tantativ. Tanpri tann kèk minit anvan ou eseye ankò."
+    return lt("err_too_many")
   if (lower.includes("not supported"))
-    return "Navigatè ou pa sipòte fonksyon sa a. Tanpri itilize Chrome oswa Safari."
+    return lt("err_not_supported")
   if (lower.includes("confidence") || lower.includes("threshold"))
-    return "Verifikasyon pa rive nan konfyans nesesè a. Eseye ak pi bon limyè epi pa bouje."
+    return lt("err_confidence")
   if (lower.includes("constraint") || lower.includes("invalid session"))
-    return "Sesyon ou ekspire (limit 3 minit). Peze \"Eseye ankò\" pou kòmanse yon nouvo verifikasyon."
+    return lt("err_session_limit")
 
   // If it looks technical (contains error codes, stack traces, etc.), replace entirely
   if (raw.includes("{") || raw.includes("Error:") || raw.length > 120)
-    return "Verifikasyon pa t kapab fini. Tanpri eseye ankò."
+    return lt("err_incomplete")
 
   return raw
 }
@@ -171,9 +172,9 @@ function VerifyingScreen() {
   const [step, setStep] = useState(0)
 
   const messages = [
-    { icon: "ri-shield-check-line", text: "Yon moman tanpri... N'ap verifye idantite ou." },
-    { icon: "ri-user-smile-line", text: "Siksè! Ou se yon moun tout bon." },
-    { icon: "ri-scan-2-line", text: "Kounye a, n'ap konpare figi ou ak foto ki sou dokiman an." },
+    { icon: "ri-shield-check-line", text: lt("step_checking") },
+    { icon: "ri-user-smile-line", text: lt("step_live") },
+    { icon: "ri-scan-2-line", text: lt("step_comparing") },
   ]
 
   useEffect(() => {
@@ -218,13 +219,13 @@ function SuccessScreen() {
         fontSize: "clamp(0.9rem, 3vw, 1rem)", fontWeight: 700,
         color: "#ffffff", marginBottom: "0.3rem"
       }}>
-        Verifikasyon Figi Fini
+        {lt("done_title")}
       </p>
       <p style={{
         fontSize: "clamp(0.78rem, 2.3vw, 0.85rem)",
         color: "#d0d4e0", margin: 0
       }}>
-        N ap konpare figi ou ak foto sou dokiman ou…
+        {lt("done_comparing")}
       </p>
     </div>
   )
@@ -239,7 +240,7 @@ function ErrorScreen({ message, onRetry }) {
         fontSize: "clamp(0.85rem, 2.5vw, 0.92rem)", fontWeight: 600,
         color: "#ffffff", marginBottom: "0.35rem"
       }}>
-        Verifikasyon echwe
+        {lt("failed_title")}
       </p>
       <p style={{
         fontSize: "clamp(0.75rem, 2.2vw, 0.82rem)", color: "#d0d4e0",
@@ -248,17 +249,32 @@ function ErrorScreen({ message, onRetry }) {
       }}>
         {message}
       </p>
+      {/* Main action: retrying fixes most errors (light, movement, timeout) */}
       <button
         type="button"
-        className="btn btn-outline-light btn-sm rounded-pill px-4"
+        className="btn btn-light btn-sm rounded-pill px-4"
         onClick={onRetry}
         style={{
           fontSize: "clamp(0.8rem, 2.5vw, 0.875rem)",
           fontFamily: "'Montserrat', sans-serif", fontWeight: 600
         }}
       >
-        <i className="ri-refresh-line me-1"></i> Eseye ankò
+        <i className="ri-refresh-line me-1"></i> {lt("try_again")}
       </button>
+      {/* Way out when the check can't run (e.g. service down): back to the
+          dashboard. Same look as "Réessayer", right under it. */}
+      <a
+        href="/citizens/dashboard"
+        className="btn btn-outline-light btn-sm rounded-pill px-4"
+        style={{
+          marginTop: "0.6rem",
+          textDecoration: "none",
+          fontSize: "clamp(0.8rem, 2.5vw, 0.875rem)",
+          fontFamily: "'Montserrat', sans-serif", fontWeight: 600
+        }}
+      >
+        <i className="ri-arrow-left-line me-1"></i> {lt("back")}
+      </a>
     </div>
   )
 }
@@ -300,10 +316,10 @@ function LowBandwidthScreen({ csrfToken, onComplete, onRetryNormal, reason = nul
           needs_review: true
         })
       } else {
-        setUploadError(data.error || "Telechajman echwe. Tanpri eseye ankò.")
+        setUploadError(data.error || lt("upload_failed"))
       }
     } catch (err) {
-      setUploadError("Erè koneksyon. Tanpri eseye ankò.")
+      setUploadError(lt("upload_connection"))
     } finally {
       setUploading(false)
     }
@@ -318,11 +334,11 @@ function LowBandwidthScreen({ csrfToken, onComplete, onRetryNormal, reason = nul
   const headerIconName = isCameraDenied ? "ri-camera-off-line" : "ri-wifi-off-line"
   const headerIconColor = isCameraDenied ? "#dc2626" : "#e67e22"
   const headerTitle = isCameraDenied
-    ? "Kamera bloke"
-    : "Koneksyon fèb"
+    ? lt("fallback_camera_title")
+    : lt("fallback_network_title")
   const headerSub = isCameraDenied
-    ? "Nou pa kapab itilize kamera ou pou verifikasyon dirèk. Pran yon selfi klè olye — yon admin ap verifye li manyèlman."
-    : "Koneksyon ou twò dousman pou verifikasyon an dirèk. Pran yon selfi klè olye — yon admin ap verifye li manyèlman."
+    ? lt("fallback_camera_desc")
+    : lt("fallback_network_desc")
 
   return (
     <div style={centeredStyle}>
@@ -371,12 +387,12 @@ function LowBandwidthScreen({ csrfToken, onComplete, onRetryNormal, reason = nul
           {uploading ? (
             <>
               <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-              Ap telechaje...
+              {lt("uploading")}
             </>
           ) : (
             <>
               <i className="ri-camera-line me-2"></i>
-              Pran Selfi
+              {lt("take_selfie")}
             </>
           )}
         </button>
@@ -387,7 +403,7 @@ function LowBandwidthScreen({ csrfToken, onComplete, onRetryNormal, reason = nul
           onClick={onRetryNormal}
           style={{ fontSize: "0.78rem" }}
         >
-          <i className="ri-refresh-line me-1"></i> Eseye verifikasyon an dirèk ankò
+          <i className="ri-refresh-line me-1"></i> {lt("retry_live")}
         </button>
       </div>
     </div>
@@ -444,16 +460,16 @@ function GetReadyScreen({ onReady, darkMode = false }) {
           marginBottom: 0,
           fontWeight: 600
         }}>
-          Ap prepare verifikasyon ou...
+          {lt("preparing")}
         </p>
       </div>
     )
   }
   const tips = [
-    { icon: "ri-sun-line", title: "Limyè ekran 100%", desc: "Mete limyè ekran ou pi wo posib pou pi bon rezilta" },
-    { icon: "ri-lightbulb-line", title: "Fè fas ak yon sous limyè", desc: "Chita devan yon fenèt oswa yon lanp — evite limyè dèyè ou" },
-    { icon: "ri-glasses-2-line", title: "Retire obstak", desc: "Retire linèt, chapo, oswa mask si posib" },
-    { icon: "ri-smartphone-line", title: "Kenbe aparèy la estab", desc: "Kenbe aparèy la nan longè bra, figi ou nan mitan" },
+    { icon: "ri-sun-line", title: lt("tip_brightness_title"), desc: lt("tip_brightness_desc") },
+    { icon: "ri-lightbulb-line", title: lt("tip_light_title"), desc: lt("tip_light_desc") },
+    { icon: "ri-glasses-2-line", title: lt("tip_obstacles_title"), desc: lt("tip_obstacles_desc") },
+    { icon: "ri-smartphone-line", title: lt("tip_steady_title"), desc: lt("tip_steady_desc") },
   ]
 
   const bg = darkMode ? "#0a0f1f" : "transparent"
@@ -490,13 +506,13 @@ function GetReadyScreen({ onReady, darkMode = false }) {
           fontWeight: 700, fontSize: "clamp(0.95rem, 3vw, 1.05rem)",
           color: titleColor, marginBottom: "0.25rem"
         }}>
-          Prepare ou
+          {lt("ready_title")}
         </h6>
         <p style={{
           fontSize: "clamp(0.75rem, 2.3vw, 0.82rem)", color: subtitleColor,
           margin: 0, lineHeight: 1.5
         }}>
-          Prepare anviwònman ou pou pi bon rezilta
+          {lt("ready_subtitle")}
         </p>
       </div>
 
@@ -546,7 +562,7 @@ function GetReadyScreen({ onReady, darkMode = false }) {
           }}
         >
           <i className="ri-camera-line me-2"></i>
-          Mwen Prè
+          {lt("ready_yes")}
         </button>
         <button
           type="button"
@@ -576,7 +592,7 @@ function GetReadyScreen({ onReady, darkMode = false }) {
           }}
         >
           <i className="ri-arrow-left-line me-1"></i>
-          Mwen Poko Pare
+          {lt("ready_no")}
         </button>
       </div>
 
@@ -608,13 +624,13 @@ function RateLimitScreen({ resetTime }) {
         fontSize: "clamp(0.82rem, 2.5vw, 0.9rem)", fontWeight: 600,
         color: "#333", marginBottom: "0.35rem"
       }}>
-        Twòp tantativ
+        {lt("too_many_title")}
       </p>
       <p style={{
         fontSize: "clamp(0.75rem, 2.2vw, 0.82rem)", color: "#888",
         lineHeight: 1.5, marginBottom: "1rem", padding: "0 0.5rem"
       }}>
-        Tanpri tann anvan ou eseye ankò. Sa ede pwoteje sekirite ou.
+        {lt("too_many_desc")}
       </p>
       {remaining > 0 && (
         <div style={{
@@ -762,7 +778,7 @@ function LivenessCheck({
         attemptTracker.attempts = [...(attemptTracker.attempts || []), Date.now()]
       }
       checkRateLimit()
-      setError(friendlyError(data.error || "Verifikasyon pa rive nan konfyans nesesè a. Eseye ak pi bon limyè epi pa bouje."))
+      setError(friendlyError(data.error || lt("err_confidence")))
     }
   }, [attemptTracker, checkRateLimit, onComplete])
 
@@ -806,7 +822,7 @@ function LivenessCheck({
           if (data.status === "processing") {
             if (attempt >= 15) {
               setVerifying(false)
-              setError("Verifikasyon an pran twòp tan. Tanpri tcheke koneksyon ou epi eseye ankò.")
+              setError(lt("err_timeout_connection"))
               return
             }
             setTimeout(poll, 2000)
@@ -938,7 +954,7 @@ function LivenessCheck({
           fontSize: "clamp(0.82rem, 2.5vw, 0.88rem)", color: loadTextColor,
           marginTop: "0.85rem", marginBottom: 0, fontWeight: 500
         }}>
-          Preparasyon verifikasyon figi...
+          {lt("loading")}
         </p>
       </div>
     )
@@ -957,71 +973,8 @@ function LivenessCheck({
 
   // ── FaceLivenessDetector (Active Challenge) ──
 
-  // Haitian Creole display text for ALL liveness prompts
-  const livenessDisplayText = {
-    // Hint text (shown during active check)
-    hintCenterFaceText: "Santre figi ou",
-    hintCenterFaceInstructionText: "Mete figi ou nan mitan kamera a anvan ou kòmanse.",
-    hintMoveCloserText: "Rapwoche ou plis",
-    hintMoveFaceFrontOfCameraText: "Mete figi ou devan kamera a",
-    hintTooCloseText: "Ou twò pre",
-    hintTooFarText: "Ou twò lwen",
-    hintHoldFaceForFreshnessText: "Pa bouje",
-    hintConnectingText: "Koneksyon...",
-    hintVerifyingText: "Verifye...",
-    hintCheckCompleteText: "Verifikasyon fini",
-    hintMatchIndicatorText: "Kontinye rapwoche ou.",
-    hintTooManyFacesText: "Gen twòp figi",
-    hintFaceDetectedText: "Figi ou detekte",
-    hintFaceOffCenterText: "Figi ou pa nan mitan, santre figi ou.",
-    hintCanNotIdentifyText: "Bouje figi ou devan kamera a",
-    hintIlluminationTooBrightText: "Twòp limyè",
-    hintIlluminationTooDarkText: "Pa ase limyè",
-    hintIlluminationNormalText: "Limyè bon",
-    // Captions
-    goodFitCaptionText: "Bon anfòm!",
-    tooFarCaptionText: "Twò lwen",
-    // Start screen
-    startScreenBeginCheckText: "Kòmanse verifikasyon",
-    startScreenHeaderText: "Verifikasyon figi",
-    // Camera
-    cameraMinSpecificationsHeadingText: "Kamera pa ranpli kondisyon minimòm",
-    cameraMinSpecificationsMessageText: "Kamera dwe sipòte omwen 320x240 rezolisyon ak 15 fps.",
-    cameraNotFoundHeadingText: "Kamera pa aksesib.",
-    cameraNotFoundMessageText: "Verifye ke yon kamera konekte epi pa gen lòt aplikasyon k ap itilize kamera a.",
-    waitingCameraPermissionText: "Ap tann pèmisyon kamera ou...",
-    a11yVideoLabelText: "Kamera pou verifikasyon",
-    cancelLivenessCheckText: "Anile verifikasyon",
-    retryCameraPermissionsText: "Eseye ankò",
-    recordingIndicatorText: "Anrejistreman",
-    // Photosensitivity
-    photosensitivityWarningHeadingText: "Avètisman",
-    photosensitivityWarningBodyText: "Aparèy sa a ap flache koulè diferan.",
-    photosensitivityWarningInfoText: "Kèk moun ka gen kriz lè yo ekspoze ak limyè koulè.",
-    photosensitivityWarningLabelText: "Plis enfòmasyon sou fotosansibilite",
-    photosensitivyWarningHeadingText: "Avètisman",
-    photosensitivyWarningBodyText: "Aparèy sa a ap flache koulè diferan.",
-    photosensitivyWarningInfoText: "Kèk moun ka gen kriz lè yo ekspoze ak limyè koulè.",
-    photosensitivyWarningLabelText: "Plis enfòmasyon sou fotosansibilite",
-    // Errors
-    errorLabelText: "Erè",
-    connectionTimeoutHeaderText: "Koneksyon ekspire",
-    connectionTimeoutMessageText: "Koneksyon an ekspire.",
-    timeoutHeaderText: "Tan ekspire",
-    timeoutMessageText: "Figi ou pa t rantre nan oval la atan. Eseye ankò.",
-    faceDistanceHeaderText: "Mouvman detekte",
-    faceDistanceMessageText: "Evite rapwoche ou pandan koneksyon an.",
-    multipleFacesHeaderText: "Plizyè figi detekte",
-    multipleFacesMessageText: "Asire ke sèlman yon figi devan kamera a.",
-    clientHeaderText: "Erè kliyan",
-    clientMessageText: "Verifikasyon echwe akòz yon erè kliyan.",
-    serverHeaderText: "Erè sèvè",
-    serverMessageText: "Pa kapab fini verifikasyon akòz yon pwoblèm sèvè.",
-    landscapeHeaderText: "Oryantasyon orizontal pa sipòte",
-    landscapeMessageText: "Tounen aparèy ou an vètikal.",
-    portraitMessageText: "Kenbe aparèy ou an vètikal pandan verifikasyon an.",
-    tryAgainText: "Eseye ankò",
-  }
+  // AWS detector prompts, in the page's language (liveness_i18n.js)
+  const livenessDisplayText = livenessAwsText()
 
   return (
     <ThemeProvider theme={darkMode ? bonidDarkTheme : bonidTheme}>

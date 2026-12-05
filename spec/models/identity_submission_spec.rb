@@ -265,7 +265,7 @@ RSpec.describe IdentitySubmission, type: :model do
   describe "Double Lock — CIN uniqueness" do
     let(:existing_user) { create(:user) }
     let(:new_user) { create(:user) }
-    let(:document_number) { "1234567890" }
+    let(:document_number) { "T1K2N8697" }
 
     before do
       # Create an approved submission with a document number
@@ -318,7 +318,7 @@ RSpec.describe IdentitySubmission, type: :model do
     it "allows a different document number from another user" do
       different = build(:identity_submission,
         user: new_user,
-        document_number: "9999999999",
+        document_number: "Z99999999",
         id_type: "cin"
       )
       expect(different).to be_valid
